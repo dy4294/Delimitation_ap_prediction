@@ -1,0 +1,151 @@
+"""Stage runner (task T0.6).
+
+Usage:
+    python -m delimitation.pipeline --stage allocation --scenario base --sample
+    python -m delimitation.pipeline --stage allocation --scenario alt_13d --sample
+    python -m delimitation.pipeline --list-runs
+
+Each run writes to data/gold/runs/<run_id>/ with manifest.json, then refreshes DuckDB.
+New stages (ensemble, crosswalk, montecarlo...) are added to STAGES.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats,
+                         pc_composition, quota)
+from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
+from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
+
+SAMPLE_FILE = PROJECT_ROOT / "data" / "sample" / "sample_district_population.csv"
+REAL_FILE_NAME = "district_population.parquet"    # produced by task T1.3 into data/silver/
+REQUIRED_COLUMNS = {"district_code", "district_name", "district_map", "census_base", "population"}
+
+
+def get_scenario(cfg: Config, scenario_id: str) -> dict:
+    for s in cfg.model.get("mvp_ensemble_scenarios", []):
+        if s["id"] == scenario_id:
+            return s
+    known = [s["id"] for s in cfg.model.get("mvp_ensemble_scenarios", [])]
+    raise ValueError(f"Unknown scenario '{scenario_id}'. Known: {known}")
+
+
+def load_district_population(data_dir: Path, sample: bool) -> tuple[pd.DataFrame, Path, str]:
+    """Returns (dataframe, source path, data_kind)."""
+    if sample:
+        path, kind = SAMPLE_FILE, "SAMPLE"
+        df = pd.read_csv(path)
+    else:
+        path, kind = data_dir / "silver" / REAL_FILE_NAME, "REAL"
+        if not path.exists():
+            raise FileNotFoundError(f"{path} not found. Run task T1.3 first, or use --sample.")
+        df = pd.read_parquet(path)
+    missing = REQUIRED_COLUMNS - set(df.columns)
+    if missing:
+        raise ValueError(f"{path.name} is missing columns: {sorted(missing)}")
+    return df, path, kind
+
+
+# ---------------------------------------------------------------- stages
+def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """F1-F6 for one scenario: seat totals, quotas, district allocation, feasibility."""
+    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
+    tol = scenario.get("tolerance", cfg.rule("tolerance"))
+    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    seats_pc = new_seats(cfg.rule("seats_ls_current"), factor, rounding)
+
+    d = df[(df["district_map"] == scenario["district_map"]) &
+           (df["census_base"] == scenario["census_base"])].copy()
+    if d.empty:
+        raise ValueError(f"No rows for district_map={scenario['district_map']}, "
+                         f"census_base={scenario['census_base']}")
+    if d["district_code"].duplicated().any():
+        raise ValueError("Duplicate district_code values")
+
+    total_pop = float(d["population"].sum())
+    q_ac, q_pc = quota(total_pop, seats_ac), quota(total_pop, seats_pc)
+    seats = allocate_seats(dict(zip(d["district_code"], d["population"])), seats_ac,
+                           cfg.rule("min_seats_per_district"))
+    margin = cfg.model.get("amber_margin", 0.02)
+
+    d["entitlement"] = d["population"] / q_ac
+    d["seats_ac"] = d["district_code"].map(seats)
+    d["district_deviation"] = [district_deviation(p, s, q_ac) for p, s in zip(d["population"], d["seats_ac"])]
+    d["feasibility"] = [feasibility_status(x, tol, margin) for x in d["district_deviation"]]
+    d.insert(0, "scenario_id", scenario["id"])
+    d = d.sort_values("district_code").reset_index(drop=True)
+
+    comp = pc_composition(seats_ac, seats_pc, tuple(cfg.rule("ac_per_pc_allowed")))
+    summary = pd.DataFrame([{
+        "scenario_id": scenario["id"], "census_base": scenario["census_base"],
+        "district_map": scenario["district_map"], "rounding": rounding, "tolerance": tol,
+        "population": total_pop, "seats_ac": seats_ac, "seats_pc": seats_pc,
+        "quota_ac": q_ac, "quota_pc": q_pc,
+        "pcs_with_7_acs": comp.get(7, 0), "pcs_with_6_acs": comp.get(6, 0),
+        "districts": len(d), "districts_red": int((d["feasibility"] == "RED").sum()),
+        "districts_amber": int((d["feasibility"] == "AMBER").sum()),
+    }])
+
+    if d["seats_ac"].sum() != seats_ac:                       # belt and braces
+        raise AssertionError("District seats do not add up to the state total")
+    run.write_table("allocation", d)
+    run.write_table("allocation_summary", summary)
+
+
+STAGES = {"allocation": stage_allocation}
+
+
+# ---------------------------------------------------------------- runner
+def run_stage(stage: str, scenario_id: str, sample: bool = False,
+              data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG,
+              refresh: bool = True) -> Path:
+    """Run one stage for one scenario. Returns the run folder."""
+    if stage not in STAGES:
+        raise ValueError(f"Unknown stage '{stage}'. Known: {list(STAGES)}")
+    cfg = load_config(config_path)
+    scenario = get_scenario(cfg, scenario_id)
+    df, src, kind = load_district_population(data_dir, sample)
+
+    run = Run(data_dir=data_dir, run_id=new_run_id(cfg.version, stage, scenario_id), stage=stage,
+              scenario=scenario_id, config_version=cfg.version, config_path=Path(config_path),
+              data_kind=kind, parameters=scenario)
+    with run:
+        run.add_input(src, rows=len(df))
+        STAGES[stage](cfg, scenario, run, df)
+    if refresh:
+        refresh_duckdb(data_dir)          # single writer, after the run
+    return run.folder
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="AP delimitation pipeline stage runner")
+    ap.add_argument("--stage", choices=sorted(STAGES))
+    ap.add_argument("--scenario", default="base")
+    ap.add_argument("--sample", action="store_true", help="use synthetic sample data (marked SAMPLE)")
+    ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
+    ap.add_argument("--refresh-only", action="store_true", help="only rebuild DuckDB views")
+    ap.add_argument("--list-runs", action="store_true")
+    a = ap.parse_args(argv)
+
+    if a.list_runs:
+        for m in list_runs(a.data_dir):
+            print(f"{m['finished_at'][:19]}  {m['status']:<8} {m['data_kind']:<6} {m['run_id']}")
+        return 0
+    if a.refresh_only:
+        print(f"DuckDB refreshed: {refresh_duckdb(a.data_dir)}")
+        return 0
+    if not a.stage:
+        ap.error("--stage is required")
+    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh)
+    print(f"Run saved: {folder}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

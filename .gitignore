@@ -9,3 +9,5 @@ data/gold/*
 !data/**/.gitkeep
 outputs/
 *.parquet
+data/delimitation.duckdb
+data/delimitation.duckdb.wal

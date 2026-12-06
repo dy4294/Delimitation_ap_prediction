@@ -56,16 +56,25 @@ src/delimitation/
   effects.py              F13–F14 map effect, incumbent overlap
   projection.py           F15    population projection
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
+  store.py                run folders, manifests, DuckDB read layer (single writer)
+  pipeline.py             stage runner CLI (`delim`)
+data/sample/              SYNTHETIC test data (clearly labelled; committed)
 tests/                    one test file per module
 ```
 
 ## 5. Commands
 
 ```bash
-pip install -r requirements.txt      # core
-pip install -r requirements-geo.txt  # GIS + ensemble (phase 3)
-pytest -q                            # run all tests
+source .venv/bin/activate
+pip install -r requirements.lock && pip install -e .   # core, exact versions
+pip install -r requirements-geo.txt                    # GIS + ensemble + dashboard (later phases)
+pytest -q                                              # run all tests
+delim --stage allocation --scenario base --sample      # run a pipeline stage
+delim --list-runs                                      # see all runs
+delim --refresh-only                                   # rebuild DuckDB views (single writer)
 ```
+
+Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.
 
 ## 6. Current legal status (update when it changes)
 
