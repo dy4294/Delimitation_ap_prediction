@@ -12,7 +12,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [x] T0.2 Code formulas F1–F15 as tested Python functions — Owner: Data scientist (done 2026-12-06)
 - [x] T0.3 Unit tests for every formula (26 tests passing) — Owner: Data scientist (done 2026-12-06)
 - [x] T0.4 Plain-language formula guide `docs/FORMULAS.md` — Owner: Analyst (done 2026-12-06)
-- [ ] T0.5 Push to a shared Git repo (GitHub / Azure DevOps). MVP: no CI/CD — run `pytest -q` locally before every commit — Owner: Architect
+- [x] T0.5 Push to a shared Git repo (GitHub / Azure DevOps). MVP: no CI/CD — run `pytest -q` locally before every commit — Owner: Architect (done 2026-12-06)
 - [ ] T0.6 Set up local data store (Parquet + one DuckDB file `data/delimitation.duckdb`) and a stage runner `python -m delimitation.pipeline --stage <name> --scenario <id>` that writes each run to `data/gold/runs/<run_id>/` with `manifest.json`; pin deps in `requirements.lock` — Owner: Data engineer — DoD: allocation stage runs end to end on toy data
 - [ ] T0.7 Decide the 3 open questions and record in config.yaml: (a) 28 vs 13 district base, (b) bloc definitions (NDA combined vs TDP/JSP/BJP separate), (c) internal vs published tool — Owner: Analyst + sponsor
 
