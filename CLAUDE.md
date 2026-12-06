@@ -1,0 +1,109 @@
+# CLAUDE.md — AP Delimitation Predictive Dashboard
+
+This file tells Claude (and new team members) how this project works. Read it fully before changing code.
+
+## 1. What this project is
+
+A predictive, interactive dashboard for the post-2026 delimitation of **Andhra Pradesh**:
+
+- How many seats AP gets (Lok Sabha 25 → 38, Assembly 175 → ~263 under the 132nd Amendment's 50% rule)
+- How those seats are shared across AP's 28 districts
+- Thousands of simulated legal constituency maps (ensemble)
+- SC / ST / women reservation on each map
+- Past booth-level votes moved onto new seats, and Monte Carlo seat projections
+- Who gains or loses from the new lines (map effect, incumbent impact)
+
+Formulas F1–F15 are explained in plain language in `docs/FORMULAS.md`.
+
+## 2. How to work in this repo
+
+1. Open `TASKS.md`. Pick the **first unchecked task** whose dependencies are done.
+2. Do the task. Keep changes small and focused.
+3. Run `pytest -q`. All tests must pass. (MVP has no CI/CD pipeline — this local run is the only gate, so never skip it.)
+4. Tick the task in `TASKS.md` (`- [ ]` → `- [x]`) and add the date.
+5. If you changed a formula, update `docs/FORMULAS.md` and its unit test in the same change.
+
+Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
+
+## 3. Golden rules (do not break these)
+
+1. **Rounding:** never use Python's built-in `round()` for seat counts — it rounds 262.5 to 262 (banker's rounding). Use `delimitation.allocation.new_seats()` / `round_half_up()`.
+2. **Population vs electors:** boundaries and quotas use **population**. Votes and crosswalk weights use **electors**. Never mix them.
+3. **Rules live in config only:** every legal or modelling assumption (factor, rounding, tolerance, district map, reservation order…) lives in `config/config.yaml` with a `status` of `CONFIRMED`, `PENDING` or `ASSUMED`. No magic numbers in code.
+4. **Precompute, don't compute live:** the map ensemble and Monte Carlo runs are batch jobs. The dashboard only reads stored results, tagged with the config `version`.
+5. **Show ranges, not single numbers:** every projection returns mean + 5th/95th percentile.
+6. **Crosswalk weights must sum to 1 per booth** — enforced by `crosswalk.validate_weights()`.
+7. **No personal data:** use electoral-roll *aggregates* only (part/booth level counts). Never store names, EPIC numbers or addresses. DPDP Act 2023 applies.
+8. **Neutrality:** the tool describes and measures. It does not recommend boundaries for any party. Map-effect results are signals, not accusations.
+9. **Raw data is never edited in place:** bronze = as received, silver = cleaned, gold = model-ready.
+10. **Local MVP rules** in §7 apply: one DuckDB writer, one folder per run, summaries not raw draws.
+
+## 4. Project layout
+
+```
+app/                      Streamlit dashboard (phase 6)
+config/config.yaml        all rules and parameters (versioned)
+docs/FORMULAS.md          F1–F15 in plain language
+docs/DATA_SOURCES.md      where every dataset comes from
+data/bronze|silver|gold   data lake layers (not committed)
+src/delimitation/
+  config.py               load config + rule status
+  allocation.py           F1–F6  seats, quota, district allocation, deviation, PC composition
+  reservation.py          F7–F8  SC/ST and women reservation
+  crosswalk.py            F9     booth → new seat vote re-aggregation
+  votes.py                F10–F11 alliance transfer, log-ratio swing
+  simulate.py             F12    Monte Carlo seat projections
+  effects.py              F13–F14 map effect, incumbent overlap
+  projection.py           F15    population projection
+  ensemble.py             ReCom map simulator wrapper (needs gerrychain)
+tests/                    one test file per module
+```
+
+## 5. Commands
+
+```bash
+pip install -r requirements.txt      # core
+pip install -r requirements-geo.txt  # GIS + ensemble (phase 3)
+pytest -q                            # run all tests
+```
+
+## 6. Current legal status (update when it changes)
+
+- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament on 3 Dec 2026.
+- **Pending:** ratification by at least half of state legislatures, presidential assent, Act notification, Commission constitution.
+- Census base: latest published census (2011 unless Census 2027 figures are published first).
+- AP has 28 districts (Polavaram and Markapuram added, notified Nov/Dec 2025).
+- Open question: interaction with Section 26 of the AP Reorganisation Act 2014 (175 → 225).
+
+## 7. Architecture (MVP — fully local, one machine)
+
+**Not in the MVP:** Databricks, CI/CD, FastAPI, Power BI, LLM news feed, any cloud service.
+
+```
+data/bronze/      raw files exactly as downloaded (never edited)
+data/silver/      cleaned Parquet, keyed by LGD codes
+data/gold/runs/<run_id>/   model outputs as Parquet + manifest.json
+data/delimitation.duckdb   read layer: views over silver + latest gold run
+app/              Streamlit dashboard (reads DuckDB, read-only)
+```
+
+| Layer | MVP tool | Why |
+|---|---|---|
+| Storage | Parquet files + DuckDB (`spatial` extension) | No server, fast SQL, handles geometry |
+| Pipeline | `python -m delimitation.pipeline --stage <name> --scenario <id>` | One command per stage, no orchestrator |
+| Heavy compute | Python `multiprocessing`, one worker per district | ReCom runs are independent per district |
+| GIS checks | geopandas + QGIS (manual visual checks) | Free, local |
+| Form-20 OCR | pdfplumber for text PDFs; Tesseract (`eng`+`tel`) for scans | Local, free |
+| Dashboard | Streamlit + pydeck (deck.gl) | One language (Python); reads DuckDB directly |
+| Tracker | `data/silver/events.csv` maintained by the analyst | No cloud feed needed |
+
+### Local architecture rules
+1. **One writer to DuckDB.** Parallel workers write Parquet files only. A final single step refreshes DuckDB views. DuckDB does not allow two writing processes at once.
+2. **Every run gets its own folder** `data/gold/runs/<config_version>_<timestamp>/` with `manifest.json` (config hash, input file checksums, git commit, runtime). This replaces Delta time travel. Never overwrite a run.
+3. **Store summaries, not raw simulations.** Per map: mean, 5th/95th percentile, P(majority). Raw draws are discarded.
+4. **Compute budget:** allocation (F1–F4) runs for all scenarios; ensemble + Monte Carlo only for the scenarios listed in `config.model.mvp_ensemble_scenarios`.
+5. **The dashboard never computes.** It reads the latest gold run.
+6. **Big files are not in Git.** Raw data lives in `data/` (git-ignored) and is backed up to the team's shared drive.
+7. **Pin dependencies** (`pip freeze > requirements.lock`) — with no CI, the lock file is what keeps everyone's results identical.
+
+**Later (post-MVP):** FastAPI, Power BI, managed platform, CI/CD, LLM event classification.

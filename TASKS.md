@@ -1,0 +1,75 @@
+# TASKS.md — project to-do list
+
+How to use: work top to bottom. Tick `- [x]` and add `(done YYYY-MM-DD)` when a task is finished **and** `pytest -q` passes.
+Claude: run `/next-task`.
+
+Legend: **Owner** = role responsible · **Dep** = tasks that must be done first · **DoD** = definition of done
+
+---
+
+## Phase 0 — Setup and formula library
+- [x] T0.1 Create project structure, CLAUDE.md, config.yaml, slash commands — Owner: Architect (done 2026-12-06)
+- [x] T0.2 Code formulas F1–F15 as tested Python functions — Owner: Data scientist (done 2026-12-06)
+- [x] T0.3 Unit tests for every formula (26 tests passing) — Owner: Data scientist (done 2026-12-06)
+- [x] T0.4 Plain-language formula guide `docs/FORMULAS.md` — Owner: Analyst (done 2026-12-06)
+- [ ] T0.5 Push to a shared Git repo (GitHub / Azure DevOps). MVP: no CI/CD — run `pytest -q` locally before every commit — Owner: Architect
+- [ ] T0.6 Set up local data store (Parquet + one DuckDB file `data/delimitation.duckdb`) and a stage runner `python -m delimitation.pipeline --stage <name> --scenario <id>` that writes each run to `data/gold/runs/<run_id>/` with `manifest.json`; pin deps in `requirements.lock` — Owner: Data engineer — DoD: allocation stage runs end to end on toy data
+- [ ] T0.7 Decide the 3 open questions and record in config.yaml: (a) 28 vs 13 district base, (b) bloc definitions (NDA combined vs TDP/JSP/BJP separate), (c) internal vs published tool — Owner: Analyst + sponsor
+
+## Phase 1 — Data foundation (critical path: start T1.4 and T1.6 early)
+- [ ] T1.1 Download Census 2011 PCA (village/ward) + Village Directory for AP → bronze — Owner: Data engineer — Dep: T0.6
+- [ ] T1.2 Download LGD codes for AP (28 districts, mandals, villages) → bronze — Owner: Data engineer — Dep: T0.6
+- [ ] T1.3 Build census-village → LGD-village mapping; remap 2011 data from 13 to 28 districts → silver — Owner: GIS engineer — Dep: T1.1, T1.2 — DoD: population totals reconcile to the state total within 0.1%
+- [ ] T1.4 Source village/ward boundary polygons (Survey of India / Bhuvan / APSAC; DataMeet fallback); confirm licence — Owner: GIS engineer
+- [ ] T1.5 Source 2008 AC and PC boundary shapefiles — Owner: GIS engineer
+- [ ] T1.6 OCR + clean ECI Form-20 booth results for 2014, 2019, 2024 (handle Telugu names) → silver — Owner: Data engineer — DoD: booth totals match ECI AC totals in ≥ 99% of ACs
+- [ ] T1.7 Map polling booths / roll parts → villages & wards using roll part-locality lists (aggregates only, no personal data) — Owner: GIS engineer — Dep: T1.3, T1.6
+- [ ] T1.8 Verify SC/ST shares for AP from PCA and update docs examples — Owner: Analyst — Dep: T1.3
+- [ ] T1.9 Build village/ward adjacency graph (networkx), one per district → gold — Owner: GIS engineer — Dep: T1.3, T1.4
+
+## Phase 2 — Seat allocation and feasibility
+- [ ] T2.1 Batch job: run F1–F4 for every scenario (census base × rounding × tolerance × district map) → gold.allocation — Owner: Data engineer — Dep: T1.3
+- [ ] T2.2 District feasibility table (GREEN/AMBER/RED) → gold.feasibility — Owner: Data scientist — Dep: T2.1
+- [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario — Owner: Data scientist — Dep: T1.3
+
+## Phase 3 — Map simulator (ensemble)
+- [ ] T3.1 Seed legal map per district (region-growing) that meets tolerance — Owner: Data scientist — Dep: T1.9, T2.1
+- [ ] T3.2 Benchmark `ensemble.run_recom_district` on one district (steps/sec), then run all 28 in parallel (one process per district) for the 2 `mvp_ensemble_scenarios` only — Owner: Data scientist — Dep: T3.1 — DoD: each scenario fits overnight (< 8 h) on the MVP machine
+- [ ] T3.3 Group ACs into 38 PCs (35×7 + 3×6) per map — Owner: Data scientist — Dep: T3.2
+- [ ] T3.4 Diagnostics: 4 chains, R-hat < 1.05, ESS > 1,000 — Owner: Data scientist — Dep: T3.2
+- [ ] T3.5 Apply F7–F8 reservation to each map → gold.ensemble_maps — Owner: Data scientist — Dep: T3.3, T1.8
+
+## Phase 4 — Votes and prediction
+- [ ] T4.1 Build crosswalk F9 for each ensemble map; `validate_weights` must pass — Owner: GIS engineer — Dep: T1.7, T3.3
+- [ ] T4.2 **Backtest A:** re-aggregate 2019 votes onto 2008 map → within ±2 pts in ≥ 90% of ACs — Owner: Data scientist — Dep: T1.7
+- [ ] T4.3 **Backtest B:** reproduce 2008 SC/ST designations from 2001 data, ≥ 80% hit rate — Owner: Analyst — Dep: T3.5
+- [ ] T4.4 Calibrate alliance transfer (F10) and swing SDs (F11) on 2014 vs 2019 vs 2024 — Owner: Data scientist — Dep: T1.6
+- [ ] T4.5 Monte Carlo F12 per ensemble map (2,000 sims) → store summaries only (mean, p05, p95, P(majority)) in gold.projections — Owner: Data scientist — Dep: T4.1, T4.4
+
+## Phase 5 — Effects and draft scoring
+- [ ] T5.1 Map-effect baseline F13 from ensemble — Owner: Data scientist — Dep: T4.5
+- [ ] T5.2 Incumbent overlap F14 for all 175 current MLAs → gold.incumbents — Owner: Analyst — Dep: T3.5
+- [ ] T5.3 Draft-scoring job: ingest Commission draft map, score in < 4 hours — Owner: Data scientist — Dep: T5.1
+
+## Phase 6 — Dashboard (Streamlit, local)
+- [ ] T6.1 Streamlit app skeleton `app/Home.py` reading the latest gold run via DuckDB (read-only) — Owner: Developer — Dep: T2.1 — DoD: `streamlit run app/Home.py` opens with base scenario
+- [ ] T6.2 Streamlit pages: Rules status, Seat calculator, District feasibility, Reservation, Party projections, Incumbent impact — Owner: Developer — Dep: T6.1
+- [ ] T6.3 pydeck map in Streamlit with ensemble slider and draft overlay — Owner: Developer — Dep: T6.1 — DoD: one district loads in < 3 s
+- [ ] T6.4 Event log: analyst-maintained `data/silver/events.csv` (date, source link, event, status) shown as the tracker — Owner: Analyst
+- [ ] T6.5 Every number shows scenario + config version + CONFIRMED/ASSUMED badge — Owner: Developer
+
+## Post-MVP (not planned yet)
+- FastAPI service · Power BI for leaders · LLM news/gazette classification · CI/CD · managed data platform
+
+## Phase 7 — Governance and launch
+- [ ] T7.1 Method note (publishable): data, assumptions, limits — Owner: Analyst
+- [ ] T7.2 DPDP review: confirm no personal data stored; caste data handling policy for Census 2027 — Owner: Legal adviser
+- [ ] T7.3 Neutrality review of dashboard wording — Owner: Analyst + Legal
+- [ ] T7.4 Acceptance sign-off against all DoD checks — Owner: Sponsor
+
+## Watch list (update CLAUDE.md §6 when these change)
+- [ ] W1 132nd Amendment ratified by half the states
+- [ ] W2 Presidential assent and Delimitation Act notified (confirm rounding, tolerance, reservation rules)
+- [ ] W3 Delimitation Commission constituted
+- [ ] W4 Census 2027 population figures published
+- [ ] W5 Supreme Court outcome on AP Reorganisation Act Section 26

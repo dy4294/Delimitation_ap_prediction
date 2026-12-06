@@ -1,0 +1,10 @@
+# Phase 1-3: GIS, graph, OCR and ensemble (local only)
+geopandas>=0.14
+shapely>=2.0
+networkx>=3.2
+gerrychain>=0.3
+pdfplumber>=0.11
+pytesseract>=0.3    # also install the Tesseract binary with the 'tel' language pack
+# Phase 6: dashboard
+streamlit>=1.35
+pydeck>=0.9

@@ -1,0 +1,9 @@
+[project]
+name = "ap-delimitation-dashboard"
+version = "0.1.0"
+description = "Predictive dashboard for the post-2026 delimitation of Andhra Pradesh"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
