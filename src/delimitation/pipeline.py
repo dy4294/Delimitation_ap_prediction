@@ -133,8 +133,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--list-runs", action="store_true")
     ap.add_argument("--ingest-form20", nargs="*", metavar="XLSX",
                     help="import booth-results workbooks (T1.6); no paths = re-import everything in data/bronze/form20")
+    ap.add_argument("--ingest-reference", action="store_true",
+                    help="import LGD geography + Census 2011 tables from data/bronze (T1.1, T1.2)")
     a = ap.parse_args(argv)
 
+    if a.ingest_reference:
+        from .ingest_reference import ingest_reference
+        c = ingest_reference(a.data_dir)["checks"]
+        print(f"LGD: {c['lgd_districts']} districts, {c['lgd_mandals']} mandals, {c['lgd_villages']:,} villages, "
+              f"{c['lgd_acs_with_ac_no']}/{c['lgd_acs']} ACs numbered (name match: {c['lgd_acs_by_name_match'] or '-'})")
+        print(f"     {c['villages_mapped_to_ac']:,} villages and {c['urban_wards_mapped_to_ac']:,} urban wards mapped to ACs")
+        print(f"Census 2011 (13 districts): population {c['census_residual_13_district_population']:,}, "
+              f"SC {c['census_residual_13_district_sc']:,}, ST {c['census_residual_13_district_st']:,}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.ingest_form20 is not None:
         from .ingest_form20 import ingest
         m = ingest(a.ingest_form20, a.data_dir)

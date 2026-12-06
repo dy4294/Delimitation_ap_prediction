@@ -2,8 +2,9 @@
 
 | Dataset | Source | Grain | Layer | Risk | Task |
 |---|---|---|---|---|---|
-| Census 2011 PCA + Village Directory | Census of India (censusindia.gov.in) | Village / ward | bronze → silver | Low | T1.1 |
-| LGD codes (28 districts, mandals, villages) | lgdirectory.gov.in | Village → mandal → district | bronze → silver | Medium (critical for remap) | T1.2 |
+| Census 2011 — **mandal population + district SC/ST (received 2026-12-06)** | `censusindia` R package data (github.com/saketlab/censusindia, commit a94fce8), from Jolad & Singh (2026), Harvard Dataverse doi:10.7910/DVN/ON8CP8, CC BY 4.0. In `data/bronze/census2011/` | Mandal (names only) / district | bronze → silver (`delim --ingest-reference`) | Medium — secondary source, mandal names have no codes | T1.1 |
+| Census 2011 PCA — **village level (still needed)** | Census of India (censusindia.gov.in, 'PCA TV' tables for the 13 AP districts) — blocked from this workspace; download manually | Village / ward | bronze → silver | Needed for map building (T1.9) and exact 13→28 remap | T1.1 |
+| LGD codes (28 districts, mandals, villages) + village/ward → AC mapping — **received 2026-12-06** | Daily Parquet mirror of lgdirectory.gov.in at github.com/ramSeraph/opendata (release `lgd-parquet-latest`, snapshot 2026-12-05); publisher sha256 verified, recorded in `data/bronze/lgd/_source.json` | Village → mandal → district; village/ward → AC | bronze → silver (`delim --ingest-reference`) | Low | T1.2 |
 | Village / ward boundaries | Survey of India, Bhuvan (ISRO), AP Space Applications Centre; DataMeet (community) fallback | Polygon | bronze → silver | High (licence, accuracy) | T1.4 |
 | 2008 AC / PC boundaries | ECI, DataMeet | Polygon | silver | Medium | T1.5 |
 | Form-20 booth results 2014 / 2019 / 2024 | **Received 2026-12-06:** consolidated workbooks `AP_<year>_Assembly_*.xlsx` (sheet "Booth votes <year> Assembly"), built from ECI Form-20 PDFs with row-total checks. Stored as `data/bronze/form20/AP_<year>_Assembly_booths.xlsx` | Booth | bronze → silver (`delim --ingest-form20`) | Medium — see QA notes below | T1.6 |
@@ -48,3 +49,20 @@ Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC**
 | 2024 | 43,161 | 2,977 | 0 | 142 |
 
 `ac_votes_5party` sums the same columns per year × constituency.
+
+## Reference data — what the import found (2026-12-06)
+
+`delim --ingest-reference` writes `lgd_districts`, `lgd_mandals`, `lgd_villages`, `lgd_acs`, `lgd_village_ac`, `lgd_ward_ac`, `census2011_districts`, `census2011_mandals`.
+
+| Check | Result |
+|---|---|
+| Districts / mandals / villages (LGD, AP) | 28 / 688 / 17,957 |
+| Mandals with a 2011 census code | 667 of 688 (21 are post-2011 urban splits, e.g. Vijayawada East/West/North) |
+| Assembly constituencies numbered | 175 of 175, unique. LGD ECI code − 119 for 174; Mummidivaram by name (LGD code is wrong) |
+| Reservation (from AC names) | 29 SC, 7 ST — matches AP |
+| Villages mapped to an AC | 17,822, none to more than one AC |
+| Urban wards mapped to an AC | 3,903 in 123 urban local bodies |
+| Census 2011, 13 residual districts | population 4,93,86,799; SC 84,45,398 (17.1%); ST 26,31,145 (5.3%) |
+| + 7 mandals moved from Khammam in 2014 | brings AP to 4,95,77,103 (the figure the model uses) |
+
+**Known gap — mandal names, no codes.** The census mandal table has names only. Name matching to LGD covers 659 of 672 census mandals (94% of population) automatically; 13 need manual mapping (mostly city mandals split after 2011) and 52 names match more than one LGD mandal. Village-level 2011 population would make the 13→28 district remap exact, because every LGD village carries its 2011 census code.

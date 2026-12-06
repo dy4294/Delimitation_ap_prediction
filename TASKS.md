@@ -17,13 +17,13 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [x] T0.7 Decide the 3 open questions and record in config.yaml: (a) 28 vs 13 district base, (b) bloc definitions (NDA combined vs TDP/JSP/BJP separate), (c) internal vs published tool — Owner: Analyst + sponsor (done 2026-12-06: 28 districts headline, NDA combined, internal tool; backup location still to decide)
 
 ## Phase 1 — Data foundation (critical path: start T1.4 and T1.6 early)
-- [ ] T1.1 Download Census 2011 PCA (village/ward) + Village Directory for AP → bronze — Owner: Data engineer — Dep: T0.6
-- [ ] T1.2 Download LGD codes for AP (28 districts, mandals, villages) → bronze — Owner: Data engineer — Dep: T0.6
+- [ ] T1.1 Census 2011 → bronze. **Mandal population + district SC/ST imported (2026-12-06)** via `delim --ingest-reference` (secondary source, CC BY 4.0). **Still needed:** village-level PCA ('PCA TV') for the 13 districts from censusindia.gov.in — blocked here, download manually — Owner: Data engineer
+- [x] T1.2 Download LGD codes for AP (28 districts, mandals, villages) → bronze — Owner: Data engineer — Dep: T0.6 (done 2026-12-06: LGD daily mirror, 28 districts / 688 mandals / 17,957 villages / 175 ACs + village & ward → AC maps; `delim --ingest-reference`)
 - [ ] T1.3 Build census-village → LGD-village mapping; remap 2011 data from 13 to 28 districts → silver — Owner: GIS engineer — Dep: T1.1, T1.2 — DoD: population totals reconcile to the state total within 0.1%
 - [ ] T1.4 Source village/ward boundary polygons (Survey of India / Bhuvan / APSAC; DataMeet fallback); confirm licence — Owner: GIS engineer
 - [ ] T1.5 Source 2008 AC and PC boundary shapefiles — Owner: GIS engineer
 - [ ] T1.6 Form-20 booth results 2014 / 2019 / 2024 → silver. **Import built and run (2026-12-06)** from the supplied workbooks: `delim --ingest-form20 <files>`. Remaining: review the 39 ACs flagged CHECK + 2014 Kaikalur (tracker tab "T1.6 review"), decide fix / accept per AC — Owner: Data engineer + Analyst — DoD: every flagged AC fixed or accepted with a reason
-- [ ] T1.7 Map polling booths / roll parts → villages & wards using roll part-locality lists (aggregates only, no personal data) — Owner: GIS engineer — Dep: T1.3, T1.6
+- [ ] T1.7 Map polling booths / roll parts → villages & wards using roll part-locality lists (aggregates only, no personal data) — Owner: GIS engineer — Dep: T1.3, T1.6 — **Head start:** LGD gives every village and urban ward its AC (silver `lgd_village_ac`, `lgd_ward_ac`); remaining work is booth → village matching by name within each AC
 - [ ] T1.8 Verify SC/ST shares for AP from PCA and update docs examples — Owner: Analyst — Dep: T1.3
 - [ ] T1.9 Build village/ward adjacency graph (networkx), one per district → gold — Owner: GIS engineer — Dep: T1.3, T1.4
 
