@@ -57,3 +57,23 @@ blocs:     # last bloc is the log-ratio reference
   - YSRCP
   - INC_PLUS
   - OTHERS
+
+# How party columns roll up into blocs (T0.7: "NDA combined"). status: ASSUMED until reviewed.
+# NDA = TDP + JSP + BJP in every year (the 2024 alliance). In years they fought separately,
+# the combined figure is a what-if and the alliance transfer rate (model.transfer_efficiency) applies.
+bloc_map:
+  NDA: [TDP, JSP, BJP]
+  YSRCP: [YSRCP]
+  INC_PLUS: [INC]            # CPI / CPI(M) allies sit in OTHER_PARTIES for now
+  OTHERS: [OTHER_PARTIES]
+alliance_contested_together:  # did the NDA parties fight as one alliance that year?
+  2014: true     # TDP + BJP (JSP did not contest)
+  2019: false    # TDP, JSP, BJP fought separately
+  2024: true     # TDP + JSP + BJP
+
+# T0.7 decisions (Ram, 2026-12-06)
+decisions:
+  headline_district_map: 28      # 13 kept as the alternative scenario (alt_13d)
+  party_grouping: NDA_combined   # TDP+JSP+BJP as one bloc for seat predictions
+  audience: internal             # internal tool; no public release planned
+  data_backup: undecided         # data/ is not in Git - decide where to back it up

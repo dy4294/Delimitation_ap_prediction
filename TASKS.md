@@ -14,7 +14,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [x] T0.4 Plain-language formula guide `docs/FORMULAS.md` — Owner: Analyst (done 2026-12-06)
 - [x] T0.5 Push to a shared Git repo (GitHub / Azure DevOps). MVP: no CI/CD — run `pytest -q` locally before every commit — Owner: Architect (done 2026-12-06)
 - [x] T0.6 Set up local data store (Parquet + one DuckDB file `data/delimitation.duckdb`) and a stage runner `python -m delimitation.pipeline --stage <name> --scenario <id>` that writes each run to `data/gold/runs/<run_id>/` with `manifest.json`; pin deps in `requirements.lock` — Owner: Data engineer — DoD: allocation stage runs end to end on toy data (done 2026-12-06)
-- [ ] T0.7 Decide the 3 open questions and record in config.yaml: (a) 28 vs 13 district base, (b) bloc definitions (NDA combined vs TDP/JSP/BJP separate), (c) internal vs published tool — Owner: Analyst + sponsor
+- [x] T0.7 Decide the 3 open questions and record in config.yaml: (a) 28 vs 13 district base, (b) bloc definitions (NDA combined vs TDP/JSP/BJP separate), (c) internal vs published tool — Owner: Analyst + sponsor (done 2026-12-06: 28 districts headline, NDA combined, internal tool; backup location still to decide)
 
 ## Phase 1 — Data foundation (critical path: start T1.4 and T1.6 early)
 - [ ] T1.1 Download Census 2011 PCA (village/ward) + Village Directory for AP → bronze — Owner: Data engineer — Dep: T0.6
@@ -62,9 +62,9 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - FastAPI service · Power BI for leaders · LLM news/gazette classification · CI/CD · managed data platform
 
 ## Phase 7 — Governance and launch
-- [ ] T7.1 Method note (publishable): data, assumptions, limits — Owner: Analyst
+- [ ] T7.1 Method note (internal): data, assumptions, limits — Owner: Analyst
 - [ ] T7.2 DPDP review: confirm no personal data stored; caste data handling policy for Census 2027 — Owner: Legal adviser
-- [ ] T7.3 Neutrality review of dashboard wording — Owner: Analyst + Legal
+- [ ] T7.3 Neutrality review of dashboard wording (light, internal audience) — Owner: Analyst
 - [ ] T7.4 Acceptance sign-off against all DoD checks — Owner: Sponsor
 
 ## Watch list (update CLAUDE.md §6 when these change)
