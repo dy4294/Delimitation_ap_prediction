@@ -11,7 +11,7 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 | F4 | Can a district's seats be fair? | `(district pop ÷ district seats − quota) ÷ quota` | Warns before drawing maps if a district is squeezed | 11 seats → −3.5% GREEN | `allocation.district_deviation`, `feasibility_status` |
 | F5 | How unequal is a seat / map? | `(seat pop − quota) ÷ quota`; `MAL = ½ Σ |seat share − pop share|` | +8% = voters count slightly less; MAL 0 = perfect | ±10% rule | `allocation.seat_deviation`, `malapportionment` |
 | F6 | How many ACs per PC? | `x×7 + (38−x)×6 = 263` | Doesn't divide evenly, so 3 PCs hold 6 | 35×7 + 3×6 | `allocation.pc_composition` |
-| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC spread across districts | Reservation follows population | ≈45 SC, ≈14 ST (verify shares) | `reservation.assign_reservation` |
+| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC spread across districts | Reservation follows population | 45 SC, 14 ST (2011: SC 17.10%, ST 5.33%; transferred Khammam mandals' SC/ST not yet included) | `reservation.assign_reservation` |
 | F8 | Which seats for women? | `round(n ÷ 3)` inside SC, ST, GEN; chance 1/3 per seat | One in three, method not yet known | ≈88 of 263 | `reservation.women_seat_counts` |
 | F9 | How would a new seat have voted? | `Σ weight × booth votes`, weight = electors share | Booths are buckets; pour them into new seats | 60/40 split of 500 → 300/200 | `crosswalk.reaggregate` |
 | F10 | Do alliance votes add up? | `lead + efficiency × partners` | Not every supporter follows the alliance | 40+0.9×11 = 49.9% | `votes.alliance_vote` |

@@ -135,8 +135,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="import booth-results workbooks (T1.6); no paths = re-import everything in data/bronze/form20")
     ap.add_argument("--ingest-reference", action="store_true",
                     help="import LGD geography + Census 2011 tables from data/bronze (T1.1, T1.2)")
+    ap.add_argument("--ingest-census-mandal", nargs="?", const="", metavar="XLSX",
+                    help="import mandal-level Census 2011 PCA with new-district mapping (T1.3)")
     a = ap.parse_args(argv)
 
+    if a.ingest_census_mandal is not None:
+        from .ingest_census_mandal import ingest_census_mandal
+        c = ingest_census_mandal(a.ingest_census_mandal or None, a.data_dir)["checks"]
+        print(f"Census 2011 mandals: {c['workbook_rows']} rows, population {c['workbook_population']:,} "
+              f"(SC {c['workbook_sc']:,}, ST {c['workbook_st']:,}), {c['new_districts']} new districts")
+        print(f"     + transferred mandals {c['transferred_mandals_added']}: {c['transferred_population_added']:,}"
+              f" -> total {c['total_population_used']:,}")
+        print(f"     not included: {c['not_included']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.ingest_reference:
         from .ingest_reference import ingest_reference
         c = ingest_reference(a.data_dir)["checks"]

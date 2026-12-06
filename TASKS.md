@@ -19,16 +19,16 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 ## Phase 1 — Data foundation (critical path: start T1.4 and T1.6 early)
 - [ ] T1.1 Census 2011 → bronze. **Mandal population + district SC/ST imported (2026-12-06)** via `delim --ingest-reference` (secondary source, CC BY 4.0). **Still needed:** village-level PCA ('PCA TV') for the 13 districts from censusindia.gov.in — blocked here, download manually — Owner: Data engineer
 - [x] T1.2 Download LGD codes for AP (28 districts, mandals, villages) → bronze — Owner: Data engineer — Dep: T0.6 (done 2026-12-06: LGD daily mirror, 28 districts / 688 mandals / 17,957 villages / 175 ACs + village & ward → AC maps; `delim --ingest-reference`)
-- [ ] T1.3 Build census-village → LGD-village mapping; remap 2011 data from 13 to 28 districts → silver — Owner: GIS engineer — Dep: T1.1, T1.2 — DoD: population totals reconcile to the state total within 0.1%
+- [x] T1.3 Build census-village → LGD-village mapping; remap 2011 data from 13 to 28 districts → silver — Owner: GIS engineer — Dep: T1.1, T1.2 — DoD: population totals reconcile to the state total within 0.1% (done 2026-12-06 at mandal level from the user's PCA workbook with new-district mapping; `delim --ingest-census-mandal`. Remaining: ≈46,000 people in partly transferred Bhadrachalam/Burgampadu villages need village data — see T1.1)
 - [ ] T1.4 Source village/ward boundary polygons (Survey of India / Bhuvan / APSAC; DataMeet fallback); confirm licence — Owner: GIS engineer
 - [ ] T1.5 Source 2008 AC and PC boundary shapefiles — Owner: GIS engineer
 - [ ] T1.6 Form-20 booth results 2014 / 2019 / 2024 → silver. **Import built and run (2026-12-06)** from the supplied workbooks: `delim --ingest-form20 <files>`. Remaining: review the 39 ACs flagged CHECK + 2014 Kaikalur (tracker tab "T1.6 review"), decide fix / accept per AC — Owner: Data engineer + Analyst — DoD: every flagged AC fixed or accepted with a reason
 - [ ] T1.7 Map polling booths / roll parts → villages & wards using roll part-locality lists (aggregates only, no personal data) — Owner: GIS engineer — Dep: T1.3, T1.6 — **Head start:** LGD gives every village and urban ward its AC (silver `lgd_village_ac`, `lgd_ward_ac`); remaining work is booth → village matching by name within each AC
-- [ ] T1.8 Verify SC/ST shares for AP from PCA and update docs examples — Owner: Analyst — Dep: T1.3
+- [x] T1.8 Verify SC/ST shares for AP from PCA and update docs examples — Owner: Analyst — Dep: T1.3 (done 2026-12-06: SC 17.10%, ST 5.33% of the 13 districts → 45 SC, 14 ST of 263; transferred mandals' SC/ST still unknown)
 - [ ] T1.9 Build village/ward adjacency graph (networkx), one per district → gold — Owner: GIS engineer — Dep: T1.3, T1.4
 
 ## Phase 2 — Seat allocation and feasibility
-- [ ] T2.1 Batch job: run F1–F4 for every scenario (census base × rounding × tolerance × district map) → gold.allocation — Owner: Data engineer — Dep: T1.3
+- [ ] T2.1 Batch job: run F1–F4 for every scenario (census base × rounding × tolerance × district map) → gold.allocation — Owner: Data engineer — Dep: T1.3 — **First real run 2026-12-06** for base (28) and alt_13d (13): 28-map has Polavaram RED (−17.4%); 13-map all GREEN
 - [ ] T2.2 District feasibility table (GREEN/AMBER/RED) → gold.feasibility — Owner: Data scientist — Dep: T2.1
 - [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario — Owner: Data scientist — Dep: T1.3
 

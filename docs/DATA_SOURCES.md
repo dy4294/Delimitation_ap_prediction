@@ -3,6 +3,7 @@
 | Dataset | Source | Grain | Layer | Risk | Task |
 |---|---|---|---|---|---|
 | Census 2011 — **mandal population + district SC/ST (received 2026-12-06)** | `censusindia` R package data (github.com/saketlab/censusindia, commit a94fce8), from Jolad & Singh (2026), Harvard Dataverse doi:10.7910/DVN/ON8CP8, CC BY 4.0. In `data/bronze/census2011/` | Mandal (names only) / district | bronze → silver (`delim --ingest-reference`) | Medium — secondary source, mandal names have no codes | T1.1 |
+| Census 2011 PCA — **mandal level with new-district mapping (received 2026-12-06)** | User workbook `Cencus_for_projections_with_new_district.xlsx` (Sheet1: full PCA by mandal × Rural/Urban, 13 districts, each tagged with its new district). In `data/bronze/census2011/AP_2011_PCA_mandal_new_district.xlsx` | Mandal (with census codes) | bronze → silver (`delim --ingest-census-mandal`) | Low — totals equal the official 4,93,86,799 | T1.3 |
 | Census 2011 PCA — **village level (still needed)** | Census of India (censusindia.gov.in, 'PCA TV' tables for the 13 AP districts) — blocked from this workspace; download manually | Village / ward | bronze → silver | Needed for map building (T1.9) and exact 13→28 remap | T1.1 |
 | LGD codes (28 districts, mandals, villages) + village/ward → AC mapping — **received 2026-12-06** | Daily Parquet mirror of lgdirectory.gov.in at github.com/ramSeraph/opendata (release `lgd-parquet-latest`, snapshot 2026-12-05); publisher sha256 verified, recorded in `data/bronze/lgd/_source.json` | Village → mandal → district; village/ward → AC | bronze → silver (`delim --ingest-reference`) | Low | T1.2 |
 | Village / ward boundaries | Survey of India, Bhuvan (ISRO), AP Space Applications Centre; DataMeet (community) fallback | Polygon | bronze → silver | High (licence, accuracy) | T1.4 |
@@ -66,3 +67,16 @@ Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC**
 | + 7 mandals moved from Khammam in 2014 | brings AP to 4,95,77,103 (the figure the model uses) |
 
 **Known gap — mandal names, no codes.** The census mandal table has names only. Name matching to LGD covers 659 of 672 census mandals (94% of population) automatically; 13 need manual mapping (mostly city mandals split after 2011) and 52 names match more than one LGD mandal. Village-level 2011 population would make the 13→28 district remap exact, because every LGD village carries its 2011 census code.
+
+## Census 2011 by mandal → 28 districts (2026-12-06)
+
+`delim --ingest-census-mandal <xlsx>` writes `census2011_mandal_pca` and `district_population` (read by the allocation stage).
+
+- Workbook: 815 rows (656 rural, 159 urban), 664 mandals, population **4,93,86,799** = official 13-district total; SC 84,45,398 (17.10%), ST 26,31,145 (5.33%).
+- New-district mapping agrees with LGD's current district for **100%** of mandals that carry a census code (98% of population). The rest: Visakhapatnam (Urban), split after 2011, and Srisailam — both assigned correctly.
+- **Added:** the 5 whole mandals moved from Khammam in 2014 (Kunavaram, Chinturu, VR Puram → Polavaram; Velairpadu, Kukunoor → Eluru), **1,43,841** people, population only (SC/ST unknown, left empty — not zero). Total used: **4,95,30,640**.
+- **Not yet included:** villages of Bhadrachalam / Burgampadu transferred in 2014 (≈46,000, mostly in today's Yetapaka mandal, Polavaram district). Needs village-level data.
+
+### First real allocation (263 seats, quota 1,88,329)
+- **28-district map:** 27 districts GREEN. **Polavaram RED:** 3,10,952 people = 1.65 seats → 2 seats at −17.4% (or 1 seat at +65%). Adding the ≈46,000 missing villages would bring it to ≈−5% (GREEN), so the village gap decides this district.
+- **13-district map:** all 13 GREEN (within ±3.7%).
