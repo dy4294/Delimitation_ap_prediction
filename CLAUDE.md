@@ -75,6 +75,7 @@ delim --refresh-only                                   # rebuild DuckDB views (s
 delim --ingest-form20 path/to/AP_2024_Assembly.xlsx    # import booth results (T1.6); no path = re-import bronze
 delim --ingest-reference                               # import LGD geography + Census 2011 from data/bronze (T1.1, T1.2)
 delim --ingest-census-mandal path/to/census.xlsx       # mandal PCA + new districts -> district_population (T1.3)
+delim --booth-places                                   # link booths to villages / towns / mandals (T1.7)
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

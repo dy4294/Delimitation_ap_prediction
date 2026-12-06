@@ -80,3 +80,16 @@ Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC**
 ### First real allocation (263 seats, quota 1,88,329)
 - **28-district map:** 27 districts GREEN. **Polavaram RED:** 3,10,952 people = 1.65 seats → 2 seats at −17.4% (or 1 seat at +65%). Adding the ≈46,000 missing villages would bring it to ≈−5% (GREEN), so the village gap decides this district.
 - **13-district map:** all 13 GREEN (within ±3.7%).
+
+## Booths → villages / towns (T1.7, 2026-12-06)
+
+`delim --booth-places` writes silver `booth_place` (one row per booth: `unit_type` VILLAGE / TOWN / MANDAL / UNMATCHED, the matching code, `method`, `score`). Booths only match places inside their own AC (LGD village/ward → AC map). No personal data used.
+
+| Year | Village | Town | Mandal only | Unmatched |  (% of valid votes) |
+|---|---|---|---|---|---|
+| 2014 | 65.9 | 15.6 | 16.9 | 1.5 | |
+| 2019 | 56.0 | 16.0 | 24.6 | 3.4 | |
+| 2024 | 59.7 | 17.5 | 20.7 | 2.2 | |
+
+Steps: exact cleaned name → hamlet ("X H/O Y" → Y) → town name → fuzzy (≥0.85, clear winner) → neighbour (booths either side in the same place) → town via mandal name → mandal.
+**Known limits:** `town_by_mandal` can put a rural booth of a same-named mandal into the town (check before ward-level work); MANDAL-only booths are spread across the mandal's villages later by population weight; village names that are hamlets not in LGD stay at mandal level.

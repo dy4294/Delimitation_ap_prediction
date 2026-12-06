@@ -137,8 +137,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="import LGD geography + Census 2011 tables from data/bronze (T1.1, T1.2)")
     ap.add_argument("--ingest-census-mandal", nargs="?", const="", metavar="XLSX",
                     help="import mandal-level Census 2011 PCA with new-district mapping (T1.3)")
+    ap.add_argument("--booth-places", action="store_true",
+                    help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
 
+    if a.booth_places:
+        from .booth_geography import build_booth_place
+        for year, s in build_booth_place(a.data_dir)["summary"].items():
+            print(f"{year}: {s['booths']:,} booths | % of votes by place type: {s['by_unit_pct_votes']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.ingest_census_mandal is not None:
         from .ingest_census_mandal import ingest_census_mandal
         c = ingest_census_mandal(a.ingest_census_mandal or None, a.data_dir)["checks"]
