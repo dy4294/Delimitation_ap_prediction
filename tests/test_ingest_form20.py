@@ -85,9 +85,9 @@ def test_five_parties_plus_others_add_up():
     from delimitation.ingest_form20 import add_canonical_ac, consolidate_parties
     res, long = normalise(df_2024(), 2024)
     five = consolidate_parties(add_canonical_ac(res), long, ["TDP", "YSRCP", "JSP", "BJP", "INC"])
-    parties = ["TDP", "YSRCP", "JSP", "BJP", "INC", "OTHERS"]
+    parties = ["TDP", "YSRCP", "JSP", "BJP", "INC", "OTHER_PARTIES"]
     assert (five[parties].sum(axis=1) == five["valid_votes"]).all()
-    assert five["OTHERS"].tolist() == [5, 7, 10]             # unallocated votes folded into OTHERS
+    assert five["OTHER_PARTIES"].tolist() == [5, 7, 10]             # unallocated votes folded into OTHER_PARTIES
     assert five["BJP"].eq(0).all()                           # missing party column -> 0, not an error
     assert five["match_status"].tolist() == ["MATCHED"] * 3  # valid + NOTA + rejected == total
 
@@ -99,5 +99,5 @@ def test_kept_parties_exceeding_valid_are_flagged_not_forced():
     res, long = normalise(d, 2024)
     five = consolidate_parties(add_canonical_ac(res), long, ["TDP", "YSRCP", "JSP", "BJP", "INC"])
     row = five.iloc[0]
-    assert row["OTHERS"] == 0 and row["match_status"] == "KEPT_PARTIES_EXCEED_VALID"
+    assert row["OTHER_PARTIES"] == 0 and row["match_status"] == "KEPT_PARTIES_EXCEED_VALID"
     assert row["TDP"] == 419                                 # party votes never altered

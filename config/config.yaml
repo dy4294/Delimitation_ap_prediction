@@ -48,8 +48,8 @@ regions:   # for regional swing; map each district to one region in silver data
   - South Coast
   - Rayalaseema
 
-# Party columns kept in the model (decision: Ram, 2026-12-06). Every other party is summed into OTHERS.
-# OTHERS = total valid - sum of these parties, so each booth adds up to its printed total valid.
+# Party columns kept in the model (decision: Ram, 2026-12-06). Every other party is summed into OTHER_PARTIES.
+# OTHER_PARTIES = total valid - sum of these parties, so each booth adds up to its printed total valid.
 party_columns: [TDP, YSRCP, JSP, BJP, INC]
 
 blocs:     # last bloc is the log-ratio reference

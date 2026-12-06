@@ -8,7 +8,7 @@ Outputs (data/silver/, rebuilt on every import - silver is derived, bronze is th
   booth_party_votes.parquet  long table: year, booth_id, party, votes (votes > 0 only)
   ac_official.parquet        official winner / runner-up AC totals from the workbook's check sheet
   booth_qa_by_ac.parquet     per year x AC: booths, coverage of official totals, status
-  booth_votes_5party.parquet one row per booth: TDP, YSRCP, JSP, BJP, INC, OTHERS + totals + match check
+  booth_votes_5party.parquet one row per booth: TDP, YSRCP, JSP, BJP, INC, OTHER_PARTIES + totals + match check
   ac_votes_5party.parquet    the same summed per year x AC
   _manifests/ingest_form20.json   input checksums and summary counts
 
@@ -210,14 +210,14 @@ def add_canonical_ac(results: pd.DataFrame) -> pd.DataFrame:
     return results.drop(columns=["ac_name_clean"]).merge(ref, on="ac_no", how="left")
 
 
-# ---------------------------------------------------------------- five parties + OTHERS
+# ---------------------------------------------------------------- five parties + OTHER_PARTIES
 def consolidate_parties(results: pd.DataFrame, long: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
-    """Keep the chosen party columns; everything else becomes OTHERS, so each booth adds up.
+    """Keep the chosen party columns; everything else becomes OTHER_PARTIES, so each booth adds up.
 
-    OTHERS = total valid - sum(kept parties)
+    OTHER_PARTIES = total valid - sum(kept parties)
            = (votes of all other listed parties) + (unallocated votes)
     Checks per booth:
-      kept parties + OTHERS == total valid             (true by construction unless the kept
+      kept parties + OTHER_PARTIES == total valid             (true by construction unless the kept
                                                         parties alone exceed total valid)
       total valid + NOTA + rejected == total votes     (where the booth prints those figures)
     """
@@ -236,10 +236,10 @@ def consolidate_parties(results: pd.DataFrame, long: pd.DataFrame, parties: list
 
     kept_sum = out[parties].sum(axis=1)
     raw_others = out["valid_votes"] - kept_sum
-    out["OTHERS"] = raw_others.clip(lower=0).astype("int64")
-    out["others_adjustment"] = out["OTHERS"] - out["others_listed"]     # + unallocated added, - excess removed
+    out["OTHER_PARTIES"] = raw_others.clip(lower=0).astype("int64")
+    out["others_adjustment"] = out["OTHER_PARTIES"] - out["others_listed"]     # + unallocated added, - excess removed
 
-    valid_ok = (kept_sum + out["OTHERS"]) == out["valid_votes"]
+    valid_ok = (kept_sum + out["OTHER_PARTIES"]) == out["valid_votes"]
     has_totals = out[["nota_votes", "rejected_votes", "total_votes"]].notna().all(axis=1)
     total_ok = out["total_votes"] == out["valid_votes"] + out["nota_votes"] + out["rejected_votes"]
     out["match_status"] = np.select(
@@ -247,13 +247,13 @@ def consolidate_parties(results: pd.DataFrame, long: pd.DataFrame, parties: list
         ["KEPT_PARTIES_EXCEED_VALID", "MATCHED", "TOTAL_VOTES_MISMATCH"],
         default="MATCHED_VALID_ONLY")       # total / NOTA / rejected not printed for this booth
     order = (["year", "booth_id", "ac_no", "ac_name", "reserved", "ps_no", "ps_num", "village", "mandal"]
-             + parties + ["OTHERS", "valid_votes", "nota_votes", "rejected_votes", "total_votes",
+             + parties + ["OTHER_PARTIES", "valid_votes", "nota_votes", "rejected_votes", "total_votes",
                           "others_listed", "others_adjustment", "match_status"])
     return out.reset_index()[order]
 
 
 def ac_totals(booths: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
-    num = parties + ["OTHERS", "valid_votes", "nota_votes", "rejected_votes", "total_votes", "others_listed"]
+    num = parties + ["OTHER_PARTIES", "valid_votes", "nota_votes", "rejected_votes", "total_votes", "others_listed"]
     g = booths.groupby(["year", "ac_no"])
     out = g[num].sum(min_count=1)
     out["ac_name"] = g["ac_name"].first()

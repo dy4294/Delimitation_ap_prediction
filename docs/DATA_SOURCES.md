@@ -34,12 +34,12 @@ Rules applied by `src/delimitation/ingest_form20.py`:
 
 Silver tables: `booth_results`, `booth_party_votes`, `ac_official`, `booth_qa_by_ac` (with `likely_cause` for every AC to check).
 
-### Five parties + OTHERS (decision 2026-12-06)
+### Five parties + OTHER_PARTIES (decision 2026-12-06)
 
-Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC** as columns and puts every other party into **OTHERS**.
-- `OTHERS = total valid − (TDP + YSRCP + JSP + BJP + INC)`, so each booth adds up to its printed total valid. This includes the small unallocated amount; `others_listed` and `others_adjustment` show the split.
-- Only the column `JSP` counts as Janasena. `JJSP` (2024) and `JaSPa` (2014) are other parties → OTHERS.
-- `match_status`: `MATCHED` (adds to total valid, and valid + NOTA + rejected = total votes) · `MATCHED_VALID_ONLY` (adds to total valid; booth prints no NOTA/rejected/total) · `TOTAL_VOTES_MISMATCH` (adds to total valid, but printed total ≠ valid + NOTA + rejected) · `KEPT_PARTIES_EXCEED_VALID` (the five parties alone exceed total valid; OTHERS = 0, votes left as printed — needs review).
+Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC** as columns and puts every other party into **OTHER_PARTIES**.
+- `OTHER_PARTIES = total valid − (TDP + YSRCP + JSP + BJP + INC)`, so each booth adds up to its printed total valid. This includes the small unallocated amount; `others_listed` and `others_adjustment` show the split.
+- Only the column `JSP` counts as Janasena. `JJSP` (2024) and `JaSPa` (2014) are other parties → OTHER_PARTIES.
+- `match_status`: `MATCHED` (adds to total valid, and valid + NOTA + rejected = total votes) · `MATCHED_VALID_ONLY` (adds to total valid; booth prints no NOTA/rejected/total) · `TOTAL_VOTES_MISMATCH` (adds to total valid, but printed total ≠ valid + NOTA + rejected) · `KEPT_PARTIES_EXCEED_VALID` (the five parties alone exceed total valid; OTHER_PARTIES = 0, votes left as printed — needs review).
 
 | Year | Matched | Valid only | Total-votes mismatch | Five parties exceed valid |
 |---|---|---|---|---|
