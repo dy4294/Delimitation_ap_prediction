@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         for year, s in m["summary"].items():
             print(f"{year}: {s['booths']:,} booths | ACs OK {s['acs_ok']}, CHECK {s['acs_check']}, "
                   f"no data {s['acs_no_booth_data'] or '-'} | unallocated {s['unallocated_pct']}%")
+            print(f"      5 parties + OTHERS: {s['match_status']}")
         if not a.no_refresh:
             refresh_duckdb(a.data_dir)
         return 0

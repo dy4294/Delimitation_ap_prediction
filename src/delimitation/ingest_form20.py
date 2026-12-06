@@ -8,6 +8,8 @@ Outputs (data/silver/, rebuilt on every import - silver is derived, bronze is th
   booth_party_votes.parquet  long table: year, booth_id, party, votes (votes > 0 only)
   ac_official.parquet        official winner / runner-up AC totals from the workbook's check sheet
   booth_qa_by_ac.parquet     per year x AC: booths, coverage of official totals, status
+  booth_votes_5party.parquet one row per booth: TDP, YSRCP, JSP, BJP, INC, OTHERS + totals + match check
+  ac_votes_5party.parquet    the same summed per year x AC
   _manifests/ingest_form20.json   input checksums and summary counts
 
 Plain-language rules baked in:
@@ -208,9 +210,66 @@ def add_canonical_ac(results: pd.DataFrame) -> pd.DataFrame:
     return results.drop(columns=["ac_name_clean"]).merge(ref, on="ac_no", how="left")
 
 
+# ---------------------------------------------------------------- five parties + OTHERS
+def consolidate_parties(results: pd.DataFrame, long: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+    """Keep the chosen party columns; everything else becomes OTHERS, so each booth adds up.
+
+    OTHERS = total valid - sum(kept parties)
+           = (votes of all other listed parties) + (unallocated votes)
+    Checks per booth:
+      kept parties + OTHERS == total valid             (true by construction unless the kept
+                                                        parties alone exceed total valid)
+      total valid + NOTA + rejected == total votes     (where the booth prints those figures)
+    """
+    kept = (long[long["party"].isin(parties)]
+            .pivot_table(index="booth_id", columns="party", values="votes", aggfunc="sum", fill_value=0))
+    for p in parties:
+        if p not in kept.columns:
+            kept[p] = 0
+    others_listed = long[~long["party"].isin(parties)].groupby("booth_id")["votes"].sum()
+
+    cols = ["year", "booth_id", "ac_no", "ac_name", "reserved", "ps_no", "ps_num", "village", "mandal",
+            "valid_votes", "nota_votes", "rejected_votes", "total_votes"]
+    out = results[cols].set_index("booth_id").join(kept[parties]).join(others_listed.rename("others_listed"))
+    out[parties] = out[parties].fillna(0).astype("int64")
+    out["others_listed"] = out["others_listed"].fillna(0).astype("int64")
+
+    kept_sum = out[parties].sum(axis=1)
+    raw_others = out["valid_votes"] - kept_sum
+    out["OTHERS"] = raw_others.clip(lower=0).astype("int64")
+    out["others_adjustment"] = out["OTHERS"] - out["others_listed"]     # + unallocated added, - excess removed
+
+    valid_ok = (kept_sum + out["OTHERS"]) == out["valid_votes"]
+    has_totals = out[["nota_votes", "rejected_votes", "total_votes"]].notna().all(axis=1)
+    total_ok = out["total_votes"] == out["valid_votes"] + out["nota_votes"] + out["rejected_votes"]
+    out["match_status"] = np.select(
+        [~valid_ok, has_totals & total_ok, has_totals & ~total_ok],
+        ["KEPT_PARTIES_EXCEED_VALID", "MATCHED", "TOTAL_VOTES_MISMATCH"],
+        default="MATCHED_VALID_ONLY")       # total / NOTA / rejected not printed for this booth
+    order = (["year", "booth_id", "ac_no", "ac_name", "reserved", "ps_no", "ps_num", "village", "mandal"]
+             + parties + ["OTHERS", "valid_votes", "nota_votes", "rejected_votes", "total_votes",
+                          "others_listed", "others_adjustment", "match_status"])
+    return out.reset_index()[order]
+
+
+def ac_totals(booths: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+    num = parties + ["OTHERS", "valid_votes", "nota_votes", "rejected_votes", "total_votes", "others_listed"]
+    g = booths.groupby(["year", "ac_no"])
+    out = g[num].sum(min_count=1)
+    out["ac_name"] = g["ac_name"].first()
+    out["reserved"] = g["reserved"].first()
+    out["booths"] = g.size()
+    out["booths_not_matched"] = g["match_status"].apply(lambda s: int((s == "KEPT_PARTIES_EXCEED_VALID").sum()))
+    return out.reset_index()[["year", "ac_no", "ac_name", "reserved", "booths"] + num + ["booths_not_matched"]]
+
+
 # ---------------------------------------------------------------- main entry
-def ingest(paths: list[str | Path], data_dir: Path = DEFAULT_DATA_DIR, copy_to_bronze: bool = True) -> dict:
+def ingest(paths: list[str | Path], data_dir: Path = DEFAULT_DATA_DIR, copy_to_bronze: bool = True,
+           parties: list[str] | None = None) -> dict:
     """Import one or more Form-20 workbooks. Rebuilds the silver tables from ALL workbooks in bronze."""
+    if parties is None:
+        from .config import load_config
+        parties = load_config().raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
     ensure_layout(data_dir)
     bronze = data_dir / "bronze" / "form20"
     bronze.mkdir(parents=True, exist_ok=True)
@@ -252,6 +311,9 @@ def ingest(paths: list[str | Path], data_dir: Path = DEFAULT_DATA_DIR, copy_to_b
     long.to_parquet(silver / "booth_party_votes.parquet", index=False)
     official.to_parquet(silver / "ac_official.parquet", index=False)
     qa.to_parquet(silver / "booth_qa_by_ac.parquet", index=False)
+    five = consolidate_parties(results, long, parties)
+    five.to_parquet(silver / "booth_votes_5party.parquet", index=False)
+    ac_totals(five, parties).to_parquet(silver / "ac_votes_5party.parquet", index=False)
 
     summary = {}
     for y, g in qa.groupby("year"):
@@ -263,10 +325,13 @@ def ingest(paths: list[str | Path], data_dir: Path = DEFAULT_DATA_DIR, copy_to_b
             "valid_votes": int(r["valid_votes"].sum()),
             "unallocated_pct": round(float(r["unallocated_votes"].sum() / r["valid_votes"].sum()) * 100, 3),
             "booth_flags": r["qa_flag"].value_counts().to_dict(),
+            "match_status": five.loc[five["year"] == y, "match_status"].value_counts().to_dict(),
         }
     manifest = {"step": "ingest_form20", "finished_at": datetime.now(timezone.utc).isoformat(),
                 "inputs": inputs, "summary": summary,
-                "outputs": ["booth_results", "booth_party_votes", "ac_official", "booth_qa_by_ac"]}
+                "parties_kept": parties,
+                "outputs": ["booth_results", "booth_party_votes", "ac_official", "booth_qa_by_ac",
+                            "booth_votes_5party", "ac_votes_5party"]}
     (silver / "_manifests").mkdir(exist_ok=True)
     (silver / "_manifests" / "ingest_form20.json").write_text(json.dumps(manifest, indent=2, default=str))
     return manifest

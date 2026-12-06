@@ -79,3 +79,25 @@ def test_ingest_end_to_end(tmp_path):
     assert len(qa[qa.year == 2024]) == 175                     # every AC listed, missing ones flagged
     assert (qa["status"] == "NO_BOOTH_DATA").sum() == 173
     assert m["summary"][2024]["booths"] == 3
+
+
+def test_five_parties_plus_others_add_up():
+    from delimitation.ingest_form20 import add_canonical_ac, consolidate_parties
+    res, long = normalise(df_2024(), 2024)
+    five = consolidate_parties(add_canonical_ac(res), long, ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+    parties = ["TDP", "YSRCP", "JSP", "BJP", "INC", "OTHERS"]
+    assert (five[parties].sum(axis=1) == five["valid_votes"]).all()
+    assert five["OTHERS"].tolist() == [5, 7, 10]             # unallocated votes folded into OTHERS
+    assert five["BJP"].eq(0).all()                           # missing party column -> 0, not an error
+    assert five["match_status"].tolist() == ["MATCHED"] * 3  # valid + NOTA + rejected == total
+
+
+def test_kept_parties_exceeding_valid_are_flagged_not_forced():
+    from delimitation.ingest_form20 import add_canonical_ac, consolidate_parties
+    d = df_2024()
+    d.loc[0, "Total valid"] = "700"                          # parties already sum to 787
+    res, long = normalise(d, 2024)
+    five = consolidate_parties(add_canonical_ac(res), long, ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+    row = five.iloc[0]
+    assert row["OTHERS"] == 0 and row["match_status"] == "KEPT_PARTIES_EXCEED_VALID"
+    assert row["TDP"] == 419                                 # party votes never altered
