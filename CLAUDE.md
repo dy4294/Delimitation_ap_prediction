@@ -72,6 +72,7 @@ pytest -q                                              # run all tests
 delim --stage allocation --scenario base --sample      # run a pipeline stage
 delim --list-runs                                      # see all runs
 delim --refresh-only                                   # rebuild DuckDB views (single writer)
+delim --ingest-form20 path/to/AP_2024_Assembly.xlsx    # import booth results (T1.6); no path = re-import bronze
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

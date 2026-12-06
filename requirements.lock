@@ -1,7 +1,9 @@
-# Pinned versions for the core library (python 3.13.18). Regenerate: pip freeze > requirements.lock
+# Pinned versions for the core library (python 3.13.18; needs Python 3.11+). Regenerate: pip freeze > requirements.lock
 duckdb==2.0.1
+et_xmlfile==2.0.0
 iniconfig==2.3.1
 numpy==2.5.5
+openpyxl==3.1.5
 packaging==26.4
 pandas==3.1.2
 pluggy==1.7.0

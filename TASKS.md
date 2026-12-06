@@ -22,7 +22,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T1.3 Build census-village → LGD-village mapping; remap 2011 data from 13 to 28 districts → silver — Owner: GIS engineer — Dep: T1.1, T1.2 — DoD: population totals reconcile to the state total within 0.1%
 - [ ] T1.4 Source village/ward boundary polygons (Survey of India / Bhuvan / APSAC; DataMeet fallback); confirm licence — Owner: GIS engineer
 - [ ] T1.5 Source 2008 AC and PC boundary shapefiles — Owner: GIS engineer
-- [ ] T1.6 OCR + clean ECI Form-20 booth results for 2014, 2019, 2024 (handle Telugu names) → silver — Owner: Data engineer — DoD: booth totals match ECI AC totals in ≥ 99% of ACs
+- [ ] T1.6 Form-20 booth results 2014 / 2019 / 2024 → silver. **Import built and run (2026-12-06)** from the supplied workbooks: `delim --ingest-form20 <files>`. Remaining: review the 39 ACs flagged CHECK + 2014 Kaikalur (tracker tab "T1.6 review"), decide fix / accept per AC — Owner: Data engineer + Analyst — DoD: every flagged AC fixed or accepted with a reason
 - [ ] T1.7 Map polling booths / roll parts → villages & wards using roll part-locality lists (aggregates only, no personal data) — Owner: GIS engineer — Dep: T1.3, T1.6
 - [ ] T1.8 Verify SC/ST shares for AP from PCA and update docs examples — Owner: Analyst — Dep: T1.3
 - [ ] T1.9 Build village/ward adjacency graph (networkx), one per district → gold — Owner: GIS engineer — Dep: T1.3, T1.4

@@ -131,8 +131,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
     ap.add_argument("--refresh-only", action="store_true", help="only rebuild DuckDB views")
     ap.add_argument("--list-runs", action="store_true")
+    ap.add_argument("--ingest-form20", nargs="*", metavar="XLSX",
+                    help="import booth-results workbooks (T1.6); no paths = re-import everything in data/bronze/form20")
     a = ap.parse_args(argv)
 
+    if a.ingest_form20 is not None:
+        from .ingest_form20 import ingest
+        m = ingest(a.ingest_form20, a.data_dir)
+        for year, s in m["summary"].items():
+            print(f"{year}: {s['booths']:,} booths | ACs OK {s['acs_ok']}, CHECK {s['acs_check']}, "
+                  f"no data {s['acs_no_booth_data'] or '-'} | unallocated {s['unallocated_pct']}%")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.list_runs:
         for m in list_runs(a.data_dir):
             print(f"{m['finished_at'][:19]}  {m['status']:<8} {m['data_kind']:<6} {m['run_id']}")
