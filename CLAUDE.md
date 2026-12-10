@@ -79,6 +79,8 @@ delim --booth-places                                   # link booths to villages
 delim --ingest-census-village path/to/census_files     # village/town/ward PCA for present-day AP + 18+ estimate (T1.1)
 delim --ingest-boundaries path/to/AP_geojson_folder    # village/mandal/2008 AC+PC polygons -> graph nodes + edges (T1.4, T1.5, T1.9)
 delim --stage seed_maps --scenario base                # one legal, contiguous starting map per district (T3.1)
+delim --benchmark-ensemble                             # short ReCom chains in every district -> estimated full-run time (T3.2)
+delim --stage ensemble --scenario base                 # thousands of legal maps per district, ReCom (T3.2; batch job)
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

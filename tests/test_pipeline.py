@@ -115,3 +115,36 @@ def test_seed_maps_stage_on_synthetic_graph(tmp_path):
     seats = pd.read_parquet(folder / "seed_seats.parquet")
     assert len(seats) == 263 and seats["legal"].all() and seats["contiguous"].all()
     assert seats["population"].sum() == d28["population"].sum()
+
+
+def test_ensemble_stage_on_synthetic_graph(tmp_path, monkeypatch):
+    """T3.2: stage_ensemble writes maps, stats and diagnostics for every district (tiny chains)."""
+    import networkx as nx
+    import yaml
+    sample = pd.read_csv(SAMPLE_FILE)
+    d28 = sample[sample.district_map == 28].reset_index(drop=True)
+    silver = tmp_path / "silver"
+    silver.mkdir(parents=True)
+    rows, edges = [], []
+    for i, r in d28.iterrows():
+        code = 9000 + i
+        G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(20, 20))
+        per, extra = divmod(int(r.population), 400)
+        for n in G.nodes:
+            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": per + (1 if n < extra else 0),
+                         "sc_population": 10, "st_population": 1})
+        edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
+    pd.DataFrame(rows).to_parquet(silver / "graph_nodes.parquet", index=False)
+    pd.DataFrame(edges, columns=["node_a", "node_b"]).to_parquet(silver / "graph_edges.parquet", index=False)
+    dp = d28.copy()
+    dp["district_code"] = [f"LGD-{9000 + i}" for i in range(len(dp))]
+    dp.to_parquet(silver / "district_population.parquet", index=False)
+    raw = yaml.safe_load(open(CONFIG))
+    raw["model"]["ensemble"].update(steps=20, thin=5, chains=2, maps_kept_per_district=3, parallel_workers=1)
+    small = tmp_path / "config.yaml"
+    small.write_text(yaml.safe_dump(raw))
+    folder = run_stage("ensemble", "base", sample=False, data_dir=tmp_path, config_path=small)
+    a = pd.read_parquet(folder / "ensemble_assignment.parquet")
+    assert a.groupby("map_no")["seat"].nunique().size == 3
+    assert a.groupby(["map_no", "district_code"])["seat"].nunique().groupby("map_no").sum().eq(263).all()
+    assert (folder / "ensemble_diagnostics.parquet").exists()

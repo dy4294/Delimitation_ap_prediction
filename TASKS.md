@@ -34,7 +34,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 
 ## Phase 3 — Map simulator (ensemble)
 - [ ] T3.1 Seed legal map per district (region-growing) that meets tolerance — Owner: Data scientist — Dep: T1.9, T2.1 — **Built 2026-12-10** (`delim --stage seed_maps --scenario base`, branch `t3.1-seed-maps`): random spanning-tree seed per district; on the real graph all 263 seats legal (±10%) and contiguous, 28 districts in ~5 s. Tick after local run
-- [ ] T3.2 Benchmark `ensemble.run_recom_district` on one district (steps/sec), then run all 28 in parallel (one process per district) for the 2 `mvp_ensemble_scenarios` only — Owner: Data scientist — Dep: T3.1 — DoD: each scenario fits overnight (< 8 h) on the MVP machine
+- [ ] T3.2 Benchmark `ensemble.run_recom_district` on one district (steps/sec), then run all 28 in parallel (one process per district) for the 2 `mvp_ensemble_scenarios` only — Owner: Data scientist — Dep: T3.1 — DoD: each scenario fits overnight (< 8 h) on the MVP machine — **Built 2026-12-10** (`delim --stage ensemble --scenario base`, `delim --benchmark-ensemble`; branch `t3.2-ensemble`): pure-Python ReCom (no GerryChain). Benchmark on the real graph: ~3.5 h on one core for 4 × 10,000 steps (slowest district ASR, 15 steps/s); short end-to-end run: every map 263 legal seats. Remaining: full run on the data machine, then T3.4 diagnostics; tick after that
 - [ ] T3.3 Group ACs into 38 PCs (35×7 + 3×6) per map — Owner: Data scientist — Dep: T3.2
 - [ ] T3.4 Diagnostics: 4 chains, R-hat < 1.05, ESS > 1,000 — Owner: Data scientist — Dep: T3.2
 - [ ] T3.5 Apply F7–F8 reservation to each map → gold.ensemble_maps — Owner: Data scientist — Dep: T3.3, T1.8
