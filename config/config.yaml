@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.10.0"
+version: "0.11.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -91,6 +91,7 @@ model:
     maps_kept_per_district: 1000   # evenly spaced post-burn-in maps stored (statewide map m = map m of every district)
     trees_per_step: 10         # spanning trees tried per ReCom step before the chain stays put
     parallel_workers: auto     # one process per district, capped at CPU cores - 1
+    quick: {steps: 400, chains: 2, maps_kept_per_district: 50}   # `--quick`: minutes, for trying the pipeline / dashboard; runs are labelled QUICK, not for conclusions
   seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
     max_attempts: 300          # restarts per district before giving up
     trees_per_cut: 20          # new random spanning trees tried for each seat before restarting the district

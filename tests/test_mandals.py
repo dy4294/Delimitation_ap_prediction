@@ -1,0 +1,47 @@
+"""Mandal-to-seat summaries (mandals.py) on a tiny hand-made example."""
+import pandas as pd
+import pytest
+
+from delimitation import mandals as M
+
+# 6 villages in 3 mandals (A: v1,v2  B: v3,v4  C: v5,v6), 100 people each, one district, 2 seats, 2 maps.
+NODES = pd.DataFrame({"node_id": [f"v{i}" for i in range(1, 7)], "mandal_2011_code": list("AABBCC"),
+                      "total_population": [100] * 6})
+# map 0: seat 1 = A + B, seat 2 = C (every mandal whole)
+# map 1: seat 1 = A + v3, seat 2 = v4 + C (mandal B split)
+ASSIGN = pd.DataFrame({"map_no": [0] * 6 + [1] * 6, "district_code": "LGD-1",
+                       "node_id": [f"v{i}" for i in range(1, 7)] * 2, "seat": [1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 2, 2]})
+
+
+def test_ac_mandals_shares_add_up():
+    am = M.ac_mandals(ASSIGN, NODES)
+    assert am.groupby("map_no")["population"].sum().eq(600).all()
+    b = am[(am.map_no == 1) & (am.mandal_code == "B")].set_index("ac_id")["share_of_mandal"]
+    assert b.to_dict() == {"LGD-1-01": 0.5, "LGD-1-02": 0.5}
+    assert am.groupby(["map_no", "ac_id"])["share_of_seat"].sum().round(9).eq(1).all()
+
+
+def test_main_seat_kept_whole_pairs_and_overview():
+    am = M.ac_mandals(ASSIGN, NODES)
+    ms = M.main_seats(am)
+    split = ms[(ms.map_no == 1) & (ms.mandal_code == "B")].iloc[0]
+    assert split.seats == 2 and split.ac_id == "LGD-1-01"           # tie -> lowest seat id, deterministic
+    cat = pd.DataFrame({"map_no": [0, 0, 1, 1], "ac_id": ["LGD-1-01", "LGD-1-02"] * 2,
+                        "category": ["SC", "GEN", "GEN", "ST"]})
+    info = pd.DataFrame({"mandal_code": list("ABC"), "mandal_name": ["Ay", "Bee", "Cee"],
+                         "population": [200] * 3, "sc": [20, 40, 0], "st": [0, 0, 100]})
+    s = M.mandal_seats(ms, cat, info).set_index("mandal_code")
+    assert s.loc["B", "p_kept_whole"] == 0.5 and s.loc["A", "p_kept_whole"] == 1.0
+    assert s.loc["A", "p_main_seat_sc"] == 0.5 and s.loc["C", "p_main_seat_st"] == 0.5
+    assert s.loc["C", "st_share"] == 0.5 and s.loc["B", "mandal_name"] == "Bee"
+    p = M.mandal_pairs(ms).set_index(["mandal_code_a", "mandal_code_b"])["p_same_seat"]
+    assert p.to_dict() == {("A", "B"): 1.0}                         # B's main seat is seat 1 on both maps
+    ov = M.district_overview(am, ms, cat).iloc[0]
+    assert (ov.seats, ov.mandals, ov.maps) == (2, 3, 2)
+    assert ov.kept_whole_mean == pytest.approx(2.5) and ov.mandals_per_seat == pytest.approx(1.5)
+    assert ov.sc_seats_mean == pytest.approx(0.5) and ov.st_seats_mean == pytest.approx(0.5)
+
+
+def test_missing_nodes_are_an_error():
+    with pytest.raises(ValueError, match="missing"):
+        M.ac_mandals(ASSIGN, NODES[NODES.node_id != "v6"])

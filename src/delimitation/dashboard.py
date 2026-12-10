@@ -23,6 +23,7 @@ STAGES = [
     ("ensemble", "Simulated legal maps (ReCom)", "delim --stage ensemble --scenario {s}"),
     ("pc_grouping", "Lok Sabha seats on every map", "delim --stage pc_grouping --scenario {s}"),
     ("reservation", "SC / ST / women's reservation on every map", "delim --stage reservation --scenario {s}"),
+    ("mandals", "How mandals fall into seats (district page)", "delim --stage mandals --scenario {s}"),
 ]
 STATUS_ORDER = {"CONFIRMED": 0, "PENDING": 1, "ASSUMED": 2}
 
@@ -36,6 +37,7 @@ class Source:
     config_version: str
     data_kind: str
     finished_at: str
+    quick: bool = False
 
     @property
     def synthetic(self) -> bool:
@@ -43,7 +45,8 @@ class Source:
 
     def label(self) -> str:
         kind = "SYNTHETIC sample data" if self.synthetic else "real data"
-        return f"scenario {self.scenario} · config v{self.config_version} · run {self.run_id} · {kind}"
+        quick = " · QUICK test run" if self.quick else ""
+        return f"scenario {self.scenario} · config v{self.config_version} · run {self.run_id} · {kind}{quick}"
 
 
 class DashboardData:
@@ -92,7 +95,8 @@ class DashboardData:
         out = {}
         for _, row in r.iterrows():                               # ordered by finished_at: later wins
             out[row["stage"]] = Source(scenario, row["stage"], row["run_id"], str(row.get("config_version", "")),
-                                       str(row.get("data_kind", "")), str(row.get("finished_at", "")))
+                                       str(row.get("data_kind", "")), str(row.get("finished_at", "")),
+                                       bool(row.get("quick", False) == True))  # noqa: E712 (NaN-safe)
         return out
 
     def pipeline_status(self, scenario: str, config_version: str | None = None) -> pd.DataFrame:
@@ -113,6 +117,60 @@ class DashboardData:
         if not self.has(name):
             return pd.DataFrame()
         return self._q(f"SELECT * FROM gold.{name} WHERE scenario_id = ?", (scenario,))
+
+    def rows(self, name: str, scenario: str, **eq) -> pd.DataFrame:
+        """gold.<name> rows for one scenario filtered by column = value (filtering happens in the database)."""
+        if not self.has(name):
+            return pd.DataFrame()
+        where = " AND ".join(["scenario_id = ?"] + [f"{k} = ?" for k in eq])
+        return self._q(f"SELECT * FROM gold.{name} WHERE {where}", (scenario, *eq.values()))
+
+    def maps_from_quick_run(self, scenario: str) -> bool:
+        s = self.latest(scenario).get("ensemble")
+        return bool(s and s.quick)
+
+    # ------------------------------------------------------------------ district page
+    def districts(self, scenario: str) -> pd.DataFrame:
+        """district_overview (from the mandals stage), sorted by name."""
+        d = self.table("district_overview", scenario)
+        return d.sort_values("district_name").reset_index(drop=True) if len(d) else d
+
+    def district_mandals(self, scenario: str, district_code: str) -> pd.DataFrame:
+        m = self.rows("mandal_seats", scenario, district_code=district_code)
+        return m.sort_values("population", ascending=False).reset_index(drop=True) if len(m) else m
+
+    def district_pairs(self, scenario: str, district_code: str) -> pd.DataFrame:
+        """Mandal pairs with names, most often together first."""
+        p = self.rows("mandal_pairs", scenario, district_code=district_code)
+        if p.empty:
+            return p
+        names = self.district_mandals(scenario, district_code).set_index("mandal_code")["mandal_name"]
+        p["mandal_a"], p["mandal_b"] = p["mandal_code_a"].map(names), p["mandal_code_b"].map(names)
+        return p.sort_values("p_same_seat", ascending=False).reset_index(drop=True)
+
+    def map_numbers(self, scenario: str) -> list[int]:
+        if not self.has("district_overview") or not self.has("ac_mandals"):
+            return []
+        r = self._q("SELECT DISTINCT map_no FROM gold.ac_mandals WHERE scenario_id = ? ORDER BY map_no", (scenario,))
+        return [int(x) for x in r["map_no"]]
+
+    def district_map(self, scenario: str, district_code: str, map_no: int) -> pd.DataFrame:
+        """One simulated map of one district: per AC its PC, category, deviation and the mandals in it."""
+        am = self.rows("ac_mandals", scenario, district_code=district_code, map_no=int(map_no))
+        if am.empty:
+            return am
+        names = self.district_mandals(scenario, district_code).set_index("mandal_code")["mandal_name"]
+        am["mandal_name"] = am["mandal_code"].map(names).fillna(am["mandal_code"])
+        am = am.sort_values(["ac_id", "population"], ascending=[True, False])
+        am["piece"] = am.apply(lambda r: r["mandal_name"] + ("" if r["share_of_mandal"] > 0.999
+                                                             else f" ({r['share_of_mandal']:.0%})"), axis=1)
+        out = am.groupby("ac_id").agg(population=("population", "sum"), mandals=("piece", "; ".join),
+                                      mandals_count=("mandal_code", "nunique")).reset_index()
+        em = self.rows("ensemble_maps", scenario, district_code=district_code, map_no=int(map_no))
+        if len(em):
+            out = out.merge(em[["ac_id", "pc_no", "deviation", "sc_share", "st_share", "category"]], on="ac_id",
+                            how="left")
+        return out
 
     def headline(self, scenario: str) -> dict:
         """The few numbers on the home page. Missing pieces are None, never guessed."""

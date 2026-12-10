@@ -6,74 +6,23 @@ Data: reads data/delimitation.duckdb read-only (built by `delim --refresh-only` 
 """
 from __future__ import annotations
 
-import os
-import sys
-from pathlib import Path
-
 import streamlit as st
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))           # works without `pip install -e .` too
-
-from delimitation.config import load_config                     # noqa: E402
-from delimitation.dashboard import DashboardData, rule_status_table, status_counts  # noqa: E402
-from delimitation.store import DB_FILENAME                      # noqa: E402
-
-DATA_DIR = Path(os.environ.get("DELIM_DATA_DIR", ROOT / "data"))
-BADGE = {"CONFIRMED": "🟢 CONFIRMED", "PENDING": "🟡 PENDING", "ASSUMED": "🟠 ASSUMED"}
 
 st.set_page_config(page_title="AP Delimitation", page_icon="🗺️", layout="wide")
 
+from common import BADGE, config, data_or_stop, data_warnings, fmt, scenario_sidebar  # noqa: E402
+from delimitation.dashboard import rule_status_table  # noqa: E402
 
-@st.cache_resource
-def data(db: str, mtime: float) -> DashboardData:   # mtime: reopen after `delim --refresh-only`
-    return DashboardData.from_duckdb(db)
-
-
-@st.cache_data
-def config(mtime: float):
-    return load_config()
-
-
-def fmt(x, pattern="{:,}") -> str:
-    return "—" if x is None else pattern.format(x)
-
-
-cfg = config((ROOT / "config" / "config.yaml").stat().st_mtime)
-db_path = DATA_DIR / DB_FILENAME
-
+cfg = config()
 st.title("Andhra Pradesh delimitation — what the new seats could look like")
 st.caption("Describes and measures possible maps under the 132nd Amendment. It does not recommend boundaries. "
            "Every number shows its scenario, config version and run.")
 
-if not db_path.exists():
-    st.error(f"No data yet: `{db_path}` not found.")
-    st.markdown("Run a stage first, for example:\n\n```bash\ndelim --stage allocation --scenario base --sample\n```")
-    st.stop()
-
-D = data(str(db_path), db_path.stat().st_mtime)
-scenarios = D.scenarios()
-if not scenarios:
-    st.warning("The database has no successful runs yet. Run `delim --stage allocation --scenario base`.")
-    st.stop()
-
-# ---------------------------------------------------------------- sidebar
-with st.sidebar:
-    scenario = st.selectbox("Scenario", scenarios, index=0, help="Scenarios are defined in config/config.yaml")
-    st.markdown(f"**Config version:** `{cfg.version}`")
-    c = status_counts(cfg)
-    st.markdown(f"**Rules:** {c['CONFIRMED']} confirmed · {c['PENDING']} pending · {c['ASSUMED']} assumed")
-    st.caption(f"Data folder: `{DATA_DIR}`")
-
+D = data_or_stop()
+scenario = scenario_sidebar(D, cfg)
 latest = D.latest(scenario)
 src = latest.get("allocation")
-if any(s.synthetic for s in latest.values()):
-    st.warning("Some results below come from **SYNTHETIC sample data** (clearly labelled test data), not real census "
-               "figures.", icon="⚠️")
-stale = [s.stage for s in latest.values() if s.config_version != cfg.version]
-if stale:
-    st.info(f"Config is now v{cfg.version}, but these results were made with an older version: "
-            f"{', '.join(stale)}. Re-run them to bring them up to date.")
+data_warnings(D, scenario, cfg)
 
 # ---------------------------------------------------------------- headline
 h = D.headline(scenario)
@@ -113,8 +62,9 @@ if len(alloc):
         "seats_ac": "Assembly seats",
         "district_deviation": st.column_config.NumberColumn("Avg seat vs quota", format="%.1f%%"),
         "feasibility": "Feasibility"})
-    st.caption(f"Avg seat vs quota: how far the district's average seat is from the state quota. {BADGE[cfg.rules['tolerance'].status]} tolerance "
-               f"±{cfg.rule('tolerance'):.0%} · {src.label() if src else ''}")
+    st.caption(f"Avg seat vs quota: how far the district's average seat is from the state quota. "
+               f"{BADGE[cfg.rules['tolerance'].status]} tolerance ±{cfg.rule('tolerance'):.0%} · "
+               f"{src.label() if src else ''}. Mandals, seats and maps per district: see the **District** page.")
 
 # ---------------------------------------------------------------- pipeline + rules
 left, right = st.columns([3, 2])

@@ -188,9 +188,10 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
                 f"SELECT *, '{rid}' AS run_id FROM read_parquet('{_sql_path(p)}')" for rid, p in parts)
             con.execute(f"CREATE OR REPLACE VIEW gold.{name} AS {union}")
 
-        runs_df = pd.DataFrame([{k: m[k] for k in ("run_id", "stage", "scenario", "status", "data_kind",
-                                                   "config_version", "git_commit", "started_at",
-                                                   "finished_at", "duration_s", "error")} for m in runs])
+        runs_df = pd.DataFrame([{**{k: m[k] for k in ("run_id", "stage", "scenario", "status", "data_kind",
+                                                      "config_version", "git_commit", "started_at",
+                                                      "finished_at", "duration_s", "error")},
+                                 "quick": bool((m.get("parameters") or {}).get("quick", False))} for m in runs])
         if runs_df.empty:
             con.execute("CREATE OR REPLACE TABLE gold.runs (run_id VARCHAR, stage VARCHAR, scenario VARCHAR, "
                         "status VARCHAR, data_kind VARCHAR)")

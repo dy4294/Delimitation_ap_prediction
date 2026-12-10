@@ -1,0 +1,50 @@
+# Quick real-data run (Windows PowerShell) — see the dashboard with real maps in ~15 minutes
+
+This builds everything the dashboard shows from **real** 2011 census data, with a **short** map simulation
+(`--quick`: 2 chains × 400 steps, 50 maps per district). Quick runs are labelled QUICK on every page:
+good for checking the pipeline and the pages, **not** for conclusions. For the full run, drop `--quick`
+from the ensemble step (≈3.5 h on one core, less with more cores).
+
+## 0. Inputs (one-off)
+
+| Put this | Where | Comes from |
+|---|---|---|
+| LGD Parquet files (`districts.*`, `subdistricts.*`, `villages.*`, `assembly_constituencies.*`, `constituencies_mapping_pri.*`, `constituencies_mapping_urban.*`) + `_source.json` | `data\bronze\lgd\` | your earlier `data` folder / team shared drive (T1.2) |
+| `census_subdistricts_2011.rda`, `census_2011_pca.rda` | `data\bronze\census2011\` | same (T1.2) |
+| `AP_2011_PCA_mandal_new_district.xlsx` | `data\bronze\census2011\` | same (T1.3, from your mandal workbook) |
+| Census village kit: the `src` folder of `AP_Census2011_build_kit.zip` | anywhere, e.g. `C:\data\census_kit\src` | delivered 2026-12-10 |
+| Boundaries kit: the `AP_boundaries` folder of `AP_boundaries_kit.zip` | anywhere, e.g. `C:\data\AP_boundaries` | delivered 2026-12-10 |
+
+If you already have a complete `data` folder from earlier runs, you can point the pipeline at it instead of copying:
+add `--data-dir C:\path\to\data` to every `delim` command and start Streamlit with
+`$env:DELIM_DATA_DIR = "C:\path\to\data"`.
+
+## 1. Run (in the project folder, `conda activate delim`)
+
+```powershell
+delim --ingest-reference                                   # LGD + census tables (skip if silver already has them)
+delim --ingest-census-village C:\data\census_kit\src       # 17,582 villages/towns, total 49,577,103
+delim --ingest-boundaries C:\data\AP_boundaries            # 16,496 building blocks, ~89k links
+delim --stage allocation  --scenario base                  # seats per district
+delim --stage seed_maps   --scenario base                  # one legal starting map per district
+delim --stage ensemble    --scenario base --quick          # simulated maps (minutes)
+delim --stage pc_grouping --scenario base                  # Lok Sabha seats on every map
+delim --stage reservation --scenario base                  # SC / ST / women
+delim --stage mandals     --scenario base                  # mandals per seat, for the District page
+streamlit run app/Home.py --server.port 2235
+```
+
+Each step prints a short check line; the import steps print totals you can compare with the comments above.
+If `delim` is not found, use `python -m delimitation.pipeline` with the same arguments.
+
+## 2. What you should see
+
+- **Home:** 263 / 38 seats, seats per district from real census figures, reserved seats (45 SC, 15 ST, 203 GEN),
+  every step ✅ in "What has been run", a ⏱️ QUICK warning.
+- **District** (left sidebar): pick a district → mandals, how often each is kept whole, which mandals tend to share
+  a seat, SC/ST seat ranges, and a slider to browse individual simulated maps seat by seat.
+
+## 3. If something fails
+
+Paste the last ~20 lines of the error. Common ones: a missing input file (the message names it), or
+"Graph populations differ from district_population" (re-run the three import steps in order).

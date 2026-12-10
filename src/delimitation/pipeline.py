@@ -352,19 +352,86 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     run.write_table("reservation_district_range", rng.rename(columns={"district": "district_code"}))
 
 
+def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T6.2 support: how mandals fall into seats on every map (see mandals.py). Needs a reservation run.
+
+    Reads the latest successful `reservation` run (ensemble_maps: AC categories) and the ensemble run it was built
+    from, silver graph_nodes, and mandal names from silver census2011_village_pca when present.
+    """
+    from . import mandals as M
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    if res is None:
+        raise FileNotFoundError(f"No successful reservation run for '{scenario['id']}'. Run `--stage reservation` first.")
+    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if not ens_paths:
+        raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
+    cat_path = run.data_dir / "gold" / "runs" / res["run_id"] / "ensemble_maps.parquet"
+    node_path = silver / "graph_nodes.parquet"
+    for p in (ens_paths[0], cat_path, node_path):
+        run.add_input(p)
+    assign = pd.read_parquet(ens_paths[0])
+    category = pd.read_parquet(cat_path)[["map_no", "ac_id", "category"]]
+    nodes = pd.read_parquet(node_path)
+    nodes["mandal_2011_code"] = nodes["mandal_2011_code"].astype(str).str.zfill(5)
+    info = (nodes.groupby("mandal_2011_code").agg(population=("total_population", "sum"),
+                                                  sc=("sc_population", "sum"), st=("st_population", "sum"),
+                                                  district_name=("district_current", "first"))
+            .reset_index().rename(columns={"mandal_2011_code": "mandal_code"}))
+    names_path = silver / "census2011_village_pca.parquet"
+    if names_path.exists():
+        run.add_input(names_path)
+        v = pd.read_parquet(names_path, columns=["mandal_2011_code", "mandal_2011"])
+        v["mandal_2011_code"] = v["mandal_2011_code"].astype(str).str.zfill(5)
+        names = v.drop_duplicates("mandal_2011_code").set_index("mandal_2011_code")["mandal_2011"]
+        info["mandal_name"] = info["mandal_code"].map(names)
+    else:
+        info["mandal_name"] = None
+    info["mandal_name"] = info["mandal_name"].fillna(info["mandal_code"])
+
+    chunks, mss = [], []
+    for _, part in assign.groupby(assign["map_no"] // 100):          # bounded memory: 100 maps at a time
+        am = M.ac_mandals(part, nodes)
+        chunks.append(am)
+        mss.append(M.main_seats(am))
+    am, ms = pd.concat(chunks, ignore_index=True), pd.concat(mss, ignore_index=True)
+    total = int(nodes["total_population"].sum())
+    if not am.groupby("map_no")["population"].sum().eq(total).all():
+        raise AssertionError("Mandal pieces do not add up to the state population on every map")
+    sid = scenario["id"]
+    run.write_table("ac_mandals", am.assign(scenario_id=sid))
+    run.write_table("mandal_seats", M.mandal_seats(ms, category, info).assign(scenario_id=sid))
+    run.write_table("mandal_pairs", M.mandal_pairs(ms).assign(scenario_id=sid))
+    ov = M.district_overview(am, ms, category)
+    dn = nodes.groupby("district_code").agg(district_name=("district_current", "first"),
+                                            population=("total_population", "sum")).reset_index()
+    dn["district_code"] = dn["district_code"].map(lambda c: str(c) if str(c).startswith("LGD-") else f"LGD-{c}")
+    ov["district_code"] = ov["district_code"].astype(str)
+    ov = ov.merge(dn, on="district_code", how="left")
+    run.write_table("district_overview", ov.assign(scenario_id=sid))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
-          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation}
+          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals}
 
 
 # ---------------------------------------------------------------- runner
 def run_stage(stage: str, scenario_id: str, sample: bool = False,
               data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG,
-              refresh: bool = True) -> Path:
-    """Run one stage for one scenario. Returns the run folder."""
+              refresh: bool = True, quick: bool = False) -> Path:
+    """Run one stage for one scenario. Returns the run folder.
+
+    quick=True uses config model.ensemble.quick (few steps / maps) and records `quick: true` in the run's
+    parameters; the dashboard labels such runs QUICK."""
     if stage not in STAGES:
         raise ValueError(f"Unknown stage '{stage}'. Known: {list(STAGES)}")
     cfg = load_config(config_path)
     scenario = get_scenario(cfg, scenario_id)
+    if quick:
+        cfg.model.setdefault("ensemble", {}).update(cfg.model.get("ensemble", {}).get("quick", {}))
+        scenario = {**scenario, "quick": True}
     df, src, kind = load_district_population(data_dir, sample)
 
     run = Run(data_dir=data_dir, run_id=new_run_id(cfg.version, stage, scenario_id), stage=stage,
@@ -383,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stage", choices=sorted(STAGES))
     ap.add_argument("--scenario", default="base")
     ap.add_argument("--sample", action="store_true", help="use synthetic sample data (marked SAMPLE)")
+    ap.add_argument("--quick", action="store_true",
+                    help="short ensemble (config model.ensemble.quick) to try the pipeline in minutes; labelled QUICK")
     ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
@@ -493,7 +562,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not a.stage:
         ap.error("--stage is required")
-    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh)
+    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh, quick=a.quick)
     print(f"Run saved: {folder}")
     return 0
 

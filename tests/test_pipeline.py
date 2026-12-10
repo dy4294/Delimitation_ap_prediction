@@ -106,7 +106,8 @@ def test_seed_maps_stage_on_synthetic_graph(tmp_path):
         for n in G.nodes:
             pop_n = per + (1 if n < extra else 0)
             rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
-                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100})
+                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100,
+                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
     pd.DataFrame(rows).to_parquet(silver / "graph_nodes.parquet", index=False)
     pd.DataFrame(edges, columns=["node_a", "node_b"]).to_parquet(silver / "graph_edges.parquet", index=False)
@@ -168,7 +169,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         for n in G.nodes:
             pop_n = per + (1 if n < extra else 0)
             rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
-                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100})
+                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100,
+                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
         if i:                                                 # join to the previous district along one side
             edges += [(f"{code - 1}_{(side - 1) * side + k}", f"{code}_{k}") for k in range(side)]
@@ -194,3 +196,13 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         per = t.groupby(["map_no", "category"]).size().unstack(fill_value=0)
         assert per.sum(axis=1).eq(n).all() and all(per[c].eq(rc[(lvl, c)]).all() for c in ("SC", "ST", "GEN"))
     assert (pd.read_parquet(folder / "reservation_district_range.parquet").eval("p05 <= mean <= p95")).all()
+    folder = run_stage("mandals", "base", sample=False, data_dir=tmp_path, config_path=small)       # district page
+    ov = pd.read_parquet(folder / "district_overview.parquet")
+    assert len(ov) == len(d28) and ov["mandals"].eq(8).all() and ov["seats"].sum() == 263
+    am = pd.read_parquet(folder / "ac_mandals.parquet")
+    assert am.groupby("map_no")["population"].sum().eq(int(d28["population"].sum())).all()
+
+
+def test_quick_flag_is_recorded(tmp_path):
+    folder = run_stage("allocation", "base", sample=True, data_dir=tmp_path, quick=True)
+    assert json.loads((folder / "manifest.json").read_text())["parameters"]["quick"] is True

@@ -73,3 +73,34 @@ def test_empty_database_has_no_scenarios():
     con.execute("CREATE TABLE gold.runs (run_id TEXT, stage TEXT, scenario TEXT, status TEXT, data_kind TEXT)")
     d = DashboardData(lambda sql, p=(): pd.read_sql_query(sql, con, params=p), {"gold.runs"})
     assert d.scenarios() == [] and d.latest("base") == {}
+
+
+def test_district_page_reads(data):
+    # reuse the fixture's connection via a fresh one with the district tables
+    con = sqlite3.connect(":memory:")
+    con.execute("ATTACH ':memory:' AS gold")
+
+    def put(df, name):
+        df.to_sql(f"tmp_{name}", con, index=False)
+        con.execute(f"CREATE TABLE gold.{name} AS SELECT * FROM tmp_{name}")
+    s = {"scenario_id": "base"}
+    put(pd.DataFrame([{**s, "district_code": "LGD-1", "district_name": "Zed", "seats": 2},
+                      {**s, "district_code": "LGD-2", "district_name": "Alpha", "seats": 3}]), "district_overview")
+    put(pd.DataFrame([{**s, "district_code": "LGD-1", "mandal_code": c, "mandal_name": n, "population": p}
+                      for c, n, p in (("A", "Ay", 10), ("B", "Bee", 30))]), "mandal_seats")
+    put(pd.DataFrame([{**s, "district_code": "LGD-1", "mandal_code_a": "A", "mandal_code_b": "B", "p_same_seat": .4}]),
+        "mandal_pairs")
+    put(pd.DataFrame([{**s, "map_no": m, "district_code": "LGD-1", "ac_id": "LGD-1-01", "mandal_code": c,
+                       "population": 10, "share_of_seat": .5, "share_of_mandal": f}
+                      for m in (0, 1) for c, f in (("A", 1.0), ("B", 0.25))]), "ac_mandals")
+    put(pd.DataFrame([{**s, "map_no": 0, "district_code": "LGD-1", "ac_id": "LGD-1-01", "pc_no": 4,
+                       "deviation": .01, "sc_share": .2, "st_share": 0, "category": "SC"}]), "ensemble_maps")
+    tables = {"gold." + t for (t,) in con.execute("SELECT name FROM gold.sqlite_master WHERE type='table'")}
+    d = DashboardData(lambda sql, p=(): pd.read_sql_query(sql, con, params=p), tables)
+    assert d.districts("base")["district_name"].tolist() == ["Alpha", "Zed"]
+    assert d.district_mandals("base", "LGD-1")["mandal_name"].tolist() == ["Bee", "Ay"]
+    assert d.district_pairs("base", "LGD-1")[["mandal_a", "mandal_b"]].iloc[0].tolist() == ["Ay", "Bee"]
+    assert d.map_numbers("base") == [0, 1]
+    one = d.district_map("base", "LGD-1", 0).iloc[0]
+    assert one["mandals"] == "Ay; Bee (25%)" and one["category"] == "SC" and one["pc_no"] == 4
+    assert d.district_map("base", "LGD-9", 0).empty

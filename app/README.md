@@ -18,12 +18,15 @@ they open `http://<your-computer-name>:8501`. (MVP: no cloud hosting.)
 
 Another data folder: `DELIM_DATA_DIR=/path/to/data streamlit run app/Home.py`.
 
+Real-data walkthrough (Windows): `docs/QUICKRUN.md`.
+
 ## Pages
 
 | Page | Task | State |
 |---|---|---|
 | Home: headline seats, reserved seats, seats per district, what has been run, rules status | T6.1 | built |
-| Rules status, Seat calculator, District feasibility, Reservation, Party projections, Incumbent impact | T6.2 | next |
+| District: mandals, kept whole / split, mandals that share a seat, SC/ST ranges, browse one map | T6.2 (part) | built |
+| Rules status, Seat calculator, Reservation, Party projections, Incumbent impact | T6.2 | next |
 | Map with ensemble slider | T6.3 | needs seat outlines (batch step) |
 
 All data access goes through `src/delimitation/dashboard.py` (tested in `tests/test_dashboard.py`); pages only
