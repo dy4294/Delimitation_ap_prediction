@@ -93,3 +93,25 @@ def test_population_is_never_lost():
 def test_build_without_bridging_reports_disconnected_district():
     with pytest.raises(AssertionError, match="disconnected"):
         build(layers(), units(), dict(RULES, bridge_components=False))
+
+
+def test_big_town_split_into_wards_as_city_cluster():
+    u = units()
+    u.loc[u.unit_id == "00001_000004", "unit_type"] = "Town"                # D (400 people) is a town with 3 wards
+    wards = pd.DataFrame({"ward_id": ["00001_000004_0001", "00001_000004_0002", "00001_000004_0003"],
+                          "parent_unit_id": ["00001_000004"] * 3, "mandal_2011_code": ["00001"] * 3,
+                          "total_population": [100, 150, 150], "sc_population": [10, 15, 15],
+                          "st_population": [10, 15, 15], "population_18plus_2011_est": [10, 15, 15],
+                          "households": [10, 15, 15]})
+    t, checks = build(layers(), u, RULES, wards, split_threshold=350)
+    n = t["graph_nodes"].set_index("node_id")
+    assert "C000004" not in n.index and n.loc[n.kind == "WARD", "total_population"].sum() == 400
+    assert n["total_population"].sum() == u["total_population"].sum()
+    e = t["graph_edges"]
+    wards_ids = sorted(n.index[n.kind == "WARD"])
+    city = e[e.kind == "CITY"]
+    assert len(city) == 3                                                   # 3 wards, all touching
+    ext = e[(e.kind == "CITY_EXT") & (e.node_a.isin(wards_ids) | e.node_b.isin(wards_ids))]
+    assert {"C000001", "C000005"} <= set(ext.node_a) | set(ext.node_b)     # D's old neighbours touch every ward
+    assert checks["nodes_above_threshold_after_split"] == 2                # Eee (500) + remainder (600): villages, reported
+    assert t["census_unit_node"].set_index("unit_id").at["00001_000004", "method"] == "SPLIT_TO_WARDS"

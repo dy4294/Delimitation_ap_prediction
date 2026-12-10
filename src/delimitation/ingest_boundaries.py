@@ -8,6 +8,7 @@ Needs silver census2011_village_pca (T1.1: `delim --ingest-census-village`).
 Silver outputs
   boundary_polygons    one row per source village/town polygon: codes, name, node it belongs to, point inside
   census_unit_node     one row per census unit (census2011_village_pca.unit_id) -> graph node, and how
+  census_ward_node     town wards that became their own nodes (big towns, rule split_nodes_above_seat_share)
   graph_nodes          the building blocks for drawing seats: population (+ SC/ST, 18+ est.), district, 2008 AC/PC
   graph_edges          node pairs that share a border (kind SHARED / OPEN / MANDAL / SPLIT / BRIDGE)
   ac_2008, pc_2008     2008 constituency attributes (numbers, names, reservation)
@@ -23,6 +24,9 @@ Plain-language rules (values in config boundary_rules, ASSUMED):
 - Unnamed polygons in mandals with nothing missing stay as EMPTY nodes (population 0) so forests do not cut a district.
 - Every district graph must be connected for the map simulator: detached pieces (islands, enclaves) are linked to
   the nearest node of the district's main piece by a BRIDGE edge, and reported.
+- Nodes bigger than half an average seat are split into their towns' 2011 census wards (T1.1 census2011_ward_pca).
+  There are no 2011 ward polygons, so the wards of a city all touch each other and the city's outside neighbours
+  (edges CITY / CITY_EXT): seats inside a city are population-correct but not guaranteed compact.
 No geometry library is needed: neighbouring polygons share exact border points, so shared edges give adjacency.
 """
 from __future__ import annotations
@@ -38,6 +42,7 @@ from pathlib import Path
 import networkx as nx
 import pandas as pd
 
+from .allocation import new_seats
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, load_config
 from .geo import bbox_of, in_polygons, polygons, probe_points, representative_point, ring_edges
 from .ingest_reference import name_key
@@ -215,8 +220,68 @@ def bridge_components(nodes: pd.DataFrame, edges: pd.DataFrame) -> tuple[pd.Data
     return edges, report
 
 
+# ---------------------------------------------------------------- big towns -> wards
+SUMS = ["total_population", "sc_population", "st_population", "population_18plus_2011_est", "households"]
+
+
+def split_big_nodes(nodes, edges, unit_node, units, wards, threshold: float):
+    """Replace town units inside nodes larger than `threshold` people by their 2011 census wards.
+
+    No 2011 ward polygons exist, so (ward_adjacency = city_cluster) all pieces of a split node touch each other
+    (CITY) and every outside neighbour of the node (CITY_EXT). Returns nodes, edges, unit_node, ward_node, report.
+    """
+    u = units.merge(unit_node, on="unit_id")
+    has_wards = set(wards["parent_unit_id"])
+    nodes, edges, unit_node = nodes.copy(), edges.copy(), unit_node.copy()
+    new_nodes, new_edges, ward_rows, report, drop = [], [], [], [], set()
+    for _, n in nodes[nodes["total_population"] > threshold].iterrows():
+        nid = n["node_id"]
+        split = u[(u.node_id == nid) & (u.unit_type == "Town") & u.unit_id.isin(has_wards)]
+        if split.empty:
+            report.append({"node_id": nid, "population": int(n["total_population"]), "split": False,
+                           "why": "no wards (not a town)"})
+            continue
+        w = wards[wards.parent_unit_id.isin(split.unit_id)]
+        pieces = []
+        for r in w.itertuples():
+            wid = f"W{r.ward_id}"
+            pieces.append(wid)
+            new_nodes.append({"node_id": wid, "kind": "WARD", "district_code": n["district_code"],
+                              "district_current": n["district_current"], "mandal_2011_code": r.mandal_2011_code,
+                              "x": n["x"], "y": n["y"], "census_units": 0, "ac_2008_source_no": None,
+                              "ac_2008_no": pd.NA, "pc_2008_source_no": n.get("pc_2008_source_no"),
+                              **{c: int(getattr(r, c)) for c in SUMS}})
+            ward_rows.append({"ward_id": r.ward_id, "parent_unit_id": r.parent_unit_id, "node_id": wid})
+        rest = int(n["total_population"]) - int(split["total_population"].sum())
+        idx = nodes.index[nodes.node_id == nid][0]
+        if (u.node_id == nid).sum() > len(split) or n["kind"] == "REMAINDER":
+            for c in SUMS:
+                nodes.at[idx, c] = int(n[c]) - int(split[c].sum())
+            nodes.at[idx, "census_units"] = int(n["census_units"]) - len(split)
+            pieces.append(nid)
+        else:
+            drop.add(nid)
+        outside = set(edges.loc[edges.node_a == nid, "node_b"]) | set(edges.loc[edges.node_b == nid, "node_a"])
+        for a, b in itertools.combinations(sorted(pieces), 2):
+            new_edges.append((a, b, "CITY"))
+        for p_ in pieces:
+            for o in outside:
+                if o != p_:
+                    new_edges.append((min(p_, o), max(p_, o), "CITY_EXT"))
+        unit_node.loc[unit_node.unit_id.isin(split.unit_id), "method"] = "SPLIT_TO_WARDS"
+        report.append({"node_id": nid, "population": int(n["total_population"]), "split": True, "wards": len(w),
+                       "remaining_population": rest,
+                       "largest_ward": int(w["total_population"].max()) if len(w) else 0})
+    edges = edges[~edges.node_a.isin(drop) & ~edges.node_b.isin(drop)]
+    edges = pd.concat([edges, pd.DataFrame(new_edges, columns=["node_a", "node_b", "kind"])], ignore_index=True)
+    edges = edges.drop_duplicates(["node_a", "node_b"]).reset_index(drop=True)
+    nodes = pd.concat([nodes[~nodes.node_id.isin(drop)], pd.DataFrame(new_nodes)], ignore_index=True)
+    return nodes, edges, unit_node, pd.DataFrame(ward_rows, columns=["ward_id", "parent_unit_id", "node_id"]), report
+
+
 # ---------------------------------------------------------------- build
-def build(layers: dict, units: pd.DataFrame, rules: dict) -> tuple[dict, dict]:
+def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | None = None,
+          split_threshold: float | None = None) -> tuple[dict, dict]:
     """layers: name -> list of GeoJSON features (villages, mandals, ac_2008, pc_2008)."""
     P = village_polygons(layers["villages"])
     mandals = PolygonIndex({str(f["properties"]["sdtcode11"]): polygons(f["geometry"]) for f in layers["mandals"]})
@@ -264,6 +329,10 @@ def build(layers: dict, units: pd.DataFrame, rules: dict) -> tuple[dict, dict]:
     nodes["pc_2008_source_no"] = [pc.find(x, y) if pd.notna(x) else None for x, y in zip(nodes.x, nodes.y)]
 
     edges, bridges = bridge_components(nodes, edges) if rules.get("bridge_components", True) else (edges, [])
+    ward_node, splits = pd.DataFrame(columns=["ward_id", "parent_unit_id", "node_id"]), []
+    if wards is not None and split_threshold:
+        nodes, edges, unit_node, ward_node, splits = split_big_nodes(nodes, edges, unit_node, units, wards,
+                                                                     split_threshold)
 
     ac_tbl = pd.DataFrame([{"ac_2008_source_no": str(f["properties"].get("naaa")),
                             "ac_2008_no": int(f["properties"].get("naaa")) - 119,
@@ -271,9 +340,14 @@ def build(layers: dict, units: pd.DataFrame, rules: dict) -> tuple[dict, dict]:
                             "district_2011": f["properties"].get("district")} for f in layers["ac_2008"]])
     pc_tbl = pd.DataFrame([{"pc_2008_source_no": str(f["properties"].get("p_no")),
                             "pc_name": f["properties"].get("parlament_")} for f in layers["pc_2008"]])
-    tables = {"boundary_polygons": poly_table, "census_unit_node": unit_node, "graph_nodes": nodes,
-              "graph_edges": edges.reset_index(drop=True), "ac_2008": ac_tbl, "pc_2008": pc_tbl}
-    return tables, check(units, unit_node, nodes, edges, bridges, poly_table, no_district)
+    tables = {"boundary_polygons": poly_table, "census_unit_node": unit_node, "census_ward_node": ward_node,
+              "graph_nodes": nodes, "graph_edges": edges.reset_index(drop=True), "ac_2008": ac_tbl, "pc_2008": pc_tbl}
+    checks = check(units, unit_node, nodes, edges, bridges, poly_table, no_district)
+    checks["split_threshold"] = split_threshold
+    checks["nodes_split_into_wards"] = splits
+    checks["nodes_above_threshold_after_split"] = (int((nodes["total_population"] > split_threshold).sum())
+                                                   if split_threshold else None)
+    return tables, checks
 
 
 def check(units, unit_node, nodes, edges, bridges, poly_table, no_district) -> dict:
@@ -296,7 +370,8 @@ def check(units, unit_node, nodes, edges, bridges, poly_table, no_district) -> d
         "edges_by_kind": edges["kind"].value_counts().to_dict(),
         "nodes_by_kind": nodes["kind"].value_counts().to_dict(),
         "villages_with_own_polygon_pct": round(float(m[villages].isin(["POLYGON", "NAME_MATCH"]).mean() * 100), 2),
-        "population_in_own_polygon_pct": share(m.isin(["POLYGON", "NAME_MATCH"])),
+        "population_in_own_polygon_pct": share(m.isin(["POLYGON", "NAME_MATCH", "SPLIT_TO_WARDS"])),
+        "population_in_city_wards_pct": share(m.eq("SPLIT_TO_WARDS")),
         "population_in_remainder_pct": share(m.eq("REMAINDER")),
         "name_matched_units": int(m.eq("NAME_MATCH").sum()),
         "largest_node_population": int(nodes["total_population"].max()),
@@ -323,7 +398,11 @@ def ingest_boundaries(src: str | Path | None = None, data_dir: Path = DEFAULT_DA
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. Run `delim --ingest-census-village` (T1.1) first.")
     units = pd.read_parquet(path, columns=UNIT_COLS)
-    tables, checks = build(layers, units, rules)
+    wpath = silver / "census2011_ward_pca.parquet"
+    wards = pd.read_parquet(wpath) if wpath.exists() else None
+    seats = new_seats(cfg.rule("seats_ac_current"), cfg.rule("expansion_factor"), cfg.rule("rounding"))
+    threshold = float(units["total_population"].sum()) / seats * float(rules["split_nodes_above_seat_share"])
+    tables, checks = build(layers, units, rules, wards, threshold)
     for name, df in tables.items():
         df.to_parquet(silver / f"{name}.parquet", index=False)
     manifest = {"step": "ingest_boundaries", "finished_at": datetime.now(timezone.utc).isoformat(),

@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.5.0"
+version: "0.6.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -63,6 +63,9 @@ rules:
       probe_offset_deg: 0.00002       # ~2 m: test point just outside an open border, to find the gap it faces
       orphan_mandal_attach: {"04736": "04735"}   # Burgampadu's 6 AP villages have no mandal polygon -> next to Kukunoor
       bridge_components: true         # connect detached pieces of a district to its nearest node; flagged as BRIDGE
+      split_nodes_above_seat_share: 0.5   # nodes bigger than this share of an average AC are split into 2011 census wards
+      ward_adjacency: city_cluster        # no 2011 ward polygons: every ward of a city touches every other ward
+                                          # (CITY) and every outside neighbour of the city (CITY_EXT)
     status: ASSUMED
     source: "Census villages with no polygon of their own are pooled per 2011 mandal into one REMAINDER node (with the mandal's unnamed/forest polygons); islands and detached pieces are bridged so every district graph is connected"
 
