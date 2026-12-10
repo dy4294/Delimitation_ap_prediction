@@ -24,6 +24,12 @@ Write-Host "Python: $((Get-Command python -ErrorAction SilentlyContinue).Source)
 if ($LASTEXITCODE -ne 0) {
     throw "This Python cannot import the project. In this window run: conda activate delim ; pip install -e . ; then run this script again with .\scripts\quickrun.ps1 (not 'powershell -File')."
 }
+& python -c "import networkx, pyreadr, openpyxl, xlrd, pyarrow, duckdb, streamlit" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Installing missing packages (requirements.lock + streamlit/pydeck) ..." -ForegroundColor Yellow
+    & python -m pip install -r requirements.lock streamlit pydeck
+    if ($LASTEXITCODE -ne 0) { throw "pip install failed - run: pip install -r requirements.lock streamlit pydeck" }
+}
 function Step($label, [string[]]$cmdArgs) {
     Write-Host "`n=== $label : delim $($cmdArgs -join ' ')" -ForegroundColor Cyan
     & python -m delimitation.pipeline @cmdArgs
