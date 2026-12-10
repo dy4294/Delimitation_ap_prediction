@@ -7,18 +7,12 @@ from the ensemble step (≈3.5 h on one core, less with more cores).
 
 ## 0. Inputs (one-off)
 
-| Put this | Where | Comes from |
+| Input | You give the script | Notes |
 |---|---|---|
-| LGD Parquet files (`districts.*`, `subdistricts.*`, `villages.*`, `assembly_constituencies.*`, `constituencies_mapping_pri.*`, `constituencies_mapping_urban.*`) + `_source.json` | `data\bronze\lgd\` | your earlier `data` folder / team shared drive (T1.2) |
-| `census_subdistricts_2011.rda`, `census_2011_pca.rda` | `data\bronze\census2011\` | same (T1.2) |
-| `AP_2011_PCA_mandal_new_district.xlsx` | `data\bronze\census2011\` | same (T1.3, from your mandal workbook) |
-| Census village kit: the `src` folder of `AP_Census2011_build_kit.zip` | anywhere, e.g. `C:\data\census_kit\src` | delivered 2026-12-10 |
-| Boundaries kit: the `AP_boundaries` folder of `AP_boundaries_kit.zip` | anywhere, e.g. `C:\data\AP_boundaries` | delivered 2026-12-10 |
-| Form-20 workbooks 2014 / 2019 / 2024 | `data\bronze\form20\` | your earlier `data` folder / shared drive (T1.6) |
-
-If you already have a complete `data` folder from earlier runs, you can point the pipeline at it instead of copying:
-add `--data-dir C:\path\to\data` to every `delim` command and start Streamlit with
-`$env:DELIM_DATA_DIR = "C:\path\to\data"`.
+| Census village kit | `-CensusKit <...>\AP_Census2011_build_kit\src` | the kit's `raw\` workbook is used for the mandal step automatically |
+| Boundaries | `-Boundaries "<...>\STATES\ANDHRA PRADESH"` | `git clone --depth 1 --filter=blob:none --sparse https://github.com/datta07/INDIAN-SHAPEFILES.git` then `git sparse-checkout set "STATES/ANDHRA PRADESH"`, or the AP_boundaries kit |
+| Form-20 booth workbooks 2014/2019/2024 | `-Form20 <folder>` (optional) | without them the maps are built but seats are not coloured by votes |
+| LGD tables + census reference (.rda) | nothing | downloaded automatically into `data\bronze` the first time (ramSeraph/opendata `lgd-parquet-latest`; saketlab/censusindia); `-NoDownload` to forbid |
 
 ## 1. Run
 
@@ -34,7 +28,7 @@ Easiest: one script runs every step below and stops at the first error:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\quickrun.ps1 -CensusKit C:\path\to\census_kit\src -Boundaries C:\path\to\AP_boundaries
+.\scripts\quickrun.ps1 -CensusKit C:\path\to\AP_Census2011_build_kit\src -Boundaries "C:\path\to\STATES\ANDHRA PRADESH" -Form20 C:\path\to\form20_workbooks
 # imports already done? add -SkipImports ; full ensemble instead of quick? add -Full
 ```
 
