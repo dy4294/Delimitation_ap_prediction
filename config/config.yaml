@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.6.0"
+version: "0.7.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -84,6 +84,9 @@ model:
     thin: 10
     rhat_max: 1.05
     parallel_workers: auto     # one process per district, capped at CPU cores - 1
+  seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
+    max_attempts: 300          # restarts per district before giving up
+    trees_per_cut: 20          # new random spanning trees tried for each seat before restarting the district
   # Allocation (F1-F4) runs for every scenario; ensemble + Monte Carlo only for these:
   mvp_ensemble_scenarios:
     - {id: base,     census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28}

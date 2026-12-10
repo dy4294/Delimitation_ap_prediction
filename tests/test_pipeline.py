@@ -89,3 +89,29 @@ def test_cli(tmp_path, capsys):
     assert "SAMPLE" in capsys.readouterr().out
     with pytest.raises(ValueError):
         run_stage("allocation", "nope", sample=True, data_dir=tmp_path)
+
+
+def test_seed_maps_stage_on_synthetic_graph(tmp_path):
+    """T3.1: stage_seed_maps reads silver graph_nodes / graph_edges and writes one legal plan per district."""
+    import networkx as nx
+    sample = pd.read_csv(SAMPLE_FILE)
+    d28 = sample[sample.district_map == 28].reset_index(drop=True)
+    silver = tmp_path / "silver"
+    silver.mkdir(parents=True)
+    rows, edges = [], []
+    for i, r in d28.iterrows():                                 # each district: a 20 x 20 grid of equal blocks
+        code = 9000 + i
+        G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(20, 20))
+        per, extra = divmod(int(r.population), 400)
+        for n in G.nodes:
+            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": per + (1 if n < extra else 0)})
+        edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
+    pd.DataFrame(rows).to_parquet(silver / "graph_nodes.parquet", index=False)
+    pd.DataFrame(edges, columns=["node_a", "node_b"]).to_parquet(silver / "graph_edges.parquet", index=False)
+    dp = d28.copy()
+    dp["district_code"] = [f"LGD-{9000 + i}" for i in range(len(dp))]
+    dp.to_parquet(silver / "district_population.parquet", index=False)
+    folder = run_stage("seed_maps", "base", sample=False, data_dir=tmp_path)
+    seats = pd.read_parquet(folder / "seed_seats.parquet")
+    assert len(seats) == 263 and seats["legal"].all() and seats["contiguous"].all()
+    assert seats["population"].sum() == d28["population"].sum()

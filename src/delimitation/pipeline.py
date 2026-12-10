@@ -96,7 +96,69 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     run.write_table("allocation_summary", summary)
 
 
-STAGES = {"allocation": stage_allocation}
+def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T3.1: one legal, contiguous starting map per district (the ensemble's seed).
+
+    Seats per district come from the same allocation as stage_allocation (F1-F3). Building blocks and their
+    neighbours come from silver graph_nodes / graph_edges (`delim --ingest-boundaries`, T1.4 / T1.9).
+    """
+    import random
+
+    import networkx as nx
+
+    from .seed import check_plan, seed_district
+
+    if scenario["district_map"] != 28:
+        raise NotImplementedError("Seed maps need the 28-district graph; the 13-district graph is not built yet")
+    silver = run.data_dir / "silver"
+    paths = [silver / "graph_nodes.parquet", silver / "graph_edges.parquet"]
+    if not all(p.exists() for p in paths):
+        raise FileNotFoundError("graph_nodes / graph_edges not found. Run `delim --ingest-boundaries` first.")
+    for p in paths:
+        run.add_input(p)
+    nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
+
+    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
+    tol = scenario.get("tolerance", cfg.rule("tolerance"))
+    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
+    pops = dict(zip(d["district_code"], d["population"]))
+    seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
+    q = quota(float(d["population"].sum()), seats_ac)
+    graph_pop = nodes.groupby("district_code")["total_population"].sum()
+    mism = {c: (int(p), int(graph_pop.get(int(str(c).replace("LGD-", "")), 0))) for c, p in pops.items()
+            if int(graph_pop.get(int(str(c).replace("LGD-", "")), 0)) != int(p)}
+    if mism:
+        raise ValueError(f"Graph populations differ from district_population (re-run ingest steps): {mism}")
+
+    sp = cfg.model.get("seed_plan", {})
+    pop = dict(zip(nodes["node_id"], nodes["total_population"]))
+    G = nx.Graph()
+    G.add_nodes_from(nodes["node_id"])
+    G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
+    base_seed = int(cfg.model.get("seed", 42))
+    assign, seat_rows = [], []
+    for code, k in sorted(seats.items()):
+        dnum = int(str(code).replace("LGD-", ""))
+        members = nodes.loc[nodes["district_code"] == dnum, "node_id"]
+        H = G.subgraph(members).copy()
+        plan = seed_district(H, pop, k, q, tol, random.Random(base_seed + dnum),
+                             int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)))
+        for r in check_plan(H, pop, plan, q, tol):
+            if not (r["legal"] and r["contiguous"]):
+                raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
+            seat_rows.append({"scenario_id": scenario["id"], "district_code": code, "seat_id": f"{code}-{r['seat']:02d}",
+                              **{k2: v for k2, v in r.items() if k2 != "seat"}})
+        assign += [(scenario["id"], code, n, f"{code}-{s:02d}") for n, s in plan.items()]
+    a = pd.DataFrame(assign, columns=["scenario_id", "district_code", "node_id", "seat_id"])
+    seats_df = pd.DataFrame(seat_rows)
+    if len(seats_df) != seats_ac or seats_df["population"].sum() != d["population"].sum():
+        raise AssertionError("Seed maps do not cover every seat / person")
+    run.write_table("seed_assignment", a)
+    run.write_table("seed_seats", seats_df)
+
+
+STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps}
 
 
 # ---------------------------------------------------------------- runner

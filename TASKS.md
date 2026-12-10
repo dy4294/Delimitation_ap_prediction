@@ -33,7 +33,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario — Owner: Data scientist — Dep: T1.3
 
 ## Phase 3 — Map simulator (ensemble)
-- [ ] T3.1 Seed legal map per district (region-growing) that meets tolerance — Owner: Data scientist — Dep: T1.9, T2.1
+- [ ] T3.1 Seed legal map per district (region-growing) that meets tolerance — Owner: Data scientist — Dep: T1.9, T2.1 — **Built 2026-12-10** (`delim --stage seed_maps --scenario base`, branch `t3.1-seed-maps`): random spanning-tree seed per district; on the real graph all 263 seats legal (±10%) and contiguous, 28 districts in ~5 s. Tick after local run
 - [ ] T3.2 Benchmark `ensemble.run_recom_district` on one district (steps/sec), then run all 28 in parallel (one process per district) for the 2 `mvp_ensemble_scenarios` only — Owner: Data scientist — Dep: T3.1 — DoD: each scenario fits overnight (< 8 h) on the MVP machine
 - [ ] T3.3 Group ACs into 38 PCs (35×7 + 3×6) per map — Owner: Data scientist — Dep: T3.2
 - [ ] T3.4 Diagnostics: 4 chains, R-hat < 1.05, ESS > 1,000 — Owner: Data scientist — Dep: T3.2
