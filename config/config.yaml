@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.2.0"
+version: "0.5.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -44,6 +44,27 @@ rules:
     value: district_share_of_7plus
     status: ASSUMED
     source: "Census PCA has no 18+ count. est = (TOT_P - P_06) x (18+ / 7+) from Census C-13 for the same 2011 district and rural/urban; range uses the cross-district slope of that share on the 0-6 share, raked to district totals. NOT electors; never used for boundaries or quotas."
+
+  # T1.4 / T1.5 / T1.9 boundaries and adjacency graph
+  boundary_source:
+    value:
+      name: "datta07/INDIAN-SHAPEFILES (STATES/ANDHRA PRADESH), Survey of India village boundary data with Census 2011 + LGD codes"
+      url: "https://github.com/datta07/INDIAN-SHAPEFILES"
+      licence: "MIT (repository); underlying data Survey of India - attribution required"
+      attribution: "Boundaries: Survey of India (via datta07/INDIAN-SHAPEFILES)"
+      files: {villages: "ANDHRA PRADESH_VILLAGES.geojson", mandals: "ANDHRA PRADESH_SUBDISTRICTS.geojson",
+              districts: "ANDHRA PRADESH_NEW_DISTRICTS.geojson", ac_2008: "ANDHRA PRADESH_ASSEMBLY.geojson",
+              pc_2008: "ANDHRA PRADESH_parliament.geojson"}
+    status: ASSUMED
+    source: "Community redistribution of SOI data; replace with the official SOI Village Boundary Database (onlinemaps.surveyofindia.gov.in, OVSF/-/10, free) when downloaded"
+  boundary_rules:
+    value:
+      coordinate_decimals: 6          # border points rounded to ~0.1 m before matching shared edges
+      probe_offset_deg: 0.00002       # ~2 m: test point just outside an open border, to find the gap it faces
+      orphan_mandal_attach: {"04736": "04735"}   # Burgampadu's 6 AP villages have no mandal polygon -> next to Kukunoor
+      bridge_components: true         # connect detached pieces of a district to its nearest node; flagged as BRIDGE
+    status: ASSUMED
+    source: "Census villages with no polygon of their own are pooled per 2011 mandal into one REMAINDER node (with the mandal's unnamed/forest polygons); islands and detached pieces are bridged so every district graph is connected"
 
 model:
   amber_margin: 0.02           # district feasibility: amber if within 2 pts of tolerance

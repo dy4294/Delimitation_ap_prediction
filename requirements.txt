@@ -5,5 +5,6 @@ duckdb>=1.0
 pyarrow>=15.0
 openpyxl>=3.1
 xlrd>=2.0   # Census .xls tables (C-13), T1.1
+networkx>=3.2   # adjacency graph (T1.9)
 pyreadr>=0.5
 pytest>=8.0
