@@ -66,3 +66,26 @@ def test_f6_pc_composition():
     assert pc_composition(175, 25) == {7: 25, 6: 0}
     with pytest.raises(ValueError):
         pc_composition(300, 38)
+
+
+def test_f4_feasible_seat_range():
+    from delimitation.allocation import feasible_seat_range, seats_to_feasible
+    q = AP_POP_2011 / 263
+    assert feasible_seat_range(349_913, q) == (2, 2)            # Polavaram with the transferred villages
+    assert feasible_seat_range(310_952, q) is None               # without them: no whole number of seats fits
+    assert feasible_seat_range(1_959_544, q) == (10, 11)
+    assert seats_to_feasible(2, (2, 2)) == 0
+    assert seats_to_feasible(2, (3, 3)) == 1 and seats_to_feasible(12, (10, 11)) == -1
+    assert seats_to_feasible(2, None) is None
+    with pytest.raises(ValueError):
+        feasible_seat_range(100, q, tolerance=1.0)
+
+
+def test_f4_range_agrees_with_status():
+    from delimitation.allocation import feasible_seat_range
+    q = AP_POP_2011 / 263
+    for pop in (150_000, 349_913, 604_047, 1_422_605, 4_290_589):
+        rng = feasible_seat_range(pop, q, 0.10)
+        for k in range(1, 30):
+            inside = rng is not None and rng[0] <= k <= rng[1]
+            assert inside == (feasibility_status(district_deviation(pop, k, q), 0.10, 0.0) != "RED")

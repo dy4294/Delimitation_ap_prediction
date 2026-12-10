@@ -77,6 +77,29 @@ def feasibility_status(deviation: float, tolerance: float = 0.10, amber_margin: 
     return "RED"
 
 
+def feasible_seat_range(district_pop: float, state_quota: float, tolerance: float = 0.10) -> tuple[int, int] | None:
+    """F4 (range): whole seat counts k with |district_pop/k - quota| <= tolerance x quota.
+
+    k must satisfy  pop / (quota x (1 + tol)) <= k <= pop / (quota x (1 - tol)).
+    Returns (min_k, max_k), or None when no whole number fits (the district cannot meet the tolerance
+    with any number of seats of its own). Example: 349,913 people, quota 188,506, tol 0.10 -> (2, 2).
+    """
+    if district_pop <= 0 or state_quota <= 0 or not 0 <= tolerance < 1:
+        raise ValueError("population and quota must be positive, 0 <= tolerance < 1")
+    lo = math.ceil(district_pop / (state_quota * (1 + tolerance)) - 1e-12)
+    hi = math.floor(district_pop / (state_quota * (1 - tolerance)) + 1e-12)
+    lo = max(lo, 1)
+    return (lo, hi) if lo <= hi else None
+
+
+def seats_to_feasible(seats: int, seat_range: tuple[int, int] | None) -> int | None:
+    """F4 (gap): seats to add (+) or remove (-) to reach the feasible range; 0 = already feasible; None = no range."""
+    if seat_range is None:
+        return None
+    lo, hi = seat_range
+    return lo - seats if seats < lo else (hi - seats if seats > hi else 0)
+
+
 # F5 ------------------------------------------------------------------------
 def seat_deviation(seat_pop: float, state_quota: float) -> float:
     """F5: how far one seat is from the fair size (+0.08 = 8% too big)."""
