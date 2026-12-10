@@ -96,6 +96,39 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     run.write_table("allocation_summary", summary)
 
 
+def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> dict:
+    """Shared by seed_maps / ensemble: graph, seats per district, quota, tolerance (28-district map only)."""
+    import networkx as nx
+
+    if scenario["district_map"] != 28:
+        raise NotImplementedError("Maps need the 28-district graph; the 13-district graph is not built yet")
+    silver = run.data_dir / "silver"
+    paths = [silver / "graph_nodes.parquet", silver / "graph_edges.parquet"]
+    if not all(p.exists() for p in paths):
+        raise FileNotFoundError("graph_nodes / graph_edges not found. Run `delim --ingest-boundaries` first.")
+    for p in paths:
+        run.add_input(p)
+    nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
+    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
+    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
+    pops = dict(zip(d["district_code"], d["population"]))
+    seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
+    graph_pop = nodes.groupby("district_code")["total_population"].sum()
+    num = {c: int(str(c).replace("LGD-", "")) for c in pops}
+    mism = {c: (int(p), int(graph_pop.get(num[c], 0))) for c, p in pops.items() if int(graph_pop.get(num[c], 0)) != int(p)}
+    if mism:
+        raise ValueError(f"Graph populations differ from district_population (re-run ingest steps): {mism}")
+    G = nx.Graph()
+    G.add_nodes_from(nodes["node_id"])
+    G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
+    members = {c: nodes.loc[nodes["district_code"] == num[c], "node_id"].tolist() for c in pops}
+    return {"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
+            "quota": quota(float(d["population"].sum()), seats_ac), "population": float(d["population"].sum()),
+            "tolerance": scenario.get("tolerance", cfg.rule("tolerance")),
+            "pop": dict(zip(nodes["node_id"], nodes["total_population"]))}
+
+
 def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
     """T3.1: one legal, contiguous starting map per district (the ensemble's seed).
 
@@ -104,47 +137,17 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     """
     import random
 
-    import networkx as nx
-
     from .seed import check_plan, seed_district
 
-    if scenario["district_map"] != 28:
-        raise NotImplementedError("Seed maps need the 28-district graph; the 13-district graph is not built yet")
-    silver = run.data_dir / "silver"
-    paths = [silver / "graph_nodes.parquet", silver / "graph_edges.parquet"]
-    if not all(p.exists() for p in paths):
-        raise FileNotFoundError("graph_nodes / graph_edges not found. Run `delim --ingest-boundaries` first.")
-    for p in paths:
-        run.add_input(p)
-    nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
-
-    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
-    tol = scenario.get("tolerance", cfg.rule("tolerance"))
-    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
-    d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
-    pops = dict(zip(d["district_code"], d["population"]))
-    seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
-    q = quota(float(d["population"].sum()), seats_ac)
-    graph_pop = nodes.groupby("district_code")["total_population"].sum()
-    mism = {c: (int(p), int(graph_pop.get(int(str(c).replace("LGD-", "")), 0))) for c, p in pops.items()
-            if int(graph_pop.get(int(str(c).replace("LGD-", "")), 0)) != int(p)}
-    if mism:
-        raise ValueError(f"Graph populations differ from district_population (re-run ingest steps): {mism}")
-
+    g = district_graphs(cfg, scenario, run, df)
     sp = cfg.model.get("seed_plan", {})
-    pop = dict(zip(nodes["node_id"], nodes["total_population"]))
-    G = nx.Graph()
-    G.add_nodes_from(nodes["node_id"])
-    G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
     base_seed = int(cfg.model.get("seed", 42))
     assign, seat_rows = [], []
-    for code, k in sorted(seats.items()):
-        dnum = int(str(code).replace("LGD-", ""))
-        members = nodes.loc[nodes["district_code"] == dnum, "node_id"]
-        H = G.subgraph(members).copy()
-        plan = seed_district(H, pop, k, q, tol, random.Random(base_seed + dnum),
+    for code, k in sorted(g["seats"].items()):
+        H = g["G"].subgraph(g["members"][code]).copy()
+        plan = seed_district(H, g["pop"], k, g["quota"], g["tolerance"], random.Random(base_seed + g["num"][code]),
                              int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)))
-        for r in check_plan(H, pop, plan, q, tol):
+        for r in check_plan(H, g["pop"], plan, g["quota"], g["tolerance"]):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
             seat_rows.append({"scenario_id": scenario["id"], "district_code": code, "seat_id": f"{code}-{r['seat']:02d}",
@@ -152,13 +155,76 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
         assign += [(scenario["id"], code, n, f"{code}-{s:02d}") for n, s in plan.items()]
     a = pd.DataFrame(assign, columns=["scenario_id", "district_code", "node_id", "seat_id"])
     seats_df = pd.DataFrame(seat_rows)
-    if len(seats_df) != seats_ac or seats_df["population"].sum() != d["population"].sum():
+    if len(seats_df) != g["seats_ac"] or seats_df["population"].sum() != g["population"]:
         raise AssertionError("Seed maps do not cover every seat / person")
     run.write_table("seed_assignment", a)
     run.write_table("seed_seats", seats_df)
 
 
-STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps}
+def ensemble_jobs(cfg: Config, g: dict, steps: int | None = None, chains: int | None = None) -> list[dict]:
+    e = cfg.model.get("ensemble", {})
+    sc = dict(zip(g["nodes"]["node_id"], g["nodes"]["sc_population"])) if "sc_population" in g["nodes"] else {}
+    st = dict(zip(g["nodes"]["node_id"], g["nodes"]["st_population"])) if "st_population" in g["nodes"] else {}
+    jobs = []
+    for code, k in sorted(g["seats"].items(), key=lambda kv: -len(g["members"][kv[0]])):
+        nodes = g["members"][code]
+        H = g["G"].subgraph(nodes)
+        jobs.append({"district": code, "nodes": nodes, "edges": list(H.edges),
+                     "pop": {n: g["pop"][n] for n in nodes}, "seats": k, "quota": g["quota"],
+                     "tolerance": g["tolerance"], "steps": int(steps or e.get("steps", 10000)),
+                     "thin": int(e.get("thin", 10)), "burn_in": float(e.get("burn_in", 0.1)),
+                     "keep": int(e.get("maps_kept_per_district", 1000)), "chains": int(chains or e.get("chains", 4)),
+                     "trees_per_step": int(e.get("trees_per_step", 10)), "seed": int(cfg.model.get("seed", 42)),
+                     "seed_plan": {"max_attempts": int(cfg.model.get("seed_plan", {}).get("max_attempts", 300)),
+                                   "trees_per_cut": int(cfg.model.get("seed_plan", {}).get("trees_per_cut", 20))},
+                     "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}}})
+    return jobs
+
+
+def run_jobs(cfg: Config, jobs: list[dict]) -> list[dict]:
+    """One process per district (config ensemble.parallel_workers; 'auto' = CPU cores - 1)."""
+    import multiprocessing as mp
+    import os
+
+    from .ensemble import run_district
+
+    w = cfg.model.get("ensemble", {}).get("parallel_workers", "auto")
+    workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    if workers == 1 or len(jobs) == 1:
+        return [run_district(j) for j in jobs]
+    with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
+        return pool.map(run_district, jobs, chunksize=1)
+
+
+def stage_ensemble(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T3.2: thousands of legal maps per district by ReCom (MVP ensemble scenarios only; config model.ensemble).
+
+    Writes ensemble_assignment (district, map_no, chain, step, node_id, seat), ensemble_stats (every kept step:
+    cut edges, population spread, highest SC / ST seat share) and ensemble_diagnostics (R-hat per statistic,
+    acceptance rate, runtime). Statewide map m = map m of every district (districts are independent).
+    """
+    mvp = {s["id"] for s in cfg.model.get("mvp_ensemble_scenarios", [])}
+    if scenario["id"] not in mvp:
+        raise ValueError(f"Ensemble runs only for config mvp_ensemble_scenarios {sorted(mvp)} (compute budget)")
+    g = district_graphs(cfg, scenario, run, df)
+    results = run_jobs(cfg, ensemble_jobs(cfg, g))
+    maps = pd.DataFrame([m for r in results for m in r["maps"]],
+                        columns=["district_code", "map_no", "chain", "step", "node_id", "seat"])
+    maps.insert(0, "scenario_id", scenario["id"])
+    stats = pd.DataFrame([s for r in results for s in r["stats"]])
+    diag = pd.DataFrame([d for r in results for d in r["diagnostics"]])
+    runs = pd.DataFrame([{"district_code": r["district"], "nodes": r["nodes"], "seconds": round(r["seconds"], 1),
+                          "steps_per_second": round(r["steps_per_second"], 1), "acceptance": round(r["acceptance"], 4)}
+                         for r in results])
+    rmax = float(cfg.model.get("ensemble", {}).get("rhat_max", 1.05))
+    diag["converged"] = diag["rhat"] <= rmax
+    run.write_table("ensemble_assignment", maps)
+    run.write_table("ensemble_stats", stats)
+    run.write_table("ensemble_diagnostics", diag)
+    run.write_table("ensemble_runtime", runs)
+
+
+STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble}
 
 
 # ---------------------------------------------------------------- runner
@@ -205,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ingest-boundaries", nargs="?", const="", metavar="DIR",
                     help="village/town/mandal + 2008 AC/PC boundaries -> building blocks and adjacency graph "
                          "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
+    ap.add_argument("--benchmark-ensemble", type=int, nargs="?", const=200, metavar="STEPS",
+                    help="T3.2 benchmark: short ReCom chains in every district, then the estimated full-run time")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
@@ -229,6 +297,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"     {len(c['bridges'])} bridges added to connect districts; largest node {c['largest_node_population']:,}")
         if not a.no_refresh:
             refresh_duckdb(a.data_dir)
+        return 0
+    if a.benchmark_ensemble is not None:
+        from .store import Run as _Run
+        cfg = load_config(a.config)
+        sc = get_scenario(cfg, a.scenario)
+        df, _, _ = load_district_population(a.data_dir, a.sample)
+        probe = _Run(data_dir=a.data_dir, run_id="benchmark", stage="benchmark", scenario=sc["id"],
+                     config_version=cfg.version, config_path=a.config)
+        probe.add_input = lambda *x, **k: None
+        g = district_graphs(cfg, sc, probe, df)
+        res = run_jobs(cfg, ensemble_jobs(cfg, g, steps=a.benchmark_ensemble, chains=1))
+        e = cfg.model.get("ensemble", {})
+        full = sum(e.get("chains", 4) * e.get("steps", 10000) / r["steps_per_second"] for r in res)
+        for r in sorted(res, key=lambda r: -r["nodes"]):
+            print(f"{r['district']:<10} nodes {r['nodes']:>5}  {r['steps_per_second']:>7.0f} steps/s  "
+                  f"acceptance {r['acceptance']:.2f}")
+        print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
+              f"on one core; divide by the number of worker processes")
         return 0
     if a.booth_places:
         from .booth_geography import build_booth_place

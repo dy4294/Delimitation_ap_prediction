@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.7.0"
+version: "0.8.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -83,6 +83,9 @@ model:
     steps: 10000               # MVP budget; raise after the T3.2 benchmark if time allows
     thin: 10
     rhat_max: 1.05
+    burn_in: 0.10              # share of each chain's steps dropped before keeping maps
+    maps_kept_per_district: 1000   # evenly spaced post-burn-in maps stored (statewide map m = map m of every district)
+    trees_per_step: 10         # spanning trees tried per ReCom step before the chain stays put
     parallel_workers: auto     # one process per district, capped at CPU cores - 1
   seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
     max_attempts: 300          # restarts per district before giving up

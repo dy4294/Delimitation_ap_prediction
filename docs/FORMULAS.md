@@ -25,7 +25,7 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 Draw a random tree linking every building block of a district to a neighbour. Cutting one branch leaves two connected pieces, so cut off a branch holding a seat's worth of people (within ±10% of the state quota) whose leftover can still be shared into the remaining seats; repeat until the district has its seats. Every seat is contiguous by construction. `seed.seed_district`, stage `seed_maps`.
 
 ## Map simulator (ReCom) in plain words
-Start with a legal map → merge two neighbouring seats → re-split randomly but legally → repeat 50,000 times → keep every 50th map. Run 4 chains; if they agree (R-hat < 1.05), we have explored enough. Seats never cross district lines; avoid splitting mandals.
+Start with the legal seed map → pick a random border between two seats → merge those two seats → draw a random tree over the merged area and cut it where both halves are within ±10% of the state quota → repeat (config `model.ensemble`: 4 chains × 10,000 steps, keep every 10th after a 10% burn-in, store 1,000 maps per district). Seats never cross district lines; statewide map m = map m of every district. If the chains agree (R-hat < 1.05 on cut edges, population spread, highest SC / ST seat share) we have explored enough. Pure Python (`ensemble.recom_chain`), no GerryChain needed; stage `ensemble`, benchmark `delim --benchmark-ensemble`.
 
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
