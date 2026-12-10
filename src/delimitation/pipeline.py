@@ -137,10 +137,25 @@ def main(argv: list[str] | None = None) -> int:
                     help="import LGD geography + Census 2011 tables from data/bronze (T1.1, T1.2)")
     ap.add_argument("--ingest-census-mandal", nargs="?", const="", metavar="XLSX",
                     help="import mandal-level Census 2011 PCA with new-district mapping (T1.3)")
+    ap.add_argument("--ingest-census-village", nargs="?", const="", metavar="DIR",
+                    help="village/town/ward Census 2011 PCA for present-day AP (T1.1); DIR = folder with the census "
+                         "files to copy into bronze, omit to rebuild from bronze")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
 
+    if a.ingest_census_village is not None:
+        from .ingest_census_village import ingest_census_village
+        c = ingest_census_village(a.ingest_census_village or None, a.data_dir, a.config)["checks"]
+        print(f"Census 2011 villages: {c['villages']:,} villages, {c['town_rows']} town rows, {c['wards']:,} wards | "
+              f"population {c['total_population']:,} (official AP match: {c['matches_official_ap_2011']})")
+        print(f"     18+ (estimate, not electors): {c['population_18plus_2011_est']:,} "
+              f"range {c['population_18plus_2011_range'][0]:,}-{c['population_18plus_2011_range'][1]:,}")
+        print(f"     LGD village match: {c['lgd_village_match_pct_of_villages']}% of villages; "
+              f"district differs from mandal mapping: {c['villages_where_lgd_district_differs_from_mandal_mapping']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.booth_places:
         from .booth_geography import build_booth_place
         for year, s in build_booth_place(a.data_dir)["summary"].items():

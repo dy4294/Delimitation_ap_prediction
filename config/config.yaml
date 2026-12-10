@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.1.0"
+version: "0.2.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -20,6 +20,30 @@ rules:
   reservation_order:  {value: ST_first, status: ASSUMED, source: "Modelling choice; Act silent on order"}
   sc_district_spread: {value: true, status: ASSUMED, source: "2002 Act practice: SC seats spread across the state"}
   women_share:        {value: 0.3333, status: PENDING, source: "106th Amendment 2023, triggered by first delimitation under 132nd Amendment"}
+  # T1.1 village census: which parts of 2011 Khammam district are in today's AP (census codes, 2011)
+  khammam_transfer_2014:
+    value:
+      whole_mandals: ["04731", "04732", "04733", "04734", "04735"]   # Kunavaram, Chintur, VR Puram, Velairpadu, Kukunoor
+      partial_mandals:
+        "04730": {name: Bhadrachalam, stays_in_telangana: ["579086"]}  # revenue village of Bhadrachalam = Bhadrachalam (CT)
+        "04736": {name: Burgampadu, stays_in_telangana: ["579341", "579343", "579345", "579337", "579339", "579338",
+                                                          "579352", "579335", "579336", "579340", "579342", "579344"]}
+    status: CONFIRMED
+    source: "AP Reorganisation (Amendment) Act 2014 (Act 19 of 2014), s.3: Burgampadu except Pinapaka, Morampalli Banzar, Bhurgampad, Nagineniprolu, Krishnasagar, Tekula, Sarapaka, Iravendi, Mothepattinagar, Uppusaka, Sompalli, Nakripeta"
+  khammam_transfer_districts:
+    value: {"04731": Polavaram, "04732": Polavaram, "04733": Polavaram, "04730": Polavaram,
+            "04734": Eluru, "04735": Eluru, "04736": Eluru}
+    status: ASSUMED
+    source: "Polavaram district G.O. Dec 2025 (Chinturu division: Chinturu, Etapaka, Kunavaram, VR Puram); 2014 notification put Velairpadu, Kukunoor and 6 Burgampadu villages in West Godavari (now Eluru). LGD village codes override when available."
+  khammam_transfer_old_districts:   # for the 13-district map (alt_13d)
+    value: {"04731": East Godavari, "04732": East Godavari, "04733": East Godavari, "04730": East Godavari,
+            "04734": West Godavari, "04735": West Godavari, "04736": West Godavari}
+    status: CONFIRMED
+    source: "AP notification Sept 2014 merging the transferred mandals into East / West Godavari"
+  adult_18plus_method:
+    value: district_share_of_7plus
+    status: ASSUMED
+    source: "Census PCA has no 18+ count. est = (TOT_P - P_06) x (18+ / 7+) from Census C-13 for the same 2011 district and rural/urban; range uses the cross-district slope of that share on the 0-6 share, raked to district totals. NOT electors; never used for boundaries or quotas."
 
 model:
   amber_margin: 0.02           # district feasibility: amber if within 2 pts of tolerance
