@@ -83,6 +83,7 @@ delim --benchmark-ensemble                             # short ReCom chains in e
 delim --stage ensemble --scenario base                 # thousands of legal maps per district, ReCom (T3.2; batch job)
 delim --stage pc_grouping --scenario base              # group each map's 263 ACs into 38 PCs (T3.3; needs an ensemble run)
 delim --stage reservation --scenario base              # SC/ST + women's reservation on every map, ACs and PCs (T3.5; needs pc_grouping)
+streamlit run app/Home.py                              # dashboard, read-only (T6.1; needs requirements-geo.txt)
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

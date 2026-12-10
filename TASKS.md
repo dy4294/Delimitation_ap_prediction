@@ -52,7 +52,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T5.3 Draft-scoring job: ingest Commission draft map, score in < 4 hours — Owner: Data scientist — Dep: T5.1
 
 ## Phase 6 — Dashboard (Streamlit, local)
-- [ ] T6.1 Streamlit app skeleton `app/Home.py` reading the latest gold run via DuckDB (read-only) — Owner: Developer — Dep: T2.1 — DoD: `streamlit run app/Home.py` opens with base scenario
+- [ ] T6.1 Streamlit app skeleton `app/Home.py` reading the latest gold run via DuckDB (read-only) — Owner: Developer — Dep: T2.1 — DoD: `streamlit run app/Home.py` opens with base scenario — **Built 2026-12-10** (branch `t6.1-dashboard-skeleton`): read layer `dashboard.py` (tested on SQLite) + home page (headline seats, reserved seats, seats per district, pipeline status with re-run commands, rules with CONFIRMED/PENDING/ASSUMED badges, SYNTHETIC and older-config warnings). Streamlit could not run in the build workspace; the page was smoke-tested with a stub. Tick after `streamlit run app/Home.py` opens on your machine
 - [ ] T6.2 Streamlit pages: Rules status, Seat calculator, District feasibility, Reservation, Party projections, Incumbent impact — Owner: Developer — Dep: T6.1
 - [ ] T6.3 pydeck map in Streamlit with ensemble slider and draft overlay — Owner: Developer — Dep: T6.1 — DoD: one district loads in < 3 s
 - [ ] T6.4 Event log: analyst-maintained `data/silver/events.csv` (date, source link, event, status) shown as the tracker — Owner: Analyst
