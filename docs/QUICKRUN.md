@@ -20,7 +20,24 @@ If you already have a complete `data` folder from earlier runs, you can point th
 add `--data-dir C:\path\to\data` to every `delim` command and start Streamlit with
 `$env:DELIM_DATA_DIR = "C:\path\to\data"`.
 
-## 1. Run (in the project folder, `conda activate delim`)
+## 1. Run
+
+**Every new PowerShell window** starts in `C:\WINDOWS\system32` with `(base)` — first:
+
+```powershell
+cd C:\Users\<you>\Documents\Delimitation_ap_prediction
+conda activate delim
+git pull ; pip install -e .
+```
+
+Easiest: one script runs every step below and stops at the first error:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\quickrun.ps1 -CensusKit C:\path\to\census_kit\src -Boundaries C:\path\to\AP_boundaries
+# imports already done? add -SkipImports ; full ensemble instead of quick? add -Full
+```
+
+Or step by step:
 
 ```powershell
 delim --ingest-reference                                   # LGD + census tables (skip if silver already has them)
