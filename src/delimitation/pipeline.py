@@ -137,10 +137,23 @@ def main(argv: list[str] | None = None) -> int:
                     help="import LGD geography + Census 2011 tables from data/bronze (T1.1, T1.2)")
     ap.add_argument("--ingest-census-mandal", nargs="?", const="", metavar="XLSX",
                     help="import mandal-level Census 2011 PCA with new-district mapping (T1.3)")
+    ap.add_argument("--calibrate-votes", action="store_true",
+                    help="estimate alliance transfer and swing SDs from 2014/2019/2024 results (T4.4)")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
 
+    if a.calibrate_votes:
+        from .vote_calibration import run_vote_calibration
+        folder, p = run_vote_calibration(a.data_dir, a.config)
+        main_rows = p[~p["parameter"].str.startswith("detail:")]
+        for _, r in main_rows.iterrows():
+            ci = f" (95% {r.ci_low:.3f}-{r.ci_high:.3f})" if pd.notna(r.ci_low) else ""
+            print(f"{r.parameter:<20} {r.estimate:.3f}{ci}   config now: {r.current_config}")
+        print(f"Run saved: {folder}. Review, then copy accepted values into config.yaml (model.*).")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.booth_places:
         from .booth_geography import build_booth_place
         for year, s in build_booth_place(a.data_dir)["summary"].items():
