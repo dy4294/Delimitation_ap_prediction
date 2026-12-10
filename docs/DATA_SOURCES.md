@@ -4,7 +4,8 @@
 |---|---|---|---|---|---|
 | Census 2011 — **mandal population + district SC/ST (received 2026-12-06)** | `censusindia` R package data (github.com/saketlab/censusindia, commit a94fce8), from Jolad & Singh (2026), Harvard Dataverse doi:10.7910/DVN/ON8CP8, CC BY 4.0. In `data/bronze/census2011/` | Mandal (names only) / district | bronze → silver (`delim --ingest-reference`) | Medium — secondary source, mandal names have no codes | T1.1 |
 | Census 2011 PCA — **mandal level with new-district mapping (received 2026-12-06)** | User workbook `Cencus_for_projections_with_new_district.xlsx` (Sheet1: full PCA by mandal × Rural/Urban, 13 districts, each tagged with its new district). In `data/bronze/census2011/AP_2011_PCA_mandal_new_district.xlsx` | Mandal (with census codes) | bronze → silver (`delim --ingest-census-mandal`) | Low — totals equal the official 4,93,86,799 | T1.3 |
-| Census 2011 PCA — **village level (still needed)** | Census of India (censusindia.gov.in, 'PCA TV' tables for the 13 AP districts) — blocked from this workspace; download manually | Village / ward | bronze → silver | Needed for map building (T1.9) and exact 13→28 remap | T1.1 |
+| Census 2011 PCA TV — **town, village and ward level (received 2026-12-10)** | Census of India, censusindia.gov.in, PC11_PCA-TV-2810 … 2823 (catalog 6732–6745): 13 residual districts + Khammam. Originals `DDW_PCA28xx_2011_MDDS with UI.xlsx` (URL + sha256 in `pca_tv_source_files.json`) or the extracts `PCA_TV_28xx.csv` / `PCA_TV_WARDS_28xx.csv`, in `data/bronze/census2011/pca_tv/`. Cross-checked against the CD-block files PCA_CDB-28xx (identical for all villages) | Village / town / ward | bronze → silver (`delim --ingest-census-village`) | Low — all district, mandal and SC/ST totals reconcile exactly | T1.1 |
+| Census 2011 C-13 single-year age by district and residence | censusindia.gov.in PC11_C13-28 (catalog 1438), `DDW-2800C-13.xls` in `data/bronze/census2011/` | District × rural/urban | used for the 18+ estimate | Low | T1.1 |
 | LGD codes (28 districts, mandals, villages) + village/ward → AC mapping — **received 2026-12-06** | Daily Parquet mirror of lgdirectory.gov.in at github.com/ramSeraph/opendata (release `lgd-parquet-latest`, snapshot 2026-12-05); publisher sha256 verified, recorded in `data/bronze/lgd/_source.json` | Village → mandal → district; village/ward → AC | bronze → silver (`delim --ingest-reference`) | Low | T1.2 |
 | Village / ward boundaries | Survey of India, Bhuvan (ISRO), AP Space Applications Centre; DataMeet (community) fallback | Polygon | bronze → silver | High (licence, accuracy) | T1.4 |
 | 2008 AC / PC boundaries | ECI, DataMeet | Polygon | silver | Medium | T1.5 |
@@ -93,3 +94,20 @@ Silver table `booth_votes_5party` keeps **TDP, YSRCP, JSP (Janasena), BJP, INC**
 
 Steps: exact cleaned name → hamlet ("X H/O Y" → Y) → town name → fuzzy (≥0.85, clear winner) → neighbour (booths either side in the same place) → town via mandal name → mandal.
 **Known limits:** `town_by_mandal` can put a rural booth of a same-named mandal into the town (check before ward-level work); MANDAL-only booths are spread across the mandal's villages later by population weight; village names that are hamlets not in LGD stay at mandal level.
+
+## Census 2011 villages for present-day AP — what the import found (2026-12-10)
+
+`delim --ingest-census-village` writes `census2011_village_pca` (17,582 rows: 17,366 villages + 216 town parts, key `unit_id` = mandal code + census code), `census2011_ward_pca` (2,582 town wards, key `ward_id`, linked by `parent_unit_id`) and **replaces** `district_population` (now complete: Bhadrachalam / Burgampadu villages and SC/ST of the transferred mandals included).
+
+| Check | Result |
+|---|---|
+| Total population | 4,95,77,103 = official Census 2011 population of present-day AP (13 districts 4,93,86,799 + Khammam transfer 1,90,304) |
+| 13 districts × Total/Rural/Urban, 669 whole mandals, district SC/ST | equal to the census totals exactly |
+| Khammam transfer (config `khammam_transfer_2014`, CONFIRMED, Act 19 of 2014) | 5 whole mandals; Bhadrachalam 73 villages (Bhadrachalam CT stays in Telangana); Burgampadu 6 villages (11 villages + Sarapaka CT stay) |
+| Town rows | 'X (M Corp. + OG)' and 'X (M Corp.)' both appear in a mandal: larger kept; every town = sum of its wards |
+| Outgrowths | 101 ward rows are village outgrowths with their own village code; 49 villages flagged `has_urban_outgrowth_part`, 52 have no rural row |
+| Current district | LGD village record where matched (needs silver `lgd_villages`); else 2011 mandal → district (T1.3 workbook); mandal mapping differs from published district totals by ≤53 people (Polavaram −40) |
+| 18+ (config `adult_18plus_method`, ASSUMED) | ESTIMATE, not electors: (TOT_P − P_06) × C-13 18+/7+ share of the same 2011 district and rural/urban; range 3.41–3.46 crore (est. 3,43,43,355). Never used for boundaries or quotas |
+| Census oddities | 124 rows flagged in `anomaly_flag` (extreme sex ratio, household size, child share); values kept as published |
+
+Independent red-team and peer reviews were run before release; no critical findings.
