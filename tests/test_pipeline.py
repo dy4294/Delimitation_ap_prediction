@@ -89,3 +89,19 @@ def test_cli(tmp_path, capsys):
     assert "SAMPLE" in capsys.readouterr().out
     with pytest.raises(ValueError):
         run_stage("allocation", "nope", sample=True, data_dir=tmp_path)
+
+
+def test_projected_census_base_scenario_runs(tmp_path):
+    """T2.3: allocation reads district_population + district_population_projected (census_base 2026)."""
+    sample = pd.read_csv(SAMPLE_FILE)
+    silver = tmp_path / "silver"
+    silver.mkdir(parents=True)
+    base = sample.copy()
+    base.to_parquet(silver / "district_population.parquet", index=False)
+    proj = sample[sample.district_map == 28].copy()
+    proj["census_base"] = 2026
+    proj["population"] = (proj["population"] * 1.08).round().astype(int)
+    proj.to_parquet(silver / "district_population_projected.parquet", index=False)
+    folder = run_stage("allocation", "proj_2026", sample=False, data_dir=tmp_path)
+    alloc = pd.read_parquet(folder / "allocation.parquet")
+    assert len(alloc) == 28 and alloc["seats_ac"].sum() == 263 and alloc["census_base"].eq(2026).all()

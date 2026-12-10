@@ -12,6 +12,8 @@
 | Form-20 booth results 2014 / 2019 / 2024 | **Received 2026-12-06:** consolidated workbooks `AP_<year>_Assembly_*.xlsx` (sheet "Booth votes <year> Assembly"), built from ECI Form-20 PDFs with row-total checks. Stored as `data/bronze/form20/AP_<year>_Assembly_booths.xlsx` | Booth | bronze → silver (`delim --ingest-form20`) | Medium — see QA notes below | T1.6 |
 | Polling stations + roll part localities | CEO Andhra Pradesh | Booth / part | silver | Medium — **aggregates only** | T1.7 |
 | SRS fertility / growth | Registrar General of India | State / district | silver | Low | T2.3 |
+| Census 2011 A-02 decadal variation 1901–2011 (district) — **in config (2026-12-10)** | censusindia.gov.in PC11_A02-28 (catalog 43361, PDF). 2001 and 2011 populations of the 13 districts + Khammam → `config.yaml` rule `census_district_population_a02` | District | config | Low — 2011 column equals PCA totals; 2001 sums to 4,52,22,736 | T2.3 |
+| Population projections 2011–2036 — **in config (2026-12-10)** | Report of the Technical Group on Population Projections (National Commission on Population, MoHFW), Table 8 (1 March), Andhra Pradesh (present-day; 2011 base 49,577 thousand = census) → rule `state_population_projection_1march` | State | config | Low for the state; district split is our assumption | T2.3 |
 | Census 2027 | Registrar General of India | Village / ward | bronze → silver | Not yet published | W4 |
 | Legal / Commission events | Gazette of India, PRS Legislative Research, ECI press notes, news | Event | stream | Low | T6.4 |
 
@@ -111,3 +113,9 @@ Steps: exact cleaned name → hamlet ("X H/O Y" → Y) → town name → fuzzy (
 | Census oddities | 124 rows flagged in `anomaly_flag` (extreme sex ratio, household size, child share); values kept as published |
 
 Independent red-team and peer reviews were run before release; no critical findings.
+
+## Projected population 2026 / 2029 (T2.3, 2026-12-10)
+
+`delim --project-population` (after `--ingest-census-village`) writes `district_population_projected` (census_base 2026, 2029; both district maps) and `census_unit_population_projected` (unit_id × year). Method (`projection_method`, ASSUMED): every village/town grows at its 2011 district's 2001–2011 yearly rate, then all are scaled to the official state projection (2026: 5,37,09,000; 2029: 5,39,89,000).
+
+**Limit:** growth is district-level, so every village in a 2011 district gets the same rate. Alluri Sitharama Raju (tribal, from 2011 Visakhapatnam) inherits Visakhapatnam's rate, which Vizag city pushes up; Polavaram gets East Godavari's / Khammam's. On these projections both turn RED (+10.7% / −10.9% in 2026) — treat that as a method-sensitive signal until mandal-level 2001 growth is added (Census 2001 PCA by sub-district).

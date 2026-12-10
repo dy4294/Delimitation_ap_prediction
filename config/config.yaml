@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.2.0"
+version: "0.3.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -13,6 +13,7 @@ rules:
   expansion_factor:   {value: 1.5,  status: PENDING,   source: "Constitution (132nd Amendment) Bill 2026 - passed Parliament 3 Dec 2026, ratification pending"}
   rounding:           {value: half_up, status: ASSUMED, source: "LS 25 -> 38 (37.5 rounded up) implies half-up; confirm in Act text"}
   census_base:        {value: 2011, status: ASSUMED,   source: "Latest published census at Commission constitution; 2027 if published first"}
+  projection_years:   {value: [2026, 2029], status: ASSUMED, source: "T2.3: 2026 = Bills passed; 2029 = next general election. Projections are a what-if base, not a legal one"}
   district_map:       {value: 28,   status: ASSUMED,   source: "AP districts since Jan 2026; Commission may use another base"}
   tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 delimitation practice (+/-10% of state average)"}
   ac_per_pc_allowed:  {value: [6, 7], status: ASSUMED, source: "263 ACs / 38 PCs = 6.92"}
@@ -40,6 +41,26 @@ rules:
             "04734": West Godavari, "04735": West Godavari, "04736": West Godavari}
     status: CONFIRMED
     source: "AP notification Sept 2014 merging the transferred mandals into East / West Godavari"
+  # T2.3 population projection (F15) inputs
+  census_district_population_a02:   # whole 2011 districts (Khammam = all of it; used only for its growth rate)
+    value:
+      "2001": {"541": 2578927, "542": 2537593, "543": 2249254, "544": 3832336, "545": 4901420, "546": 3803517,
+               "547": 4187841, "548": 4465144, "549": 3059423, "550": 2668564, "551": 2601797, "552": 3529494,
+               "553": 3640478, "554": 3745875}
+      "2011": {"541": 2797370, "542": 2703114, "543": 2344474, "544": 4290589, "545": 5154296, "546": 3936966,
+               "547": 4517398, "548": 4887813, "549": 3397448, "550": 2963557, "551": 2882469, "552": 4053463,
+               "553": 4081148, "554": 4174064}
+    status: CONFIRMED
+    source: "Census 2011 Table A-02 'Decadal variation in population 1901-2011, Andhra Pradesh' (censusindia.gov.in catalog 43361). 13 districts: 2001 = 4,52,22,736, 2011 = 4,93,86,799 (= PCA district totals)"
+  state_population_projection_1march:
+    value: {2011: 49577000, 2016: 51371000, 2021: 52787000, 2026: 53709000, 2027: 53802000, 2028: 53895000,
+            2029: 53989000, 2031: 54175000, 2036: 54252000}
+    status: CONFIRMED
+    source: "Report of the Technical Group on Population Projections 2011-2036 (National Commission on Population, MoHFW, 2019/2020), Table 8, 1 March, Andhra Pradesh (present-day), persons in thousands"
+  projection_method:
+    value: district_growth_2001_2011_raked_to_state
+    status: ASSUMED
+    source: "Each village/town grows at its 2011 district's 2001-2011 compound annual rate (F15); then all are scaled so the state equals the Technical Group projection for that year. Keeps the official state total and the observed differences between districts; assumes 2001-11 differences persist."
   adult_18plus_method:
     value: district_share_of_7plus
     status: ASSUMED
@@ -64,6 +85,12 @@ model:
   mvp_ensemble_scenarios:
     - {id: base,     census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28}
     - {id: alt_13d,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 13}
+
+  # Allocation-only scenarios (F1-F4 and feasibility; no ensemble / Monte Carlo)
+  allocation_scenarios:
+    - {id: proj_2026, census_base: 2026, rounding: half_up, tolerance: 0.10, district_map: 28}
+    - {id: proj_2029, census_base: 2029, rounding: half_up, tolerance: 0.10, district_map: 28}
+    - {id: proj_2026_13d, census_base: 2026, rounding: half_up, tolerance: 0.10, district_map: 13}
 
 regions:   # for regional swing; map each district to one region in silver data
   - Uttarandhra
