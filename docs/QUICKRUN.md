@@ -33,7 +33,8 @@ git pull ; pip install -e .
 Easiest: one script runs every step below and stops at the first error:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\quickrun.ps1 -CensusKit C:\path\to\census_kit\src -Boundaries C:\path\to\AP_boundaries
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\quickrun.ps1 -CensusKit C:\path\to\census_kit\src -Boundaries C:\path\to\AP_boundaries
 # imports already done? add -SkipImports ; full ensemble instead of quick? add -Full
 ```
 
