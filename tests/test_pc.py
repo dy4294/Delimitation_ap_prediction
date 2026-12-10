@@ -1,0 +1,43 @@
+"""T3.3 tests: grouping ACs into PCs on SYNTHETIC graphs."""
+import random
+
+import networkx as nx
+import pytest
+
+from delimitation.allocation import pc_composition
+from delimitation.pc import ac_graph, check_pcs, group_pcs
+
+
+def test_ac_graph_from_blocks():
+    G = nx.path_graph(6)                                     # blocks 0-5 in a line
+    plan = {0: "a", 1: "a", 2: "b", 3: "b", 4: "c", 5: "c"}
+    A, ac_pop = ac_graph(G, plan, {n: 10 for n in G})
+    assert set(A.edges) == {("a", "b"), ("b", "c")} and ac_pop == {"a": 20, "b": 20, "c": 20}
+
+
+@pytest.mark.parametrize("n_ac,n_pc", [(26, 4), (33, 5), (45, 7)])   # equal ACs: 6- and 7-AC PCs both legal
+def test_group_pcs_sizes_legal_contiguous(n_ac, n_pc):
+    A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(n_ac // 5 + 1, 5)).subgraph(range(n_ac)).copy()
+    pop = {a: 100 for a in A}
+    sizes = pc_composition(n_ac, n_pc)
+    q = 100 * n_ac / n_pc
+    plan = group_pcs(A, pop, sizes, q, 0.10, random.Random(3))
+    rows = check_pcs(A, pop, plan, q, 0.10, sizes)
+    assert len(rows) == n_pc and set(plan) == set(A)
+    assert all(r["legal"] and r["contiguous"] for r in rows)
+
+
+def test_group_pcs_rejects_wrong_sizes_and_disconnected():
+    A = nx.path_graph(10)
+    with pytest.raises(ValueError, match="do not match"):
+        group_pcs(A, {a: 1 for a in A}, {7: 1, 6: 1}, 5, 0.1, random.Random(1))
+    A.remove_edge(4, 5)
+    with pytest.raises(ValueError, match="not connected"):
+        group_pcs(A, {a: 1 for a in A}, {5: 2}, 5, 0.1, random.Random(1))
+
+
+def test_equal_acs_cannot_make_legal_six_ac_pcs_when_average_is_near_seven():
+    """263 / 38 = 6.92: with EQUAL ACs a 6-AC PC is 13% short, so only bigger-than-average ACs can form one."""
+    A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(6, 5)).subgraph(range(27)).copy()
+    with pytest.raises(RuntimeError, match="no legal PC grouping"):
+        group_pcs(A, {a: 100 for a in A}, pc_composition(27, 4), 675, 0.10, random.Random(1), max_attempts=5)

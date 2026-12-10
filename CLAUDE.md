@@ -81,6 +81,7 @@ delim --ingest-boundaries path/to/AP_geojson_folder    # village/mandal/2008 AC+
 delim --stage seed_maps --scenario base                # one legal, contiguous starting map per district (T3.1)
 delim --benchmark-ensemble                             # short ReCom chains in every district -> estimated full-run time (T3.2)
 delim --stage ensemble --scenario base                 # thousands of legal maps per district, ReCom (T3.2; batch job)
+delim --stage pc_grouping --scenario base              # group each map's 263 ACs into 38 PCs (T3.3; needs an ensemble run)
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

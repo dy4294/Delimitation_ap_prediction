@@ -148,3 +148,37 @@ def test_ensemble_stage_on_synthetic_graph(tmp_path, monkeypatch):
     assert a.groupby("map_no")["seat"].nunique().size == 3
     assert a.groupby(["map_no", "district_code"])["seat"].nunique().groupby("map_no").sum().eq(263).all()
     assert (folder / "ensemble_diagnostics.parquet").exists()
+
+
+def test_pc_grouping_stage_after_ensemble(tmp_path):
+    """T3.3: pc_grouping reads the latest ensemble run and groups every map's 263 ACs into 38 PCs."""
+    import networkx as nx
+    import yaml
+    sample = pd.read_csv(SAMPLE_FILE)
+    d28 = sample[sample.district_map == 28].reset_index(drop=True)
+    silver = tmp_path / "silver"
+    silver.mkdir(parents=True)
+    rows, edges, side = [], [], 20
+    for i, r in d28.iterrows():                               # districts side by side in a long strip
+        code = 9000 + i
+        G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(side, side))
+        per, extra = divmod(int(r.population), side * side)
+        for n in G.nodes:
+            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": per + (1 if n < extra else 0)})
+        edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
+        if i:                                                 # join to the previous district along one side
+            edges += [(f"{code - 1}_{(side - 1) * side + k}", f"{code}_{k}") for k in range(side)]
+    pd.DataFrame(rows).to_parquet(silver / "graph_nodes.parquet", index=False)
+    pd.DataFrame(edges, columns=["node_a", "node_b"]).to_parquet(silver / "graph_edges.parquet", index=False)
+    dp = d28.copy()
+    dp["district_code"] = [f"LGD-{9000 + i}" for i in range(len(dp))]
+    dp.to_parquet(silver / "district_population.parquet", index=False)
+    raw = yaml.safe_load(open(CONFIG))
+    raw["model"]["ensemble"].update(steps=10, thin=5, chains=1, maps_kept_per_district=2, parallel_workers=1)
+    small = tmp_path / "config.yaml"
+    small.write_text(yaml.safe_dump(raw))
+    run_stage("ensemble", "base", sample=False, data_dir=tmp_path, config_path=small)
+    folder = run_stage("pc_grouping", "base", sample=False, data_dir=tmp_path, config_path=small)
+    s = pd.read_parquet(folder / "pc_summary.parquet")
+    assert s.groupby("map_no").size().eq(38).all() and s.groupby("map_no")["acs"].sum().eq(263).all()
+    assert s["deviation"].abs().max() <= 0.10

@@ -224,7 +224,56 @@ def stage_ensemble(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> N
     run.write_table("ensemble_runtime", runs)
 
 
-STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble}
+def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T3.3: group every ensemble map's ACs into PCs (F6 sizes, pc_tolerance, contiguous, may cross districts).
+
+    Reads the latest successful `ensemble` run for the scenario and silver graph_nodes / graph_edges.
+    Writes pc_assignment (map_no, ac_id -> pc_no) and pc_summary (per PC: ACs, population, deviation, districts).
+    """
+    import random
+
+    from .allocation import pc_composition
+    from .pc import ac_graph, check_pcs, group_pcs
+    from .store import latest_successful_run
+
+    g = district_graphs(cfg, scenario, run, df)
+    ens = latest_successful_run(run.data_dir, stage="ensemble", scenario=scenario["id"])
+    if ens is None:
+        raise FileNotFoundError(f"No successful ensemble run for '{scenario['id']}'. Run `--stage ensemble` first.")
+    path = run.data_dir / "gold" / "runs" / ens["run_id"] / "ensemble_assignment.parquet"
+    run.add_input(path)
+    maps = pd.read_parquet(path)
+    n_pc = new_seats(cfg.rule("seats_ls_current"), cfg.rule("expansion_factor"),
+                     scenario.get("rounding", cfg.rule("rounding")))
+    sizes = pc_composition(g["seats_ac"], n_pc, tuple(cfg.rule("ac_per_pc_allowed")))
+    pc_quota = g["population"] / n_pc
+    tol = float(cfg.rule("pc_tolerance"))
+    gp = cfg.model.get("pc_grouping", {})
+    base_seed = int(cfg.model.get("seed", 42))
+    district_of = {}
+    assign, summary = [], []
+    for m, mm in maps.groupby("map_no"):
+        ac_id = mm["district_code"].astype(str) + "-" + mm["seat"].astype(int).map(lambda x: f"{x:02d}")
+        plan = dict(zip(mm["node_id"], ac_id))
+        district_of.update(dict(zip(ac_id, mm["district_code"])))
+        A, ac_pop = ac_graph(g["G"], plan, g["pop"])
+        pcs = group_pcs(A, ac_pop, sizes, pc_quota, tol, random.Random(base_seed + int(m)),
+                        int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)))
+        for r in check_pcs(A, ac_pop, pcs, pc_quota, tol, sizes):
+            if not (r["legal"] and r["contiguous"]):
+                raise AssertionError(f"Map {m}: PC {r['pc']} is not legal: {r}")
+            ds = sorted({str(district_of[a]) for a, p in pcs.items() if p == r["pc"]})
+            summary.append({"scenario_id": scenario["id"], "map_no": int(m), "pc_no": r["pc"], "acs": r["acs"],
+                            "population": r["population"], "deviation": r["deviation"],
+                            "districts": len(ds), "district_codes": ";".join(ds)})
+        assign += [(scenario["id"], int(m), a, district_of[a], p) for a, p in pcs.items()]
+    run.write_table("pc_assignment", pd.DataFrame(assign, columns=["scenario_id", "map_no", "ac_id", "district_code",
+                                                                     "pc_no"]))
+    run.write_table("pc_summary", pd.DataFrame(summary))
+
+
+STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
+          "pc_grouping": stage_pc_grouping}
 
 
 # ---------------------------------------------------------------- runner

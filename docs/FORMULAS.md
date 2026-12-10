@@ -27,6 +27,9 @@ Draw a random tree linking every building block of a district to a neighbour. Cu
 ## Map simulator (ReCom) in plain words
 Start with the legal seed map → pick a random border between two seats → merge those two seats → draw a random tree over the merged area and cut it where both halves are within ±10% of the state quota → repeat (config `model.ensemble`: 4 chains × 10,000 steps, keep every 10th after a 10% burn-in, store 1,000 maps per district). Seats never cross district lines; statewide map m = map m of every district. If the chains agree (R-hat < 1.05 on cut edges, population spread, highest SC / ST seat share) we have explored enough. Pure Python (`ensemble.recom_chain`), no GerryChain needed; stage `ensemble`, benchmark `delim --benchmark-ensemble`.
 
+## Lok Sabha seats from assembly seats (T3.3) in plain words
+Each simulated map has 263 assembly seats (ACs). F6 says 35 Lok Sabha seats (PCs) get 7 ACs and 3 get 6. `pc.group_pcs` treats each AC as one dot, joins dots whose ACs touch (also across district lines), draws a random spanning tree and cuts off one PC at a time: a piece whose AC count is still needed and whose population is within ±10% of the PC quota (state population ÷ 38, rule `pc_tolerance`). It keeps going until every PC is cut, and retries with a new tree when no cut works. An AC is never split. Note: 263 ÷ 38 = 6.92 ACs per PC on average, so 6 average-sized ACs fall about 13% short of the quota. A 6-AC PC is legal only if its ACs average at least ~4% above the AC quota, which the ACs' own ±10% spread allows. With exactly equal ACs (toy tests) it is impossible, and `group_pcs` raises an error.
+
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
 2. Boundaries use **population**; votes use **electors**.
