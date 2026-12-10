@@ -43,7 +43,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T4.1 Build crosswalk F9 for each ensemble map; `validate_weights` must pass — Owner: GIS engineer — Dep: T1.7, T3.3
 - [ ] T4.2 **Backtest A:** re-aggregate 2019 votes onto 2008 map → within ±2 pts in ≥ 90% of ACs — Owner: Data scientist — Dep: T1.7
 - [ ] T4.3 **Backtest B:** reproduce 2008 SC/ST designations from 2001 data, ≥ 80% hit rate — Owner: Analyst — Dep: T3.5
-- [ ] T4.4 Calibrate alliance transfer (F10) and swing SDs (F11) on 2014 vs 2019 vs 2024 — Owner: Data scientist — Dep: T1.6
+- [ ] T4.4 Calibrate alliance transfer (F10) and swing SDs (F11) on 2014 vs 2019 vs 2024 — Owner: Data scientist — Dep: T1.6 — **Built 2026-12-10** (`delim --calibrate-votes`, branch `t4.4-vote-calibration`; tested on synthetic elections with a known transfer rate). Remaining: run on the real Form-20 data (after T1.6 review), review, copy accepted values into config `model.*`, tick
 - [ ] T4.5 Monte Carlo F12 per ensemble map (2,000 sims) → store summaries only (mean, p05, p95, P(majority)) in gold.projections — Owner: Data scientist — Dep: T4.1, T4.4
 
 ## Phase 5 — Effects and draft scoring

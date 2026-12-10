@@ -76,6 +76,7 @@ delim --ingest-form20 path/to/AP_2024_Assembly.xlsx    # import booth results (T
 delim --ingest-reference                               # import LGD geography + Census 2011 from data/bronze (T1.1, T1.2)
 delim --ingest-census-mandal path/to/census.xlsx       # mandal PCA + new districts -> district_population (T1.3)
 delim --booth-places                                   # link booths to villages / towns / mandals (T1.7)
+delim --calibrate-votes                                # alliance transfer + swing SDs from 2014/19/24 (T4.4) -> gold run
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.

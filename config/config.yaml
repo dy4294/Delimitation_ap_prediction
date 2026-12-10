@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.1.0"
+version: "0.4.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -70,6 +70,29 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
   2014: true     # TDP + BJP (JSP did not contest)
   2019: false    # TDP, JSP, BJP fought separately
   2024: true     # TDP + JSP + BJP
+
+# T4.4 vote calibration: which region each AC is in (for regional swing). status ASSUMED until checked
+# against LGD (lgd_acs) - 2008 delimitation numbers ACs district by district in this order.
+ac_district_2011:
+  value: {Srikakulam: [1, 10], Vizianagaram: [11, 19], Visakhapatnam: [20, 34], East Godavari: [35, 53],
+          West Godavari: [54, 68], Krishna: [69, 84], Guntur: [85, 101], Prakasam: [102, 113],
+          Sri Potti Sriramulu Nellore: [114, 123], Y.S.R.: [124, 133], Kurnool: [134, 147],
+          Anantapur: [148, 161], Chittoor: [162, 175]}
+  status: ASSUMED
+  source: "Delimitation of Parliamentary and Assembly Constituencies Order 2008, AP ACs 1-175 (current numbering); 13 districts"
+region_districts:
+  value: {Uttarandhra: [Srikakulam, Vizianagaram, Visakhapatnam], Godavari: [East Godavari, West Godavari],
+          Krishna-Guntur: [Krishna, Guntur], South Coast: [Prakasam, Sri Potti Sriramulu Nellore],
+          Rayalaseema: [Y.S.R., Kurnool, Anantapur, Chittoor]}
+  status: ASSUMED
+  source: "Conventional AP regions; one 2011 district per region"
+vote_calibration:
+  transfer_pair: [2019, 2024]     # NDA fought separately in the first year, together in the second
+  swing_pairs: [[2014, 2019], [2019, 2024]]
+  main_blocs: [NDA, YSRCP]        # recommended SDs use these (INC / OTHERS shares are tiny and noisy in log-ratio)
+  share_floor: 0.005              # vote shares below this are raised to it before taking log-ratios
+  bootstrap: 1000
+  status: ASSUMED
 
 # T0.7 decisions (Ram, 2026-12-06)
 decisions:
