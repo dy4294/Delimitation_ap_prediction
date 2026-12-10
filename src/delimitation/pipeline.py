@@ -140,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ingest-census-village", nargs="?", const="", metavar="DIR",
                     help="village/town/ward Census 2011 PCA for present-day AP (T1.1); DIR = folder with the census "
                          "files to copy into bronze, omit to rebuild from bronze")
+    ap.add_argument("--ingest-boundaries", nargs="?", const="", metavar="DIR",
+                    help="village/town/mandal + 2008 AC/PC boundaries -> building blocks and adjacency graph "
+                         "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
@@ -153,6 +156,15 @@ def main(argv: list[str] | None = None) -> int:
               f"range {c['population_18plus_2011_range'][0]:,}-{c['population_18plus_2011_range'][1]:,}")
         print(f"     LGD village match: {c['lgd_village_match_pct_of_villages']}% of villages; "
               f"district differs from mandal mapping: {c['villages_where_lgd_district_differs_from_mandal_mapping']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
+    if a.ingest_boundaries is not None:
+        from .ingest_boundaries import ingest_boundaries
+        c = ingest_boundaries(a.ingest_boundaries or None, a.data_dir, a.config)["checks"]
+        print(f"Boundaries: {c['nodes']:,} nodes, {c['edges']:,} edges {c['edges_by_kind']} | population "
+              f"{c['population_total']:,} ({c['population_in_own_polygon_pct']}% in its own polygon)")
+        print(f"     {len(c['bridges'])} bridges added to connect districts; largest node {c['largest_node_population']:,}")
         if not a.no_refresh:
             refresh_duckdb(a.data_dir)
         return 0

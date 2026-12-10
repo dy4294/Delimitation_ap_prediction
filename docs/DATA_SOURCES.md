@@ -7,8 +7,9 @@
 | Census 2011 PCA TV — **town, village and ward level (received 2026-12-10)** | Census of India, censusindia.gov.in, PC11_PCA-TV-2810 … 2823 (catalog 6732–6745): 13 residual districts + Khammam. Originals `DDW_PCA28xx_2011_MDDS with UI.xlsx` (URL + sha256 in `pca_tv_source_files.json`) or the extracts `PCA_TV_28xx.csv` / `PCA_TV_WARDS_28xx.csv`, in `data/bronze/census2011/pca_tv/`. Cross-checked against the CD-block files PCA_CDB-28xx (identical for all villages) | Village / town / ward | bronze → silver (`delim --ingest-census-village`) | Low — all district, mandal and SC/ST totals reconcile exactly | T1.1 |
 | Census 2011 C-13 single-year age by district and residence | censusindia.gov.in PC11_C13-28 (catalog 1438), `DDW-2800C-13.xls` in `data/bronze/census2011/` | District × rural/urban | used for the 18+ estimate | Low | T1.1 |
 | LGD codes (28 districts, mandals, villages) + village/ward → AC mapping — **received 2026-12-06** | Daily Parquet mirror of lgdirectory.gov.in at github.com/ramSeraph/opendata (release `lgd-parquet-latest`, snapshot 2026-12-05); publisher sha256 verified, recorded in `data/bronze/lgd/_source.json` | Village → mandal → district; village/ward → AC | bronze → silver (`delim --ingest-reference`) | Low | T1.2 |
-| Village / ward boundaries | Survey of India, Bhuvan (ISRO), AP Space Applications Centre; DataMeet (community) fallback | Polygon | bronze → silver | High (licence, accuracy) | T1.4 |
-| 2008 AC / PC boundaries | ECI, DataMeet | Polygon | silver | Medium | T1.5 |
+| Village / town / mandal boundaries + 28 districts — **received 2026-12-10** | `datta07/INDIAN-SHAPEFILES` (GitHub, MIT), folder `STATES/ANDHRA PRADESH`: Survey of India village polygons with Census 2011 codes (`vilcode11`, `sdtcode11`) and LGD codes; mandals; current districts. Copy the GeoJSON files to `data/bronze/boundaries/ap/` (`delim --ingest-boundaries <folder>`). **Attribute Survey of India.** Official alternative: SOI Village Boundary Database (onlinemaps.surveyofindia.gov.in, OVSF/-/10, free after sign-in) | Polygon | bronze → silver | Medium — 83% of villages / 95% of population have their own polygon; rest pooled per mandal | T1.4 |
+| Census 2011 ward boundaries | **Not available** as open data (wards of 2011 ≠ today's municipal wards). Ward populations exist (T1.1 `census2011_ward_pca`); polygons only for GVMC's current 91 wards | Polygon | — | High — 14 cities are bigger than one seat; needs a decision | T1.4 |
+| 2008 AC / PC boundaries — **received 2026-12-10** | Same repo: `ANDHRA PRADESH_ASSEMBLY.geojson` (175 ACs, united-AP numbers 120–294, type GEN/SC/ST) and `ANDHRA PRADESH_parliament.geojson` (25 PCs) | Polygon | silver `ac_2008`, `pc_2008`; each graph node gets its 2008 AC/PC by a point inside it | Medium — cities sit in one AC (split needs wards) | T1.5 |
 | Form-20 booth results 2014 / 2019 / 2024 | **Received 2026-12-06:** consolidated workbooks `AP_<year>_Assembly_*.xlsx` (sheet "Booth votes <year> Assembly"), built from ECI Form-20 PDFs with row-total checks. Stored as `data/bronze/form20/AP_<year>_Assembly_booths.xlsx` | Booth | bronze → silver (`delim --ingest-form20`) | Medium — see QA notes below | T1.6 |
 | Polling stations + roll part localities | CEO Andhra Pradesh | Booth / part | silver | Medium — **aggregates only** | T1.7 |
 | SRS fertility / growth | Registrar General of India | State / district | silver | Low | T2.3 |
@@ -111,3 +112,17 @@ Steps: exact cleaned name → hamlet ("X H/O Y" → Y) → town name → fuzzy (
 | Census oddities | 124 rows flagged in `anomaly_flag` (extreme sex ratio, household size, child share); values kept as published |
 
 Independent red-team and peer reviews were run before release; no critical findings.
+
+## Boundaries and adjacency graph — what the import found (2026-12-10)
+
+`delim --ingest-boundaries <folder>` (needs T1.1's `census2011_village_pca`) writes `boundary_polygons`, `census_unit_node`, `graph_nodes`, `graph_edges`, `ac_2008`, `pc_2008`. No GIS library needed: neighbouring polygons share exact border points (93% of edges shared).
+
+| Check | Result |
+|---|---|
+| Source polygons | 15,443 (864 unnamed / forest) |
+| Census villages with their own polygon | 82.9% of villages, 95.1% of population (56 recovered by name inside the mandal) |
+| Remainder nodes | 405 (one per mandal with gaps; 4.9% of population) — mostly agency mandals (Peda Bayalu, Munchingi Puttu, Gummalakshmipuram…) where SOI draws few village polygons; Kadapa and Kakinada cities have no town polygon |
+| Graph | 15,244 nodes, 43,672 edges; all 4,95,77,103 people placed; every district connected after 21 BRIDGE edges |
+| Bridges worth a look | Chittoor: Nagari–Nindra–Vijayapuram (1.55 lakh) and Pulicherla–Rompicherla (63k) touch only Tirupati / Annamayya → check the mandal → district mapping against LGD; the rest are islands / enclaves of a few hundred people |
+| Big nodes | 14 nodes are larger than one seat (GVMC 16.98 lakh, Vijayawada 11.2 lakh, Guntur 6.7 lakh…), 33 larger than half a seat — they must be split (wards) before maps can be drawn (T3.1) |
+| 2008 AC per node | point-in-polygon; 8 edge nodes have none; city ACs inside one big node get 0 until cities are split |
