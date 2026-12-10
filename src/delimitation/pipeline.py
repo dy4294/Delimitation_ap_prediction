@@ -22,15 +22,21 @@ from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
 
 SAMPLE_FILE = PROJECT_ROOT / "data" / "sample" / "sample_district_population.csv"
-REAL_FILE_NAME = "district_population.parquet"    # produced by task T1.3 into data/silver/
+REAL_FILE_NAME = "district_population.parquet"    # produced by T1.3 / T1.1 into data/silver/
+PROJECTED_FILE_NAME = "district_population_projected.parquet"   # T2.3 (census_base 2026, 2029), optional
 REQUIRED_COLUMNS = {"district_code", "district_name", "district_map", "census_base", "population"}
 
 
+def all_scenarios(cfg: Config) -> list[dict]:
+    """Ensemble (MVP) scenarios first, then allocation-only ones (e.g. projected census bases, T2.3)."""
+    return cfg.model.get("mvp_ensemble_scenarios", []) + cfg.model.get("allocation_scenarios", [])
+
+
 def get_scenario(cfg: Config, scenario_id: str) -> dict:
-    for s in cfg.model.get("mvp_ensemble_scenarios", []):
+    for s in all_scenarios(cfg):
         if s["id"] == scenario_id:
             return s
-    known = [s["id"] for s in cfg.model.get("mvp_ensemble_scenarios", [])]
+    known = [s["id"] for s in all_scenarios(cfg)]
     raise ValueError(f"Unknown scenario '{scenario_id}'. Known: {known}")
 
 
@@ -44,6 +50,9 @@ def load_district_population(data_dir: Path, sample: bool) -> tuple[pd.DataFrame
         if not path.exists():
             raise FileNotFoundError(f"{path} not found. Run task T1.3 first, or use --sample.")
         df = pd.read_parquet(path)
+        proj = data_dir / "silver" / PROJECTED_FILE_NAME
+        if proj.exists():
+            df = pd.concat([df, pd.read_parquet(proj)], ignore_index=True)
     missing = REQUIRED_COLUMNS - set(df.columns)
     if missing:
         raise ValueError(f"{path.name} is missing columns: {sorted(missing)}")
@@ -140,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ingest-census-village", nargs="?", const="", metavar="DIR",
                     help="village/town/ward Census 2011 PCA for present-day AP (T1.1); DIR = folder with the census "
                          "files to copy into bronze, omit to rebuild from bronze")
+    ap.add_argument("--project-population", action="store_true",
+                    help="projected district population for config projection_years (T2.3)")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
@@ -153,6 +164,14 @@ def main(argv: list[str] | None = None) -> int:
               f"range {c['population_18plus_2011_range'][0]:,}-{c['population_18plus_2011_range'][1]:,}")
         print(f"     LGD village match: {c['lgd_village_match_pct_of_villages']}% of villages; "
               f"district differs from mandal mapping: {c['villages_where_lgd_district_differs_from_mandal_mapping']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
+    if a.project_population:
+        from .project_population import project_population
+        c = project_population(a.data_dir, a.config)["checks"]
+        for y, t in c["state_totals_built"].items():
+            print(f"{y}: state {t:,} (official projection {c['state_targets'][y]:,})")
         if not a.no_refresh:
             refresh_duckdb(a.data_dir)
         return 0

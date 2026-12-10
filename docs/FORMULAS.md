@@ -19,7 +19,7 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 | F12 | Who wins, how sure? | 10,000 simulated elections | Roll dice many times, report range | mean, 5–95%, P(≥132) | `simulate.monte_carlo` |
 | F13 | Does the draft map favour anyone? | `draft seats − median ensemble seats` | Same votes, only the lines change | 160 − 150 = +10 | `effects.map_effect`, `ensemble_percentile` |
 | F14 | Which MLAs are hit? | `shared ÷ (old + new − shared)` | 1 = same seat, 0 = new seat; flag < 0.5 or reservation flip | 1.5/(2+1.9−1.5) = 0.63 | `effects.overlap_score` |
-| F15 | Population today? | `P0 × (1 + g)^years` | Compound interest for people | 20L at 1% × 16y ≈ 23.5L | `projection.project` |
+| F15 | Population today? | `P0 × (1 + g)^years`, g = 2001→2011 yearly growth of the unit's 2011 district; then all units scaled so the state = official projection | Compound interest for people, kept in line with the official state total | 20L at 1% × 16y ≈ 23.5L; AP 2026 = 5,37,09,000 (Technical Group) | `projection.project`, `project_units`, `integer_total` |
 
 ## Map simulator (ReCom) in plain words
 Start with a legal map → merge two neighbouring seats → re-split randomly but legally → repeat 50,000 times → keep every 50th map. Run 4 chains; if they agree (R-hat < 1.05), we have explored enough. Seats never cross district lines; avoid splitting mandals.
