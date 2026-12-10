@@ -104,3 +104,11 @@ def test_district_page_reads(data):
     one = d.district_map("base", "LGD-1", 0).iloc[0]
     assert one["mandals"] == "Ay; Bee (25%)" and one["category"] == "SC" and one["pc_no"] == 4
     assert d.district_map("base", "LGD-9", 0).empty
+
+
+def test_share_style_scale():
+    from delimitation.dashboard import share_style
+    assert share_style(None) == "" and share_style(float("nan")) == ""
+    assert share_style(0.0, "#ffffff", "#000000", 0.5).startswith("background-color: #ffffff; color: #111111")
+    assert share_style(0.9, "#ffffff", "#000000", 0.5).startswith("background-color: #000000; color: #ffffff")
+    assert "#808080" in share_style(0.25, "#ffffff", "#000000", 0.5)

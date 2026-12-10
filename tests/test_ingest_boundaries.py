@@ -92,7 +92,7 @@ def test_population_is_never_lost():
 
 def test_build_without_bridging_reports_disconnected_district():
     with pytest.raises(AssertionError, match="disconnected"):
-        build(layers(), units(), dict(RULES, bridge_components=False))
+        build(layers(), units(), dict(RULES, bridge_components=False, link_detached_mandal_pieces=False))
 
 
 def test_big_town_split_into_wards_as_city_cluster():
@@ -115,3 +115,15 @@ def test_big_town_split_into_wards_as_city_cluster():
     assert {"C000001", "C000005"} <= set(ext.node_a) | set(ext.node_b)     # D's old neighbours touch every ward
     assert checks["nodes_above_threshold_after_split"] == 2                # Eee (500) + remainder (600): villages, reported
     assert t["census_unit_node"].set_index("unit_id").at["00001_000004", "method"] == "SPLIT_TO_WARDS"
+
+
+def test_detached_mandal_pieces_are_linked_to_the_main_body():
+    import pandas as pd
+
+    from delimitation.ingest_boundaries import bridge_components
+    nodes = pd.DataFrame({"node_id": ["a", "b", "c", "d"], "district_code": 1, "mandal_2011_code": ["M1", "M1", "M2", "M1"],
+                          "total_population": [10, 10, 10, 1], "x": [0.0, 0.01, 0.02, 0.03], "y": 0.0})
+    edges = pd.DataFrame({"node_a": ["a", "b", "c"], "node_b": ["b", "c", "d"], "kind": "SHARED"})  # d: M1, cut off by M2
+    e2, rep = bridge_components(nodes, edges, by="mandal_2011_code", kind="MANDAL_LINK")
+    assert len(rep) == 1 and rep[0]["from"] == "d" and rep[0]["to"] == "b"
+    assert (e2["kind"] == "MANDAL_LINK").sum() == 1

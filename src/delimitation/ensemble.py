@@ -55,15 +55,19 @@ def run_recom_district(
 
 
 def recom_chain(G, pop: dict, plan: dict, quota: float, tolerance: float, steps: int, thin: int, rng,
-                trees_per_step: int = 10, stats=None):
+                trees_per_step: int = 10, stats=None, region: dict | None = None, surcharge: float = 0.0,
+                mandal_cut_search: str = "all_trees"):
     """ReCom Markov chain on one district. Yields (step, plan copy, info) every `thin` steps (step 0 included).
 
     Each step: pick a random edge whose ends are in different seats; merge those two seats; draw random spanning
     trees of the merged area until one has an edge whose removal leaves two pieces each within the population
     limits (state quota +/- tolerance); re-label. If no such tree is found, the chain stays put (the step counts).
-    Seats stay contiguous and legal at every step.
+    Seats stay contiguous and legal at every step. `region` / `surcharge`: mandal-aware trees (see
+    seed.random_spanning_tree), so re-splits prefer mandal lines. mandal_cut_search 'all_trees' tries every tree of
+    the step for a cut on a mandal line before splitting a mandal (stricter, slower); 'first_tree' takes the first
+    tree with any legal cut, preferring mandal-line cuts within it.
     """
-    from .seed import random_spanning_tree, subtree_populations
+    from .seed import prefer_region_cuts, random_spanning_tree, subtree_populations
 
     lo, hi = quota * (1 - tolerance), quota * (1 + tolerance)
     plan = dict(plan)
@@ -81,30 +85,47 @@ def recom_chain(G, pop: dict, plan: dict, quota: float, tolerance: float, steps:
         a, b = plan[u], plan[v]
         merged = [n for n, s in plan.items() if s in (a, b)]
         H = G.subgraph(merged)
+        regions_on = bool(region and surcharge)
+        chosen = fallback = None
         for _ in range(trees_per_step):
-            T = random_spanning_tree(H, rng)
+            T = random_spanning_tree(H, rng, region, surcharge)
             root = merged[rng.randrange(len(merged))]
             below, parent = subtree_populations(T, pop, root)
             total = below[root]
             ok = [n for n in below if parent[n] is not None and lo <= below[n] <= hi and lo <= total - below[n] <= hi]
-            if ok:
-                c = ok[rng.randrange(len(ok))]
-                T.remove_edge(c, parent[c])
-                side = nx.node_connected_component(T, c)
-                for n in merged:
-                    plan[n] = a if n in side else b
-                accepted += 1
+            best = prefer_region_cuts(ok, parent, region, surcharge)
+            if best and (best is not ok or not regions_on):       # cut on a mandal line (or rule off): take it
+                chosen = (T, parent, best[rng.randrange(len(best))])
                 break
+            if ok and fallback is None:                           # remember a legal cut inside a mandal
+                fallback = (T, parent, ok[rng.randrange(len(ok))])
+                if mandal_cut_search == "first_tree":
+                    break
+        chosen = chosen or fallback                               # split a mandal only if no tree avoided it
+        if chosen:
+            T, parent, c = chosen
+            T.remove_edge(c, parent[c])
+            side = nx.node_connected_component(T, c)
+            for n in merged:
+                plan[n] = a if n in side else b
+            accepted += 1
 
 
-def plan_stats(G, pop: dict, plan: dict, quota: float, extra: dict | None = None) -> dict:
-    """Summary numbers of one plan (for diagnostics, T3.4): cut edges, population spread, optional sorted shares."""
+def plan_stats(G, pop: dict, plan: dict, quota: float, extra: dict | None = None, region: dict | None = None) -> dict:
+    """Summary numbers of one plan (for diagnostics, T3.4): cut edges, population spread, optional sorted shares,
+    and (with `region`) how many regions (mandals) are split over more than one seat."""
     seats = sorted(set(plan.values()))
     p = {s: 0 for s in seats}
     for n, s in plan.items():
         p[s] += pop[n]
     out = {"cut_edges": sum(1 for u, v in G.edges if plan[u] != plan[v]),
            "max_abs_deviation": max(abs(x - quota) / quota for x in p.values())}
+    if region:
+        seats_of: dict = {}
+        for n, s in plan.items():
+            if pop.get(n, 0) > 0:
+                seats_of.setdefault(region.get(n), set()).add(s)
+        out["split_mandals"] = sum(1 for v in seats_of.values() if len(v) > 1)
     for name, vals in (extra or {}).items():          # e.g. SC population per node -> highest seat SC share
         share = {s: 0 for s in seats}
         for n, s in plan.items():
@@ -146,13 +167,16 @@ def run_district(job: dict) -> dict:
     kept, stats, accept = [], [], []
     for c in range(job["chains"]):
         rng = random.Random(job["seed"] + 1000 * c + int(str(job["district"]).replace("LGD-", "")))
-        start = seed_district(G, pop, job["seats"], q, tol, rng, **job.get("seed_plan", {}))
+        region, surcharge = job.get("region"), float(job.get("surcharge", 0.0))
+        start = seed_district(G, pop, job["seats"], q, tol, rng, **job.get("seed_plan", {}), region=region,
+                              surcharge=surcharge)
         last = None
         for step, plan, info in recom_chain(G, pop, start, q, tol, job["steps"], job["thin"], rng,
-                                            job["trees_per_step"]):
+                                            job["trees_per_step"], region=region, surcharge=surcharge,
+                                            mandal_cut_search=job.get("mandal_cut_search", "all_trees")):
             if step >= burn:
                 stats.append({"district_code": job["district"], "chain": c, "step": step,
-                              **plan_stats(G, pop, plan, q, job.get("extra"))})
+                              **plan_stats(G, pop, plan, q, job.get("extra"), region)})
                 kept.append((c, step, plan))
             last = info
         accept.append(last["accepted"] / max(job["steps"], 1))

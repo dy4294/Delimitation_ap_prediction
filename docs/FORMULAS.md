@@ -38,6 +38,18 @@ For each simulated map, `stage_reservation` adds up the 2011 SC and ST populatio
 - **Women (F8):** the selection method is not yet known, so no seat is named. Each seat carries its category's chance (SC 15/45, ST 5/15, GEN 68/203; PCs 2/6, 1/2, 10/30).
 - **Ranges:** across maps, each district's number of SC and ST seats is stored as mean, p05 and p95 (`reservation_district_range`).
 
+## Keeping mandals whole (map simulator) in plain words
+The 2008 Delimitation Commission built assembly seats from whole mandals wherever population allowed. The simulator does the same in two steps (rule `mandal_surcharge`, ASSUMED):
+1. **Trees follow mandal lines.** Every link between two villages of *different* mandals gets an extra weight (`mandal_surcharge`, 1.0) on top of its random weight, so the random tree links each mandal internally first (GerryChain's "region surcharge").
+2. **Cut on a mandal line if possible.** Of the cuts that give two legal seats, one on a mandal line is taken if any of the step's trees offers one (`mandal_cut_search: all_trees`); a mandal is split only when none does.
+Detached bits of a mandal (mostly census villages without their own polygon, 1.1% of people) are linked to the mandal's main body when the graph is built (`MANDAL_LINK`), so a mandal is one piece.
+Result on the real graph (short run): mandals kept whole went from 183 to 594 of 671 (92% of those small enough to fit in one seat); a seat now holds about 3 mandals instead of 6. The 25 mandals bigger than a seat are always split. Cost: about 2.6× slower; `first_tree` is faster and keeps about 84%.
+
+## Predicted seats and past votes in plain words
+- **Predicted map:** of all simulated legal maps, the one that agrees most with the others. For every pair of mandals we know how often they share a seat (p). A map scores `2p − 1` for every pair it puts together; the highest total over the whole state wins. It is one statewide map, so its SC/ST seats and Lok Sabha seats are consistent. "Same grouping in X% of maps" says how settled each predicted seat is.
+- **Past votes by mandal** (`delim --mandal-votes`): each 2014/2019/2024 booth goes to one 2011 mandal: via its village's census code, else its LGD mandal, else the mandal name printed on Form 20 in its district, else shared over its 2008 AC's mandals by estimated adults. Unplaceable booths are counted, never guessed. Weights per booth sum to 1 (golden rule 6).
+- **Votes on a predicted seat:** the votes of its mandals; a mandal split between seats is shared by estimated adults (18+), the closest census figure to electors (rule `seat_vote_weights`, ASSUMED). The range (5–95%) is the same seat area across all simulated maps. These are past results on new lines, not a forecast (T4.5).
+
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
 2. Boundaries use **population**; votes use **electors**.

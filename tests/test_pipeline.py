@@ -196,11 +196,20 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         per = t.groupby(["map_no", "category"]).size().unstack(fill_value=0)
         assert per.sum(axis=1).eq(n).all() and all(per[c].eq(rc[(lvl, c)]).all() for c in ("SC", "ST", "GEN"))
     assert (pd.read_parquet(folder / "reservation_district_range.parquet").eval("p05 <= mean <= p95")).all()
+    mandals = sorted({r_["mandal_2011_code"] for r_ in rows})                                     # test votes
+    mv = pd.DataFrame([{"year": y, "mandal_code": m, "district_code": 9000 + int(m[:3]), "YSRCP": 40 + int(m[3:]),
+                        "TDP": 50, "JSP": 0, "BJP": 0, "INC": 0, "OTHER_PARTIES": 10 - int(m[3:]), "valid_votes": 100}
+                       for y in (2019, 2024) for m in mandals])
+    mv.to_parquet(silver / "mandal_votes.parquet", index=False)
     folder = run_stage("mandals", "base", sample=False, data_dir=tmp_path, config_path=small)       # district page
     ov = pd.read_parquet(folder / "district_overview.parquet")
     assert len(ov) == len(d28) and ov["mandals"].eq(8).all() and ov["seats"].sum() == 263
     am = pd.read_parquet(folder / "ac_mandals.parquet")
     assert am.groupby("map_no")["population"].sum().eq(int(d28["population"].sum())).all()
+    ps = pd.read_parquet(folder / "predicted_seats.parquet")
+    assert len(ps) == 263 and ps["map_no"].nunique() == 1 and ps["pc_no"].nunique() == 38
+    pv = pd.read_parquet(folder / "predicted_seat_votes.parquet")
+    assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].between(0, 1).all()
 
 
 def test_quick_flag_is_recorded(tmp_path):

@@ -48,10 +48,10 @@ k[5].metric("SC / ST seats", f"{rng(d['sc_seats_mean'], d['sc_seats_p05'], d['sc
                              f"{rng(d['st_seats_mean'], d['st_seats_p05'], d['st_seats_p95'])}",
             help="Average across maps (5th–95th percentile)")
 st.caption(f"{int(d['maps'])} simulated maps · {src.label() if src else ''}")
-if d["mandals_per_seat"] > 1 and d["kept_whole_mean"] < 0.5 * d["mandals"]:
-    st.info("Most mandals here are split between seats on most maps. The simulator builds seats from villages and "
-            "does not yet try to keep mandals whole, which the 2008 Commission did where it could. Read the "
-            "splits as an upper bound.")
+st.caption(f"The simulator keeps mandals whole where population allows (2008 Commission practice; rule "
+           f"`mandal_surcharge` {BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). "
+           f"Mandals bigger than one seat, or cities, are split by necessity. Predicted seats with past votes: "
+           f"see the **Predicted seats** page.")
 
 # ---------------------------------------------------------------- mandals
 st.subheader("Mandals")

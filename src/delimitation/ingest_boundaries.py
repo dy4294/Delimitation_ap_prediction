@@ -10,7 +10,7 @@ Silver outputs
   census_unit_node     one row per census unit (census2011_village_pca.unit_id) -> graph node, and how
   census_ward_node     town wards that became their own nodes (big towns, rule split_nodes_above_seat_share)
   graph_nodes          the building blocks for drawing seats: population (+ SC/ST, 18+ est.), district, 2008 AC/PC
-  graph_edges          node pairs that share a border (kind SHARED / OPEN / MANDAL / SPLIT / BRIDGE)
+  graph_edges          node pairs that share a border (kind SHARED / OPEN / MANDAL / SPLIT / BRIDGE / CITY / CITY_EXT / MANDAL_LINK)
   ac_2008, pc_2008     2008 constituency attributes (numbers, names, reservation)
   _manifests/ingest_boundaries.json   coverage and connectivity checks
 
@@ -198,22 +198,27 @@ def km(p, q) -> float:
     return math.hypot(dx, (p[1] - q[1]) * 110.57)
 
 
-def bridge_components(nodes: pd.DataFrame, edges: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
-    """Link every detached piece of a district to the nearest node of its largest piece."""
+def bridge_components(nodes: pd.DataFrame, edges: pd.DataFrame, by: str = "district_code",
+                      kind: str = "BRIDGE") -> tuple[pd.DataFrame, list[dict]]:
+    """Link every detached piece of a group (district; or mandal with by='mandal_2011_code', kind='MANDAL_LINK')
+    to the nearest node of the group's largest piece."""
     G = nx.Graph()
     G.add_nodes_from(nodes["node_id"])
     G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
     xy = dict(zip(nodes["node_id"], zip(nodes["x"], nodes["y"])))
     pop = dict(zip(nodes["node_id"], nodes["total_population"]))
     new, report = [], []
-    for d, g in nodes.groupby("district_code"):
-        comps = sorted(nx.connected_components(G.subgraph(g["node_id"])), key=lambda c: (-len(c), min(c)))
+    for d, g in nodes.groupby(by):
+        comps = sorted(nx.connected_components(G.subgraph(g["node_id"])),
+                       key=lambda c: (-sum(pop[n] for n in c), -len(c), min(c)))
         main = comps[0]
         for c in comps[1:]:
-            a, b, dist = min(((u, v, km(xy[u], xy[v])) for u in c for v in main), key=lambda t: t[2])
-            new.append((min(a, b), max(a, b), "BRIDGE"))
-            report.append({"district_code": int(d), "nodes": len(c), "population": int(sum(pop[n] for n in c)),
-                           "from": a, "to": b, "km": round(dist, 2)})
+            a, b, dist = min(((u, v, km(xy[u], xy[v])) for u in c for v in main
+                              if pd.notna(xy[u][0]) and pd.notna(xy[v][0])),
+                             key=lambda t: t[2], default=(min(c), min(main), float("nan")))
+            new.append((min(a, b), max(a, b), kind))
+            report.append({by: d if by == "mandal_2011_code" else int(d), "nodes": len(c),
+                           "population": int(sum(pop[n] for n in c)), "from": a, "to": b, "km": round(dist, 2)})
             main = main | c
     if new:
         edges = pd.concat([edges, pd.DataFrame(new, columns=["node_a", "node_b", "kind"])], ignore_index=True)
@@ -333,6 +338,9 @@ def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | 
     if wards is not None and split_threshold:
         nodes, edges, unit_node, ward_node, splits = split_big_nodes(nodes, edges, unit_node, units, wards,
                                                                      split_threshold)
+    mandal_links = []
+    if rules.get("link_detached_mandal_pieces", False):    # mandal integrity: a mandal is one piece in the graph
+        edges, mandal_links = bridge_components(nodes, edges, by="mandal_2011_code", kind="MANDAL_LINK")
 
     ac_tbl = pd.DataFrame([{"ac_2008_source_no": str(f["properties"].get("naaa")),
                             "ac_2008_no": int(f["properties"].get("naaa")) - 119,
@@ -345,6 +353,9 @@ def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | 
     checks = check(units, unit_node, nodes, edges, bridges, poly_table, no_district)
     checks["split_threshold"] = split_threshold
     checks["nodes_split_into_wards"] = splits
+    checks["mandal_links"] = {"pieces": len(mandal_links),
+                              "population": int(sum(r["population"] for r in mandal_links)),
+                              "longest_km": max((r["km"] for r in mandal_links if r["km"] == r["km"]), default=0)}
     checks["nodes_above_threshold_after_split"] = (int((nodes["total_population"] > split_threshold).sum())
                                                    if split_threshold else None)
     return tables, checks

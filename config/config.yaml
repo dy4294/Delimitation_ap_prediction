@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.11.0"
+version: "0.13.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -16,6 +16,9 @@ rules:
   district_map:       {value: 28,   status: ASSUMED,   source: "AP districts since Jan 2026; Commission may use another base"}
   tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 delimitation practice (+/-10% of state average)"}
   ac_per_pc_allowed:  {value: [6, 7], status: ASSUMED, source: "263 ACs / 38 PCs = 6.92"}
+  mandal_surcharge:   {value: 1.0, status: ASSUMED, source: "Mandal integrity: 2008 Delimitation Commission formed ACs from whole mandals where practicable. Map simulator adds this to the random weight of every link crossing a 2011 mandal line (region-aware ReCom, as GerryChain region_surcharge), so seats split mandals only when population limits force it. 0 = ignore mandals"}
+  booth_to_mandal:    {value: [village, lgd_mandal, lgd_villages, printed_name, ac_spread], status: ASSUMED, source: "Past votes by 2011 mandal: each Form-20 booth placed by the first rule that works (mandal_votes.py); unplaceable booths reported, never guessed"}
+  seat_vote_weights:  {value: adults_18plus_est, status: ASSUMED, source: "Votes of a mandal split between seats are shared by estimated 18+ population (closest census proxy for electors, golden rule 2); exact booth-level crosswalk is T4.1"}
   pc_tolerance:       {value: 0.10, status: ASSUMED, source: "T3.3: each PC within +/-10% of the state PC quota (population / 38), as for ACs; PCs are whole, contiguous groups of ACs and may cross district lines (as in 2008)"}
   min_seats_per_district: {value: 1, status: ASSUMED, source: "Each district gets at least one AC"}
   reservation_order:  {value: ST_first, status: ASSUMED, source: "Modelling choice; Act silent on order"}
@@ -70,6 +73,8 @@ rules:
       split_nodes_above_seat_share: 0.5   # nodes bigger than this share of an average AC are split into 2011 census wards
       ward_adjacency: city_cluster        # no 2011 ward polygons: every ward of a city touches every other ward
                                           # (CITY) and every outside neighbour of the city (CITY_EXT)
+      link_detached_mandal_pieces: true   # a mandal's detached blocks (mostly pooled REMAINDER villages placed by a point;
+                                          # 1.1% of AP) get a MANDAL_LINK to the nearest block of the mandal's main body
     status: ASSUMED
     source: "Census villages with no polygon of their own are pooled per 2011 mandal into one REMAINDER node (with the mandal's unnamed/forest polygons); islands and detached pieces are bridged so every district graph is connected"
 
@@ -90,6 +95,8 @@ model:
     burn_in: 0.10              # share of each chain's steps dropped before keeping maps
     maps_kept_per_district: 1000   # evenly spaced post-burn-in maps stored (statewide map m = map m of every district)
     trees_per_step: 10         # spanning trees tried per ReCom step before the chain stays put
+    mandal_cut_search: all_trees   # all_trees: split a mandal only if none of the step's trees allows a cut on a mandal line
+                               # (92% of mandals that fit stay whole; ~2.6x slower). first_tree: faster (~84%)
     parallel_workers: auto     # one process per district, capped at CPU cores - 1
     quick: {steps: 400, chains: 2, maps_kept_per_district: 50}   # `--quick`: minutes, for trying the pipeline / dashboard; runs are labelled QUICK, not for conclusions
   seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
@@ -113,6 +120,12 @@ regions:   # for regional swing; map each district to one region in silver data
 # Party columns kept in the model (decision: Ram, 2026-12-06). Every other party is summed into OTHER_PARTIES.
 # OTHER_PARTIES = total valid - sum of these parties, so each booth adds up to its printed total valid.
 party_columns: [TDP, YSRCP, JSP, BJP, INC]
+
+# Dashboard display (no effect on any result). Vote-share colours: one neutral sequential scale for whichever party
+# is selected (white = 0%, darkest = top_share or more); the Predicted seats page opens on default_party.
+dashboard:
+  default_party: YSRCP
+  vote_share_colours: {low: "#f7fbff", high: "#08306b", top_share: 0.70}
 
 blocs:     # last bloc is the log-ratio reference
   - NDA

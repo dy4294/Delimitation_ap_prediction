@@ -63,3 +63,23 @@ def test_gelman_rubin_agreeing_chains_near_one():
     assert gelman_rubin([[0.0] * 50 + [1.0] * 50, [5.0] * 100]) > 1.5
     assert gelman_rubin([[2.0] * 10, [2.0] * 10]) == 1.0                 # constant and identical
     assert gelman_rubin([[2.0] * 10, [3.0] * 10]) == float("inf")        # constant but stuck apart
+
+
+def test_recom_with_regions_keeps_regions_whole_and_counts_splits():
+    import random
+
+    import networkx as nx
+
+    from delimitation.ensemble import plan_stats, recom_chain
+    from delimitation.seed import seed_district
+    G = nx.grid_2d_graph(12, 12)
+    reg = {n: f"M{n[0] // 4}{n[1] // 4}" for n in G}
+    pop = {n: 1 for n in G}
+    rng = random.Random(2)
+    start = seed_district(G, pop, 3, 48, 0.10, rng, region=reg, surcharge=1.0)
+    last = None
+    for _, plan, _ in recom_chain(G, pop, start, 48, 0.10, 30, 10, rng, region=reg, surcharge=1.0):
+        last = plan
+        assert plan_stats(G, pop, plan, 48, region=reg)["split_mandals"] == 0
+    assert plan_stats(G, pop, {n: (0 if n[1] < 6 else 1) for n in G}, 72, region=reg)["split_mandals"] == 3
+    assert last is not None

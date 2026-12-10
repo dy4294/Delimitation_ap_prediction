@@ -8,6 +8,9 @@ For every map we add up each mandal's population per assembly seat (AC); from th
   * mandal_pairs       - per district, per pair of mandals: P(same main seat)
   * district_overview  - per district: seats, mandals, mandals per seat, mandals kept whole (mean/p05/p95),
                          SC / ST seats (mean/p05/p95)
+  predicted_seats      - the most typical statewide map (the one that agrees most with how often each pair of
+                         mandals shares a seat across all maps, summed over districts): its seats, mandals, how often that exact mandal
+                         grouping appears as a seat, and (with mandal_votes) past vote shares with a 5-95% range
 A mandal's "main seat" is the AC holding most of its people.
 """
 from __future__ import annotations
@@ -17,11 +20,13 @@ import pandas as pd
 
 
 def p05(x) -> float:
-    return float(np.percentile(x, 5))
+    x = np.asarray(x, dtype=float)
+    return float(np.nanpercentile(x, 5)) if np.isfinite(x).any() else float("nan")
 
 
 def p95(x) -> float:
-    return float(np.percentile(x, 95))
+    x = np.asarray(x, dtype=float)
+    return float(np.nanpercentile(x, 95)) if np.isfinite(x).any() else float("nan")
 
 
 def seat_ids(assign: pd.DataFrame) -> pd.Series:
@@ -33,10 +38,14 @@ def ac_mandals(assign: pd.DataFrame, nodes: pd.DataFrame) -> pd.DataFrame:
     """assign: map_no, district_code, node_id, seat.  nodes: node_id, mandal_2011_code, total_population."""
     a = assign[["map_no", "district_code", "node_id", "seat"]].copy()
     a["ac_id"] = seat_ids(a)
-    a = a.merge(nodes[["node_id", "mandal_2011_code", "total_population"]], on="node_id", how="left")
+    adults = "population_18plus_2011_est" if "population_18plus_2011_est" in nodes else "total_population"
+    a = a.merge(nodes[["node_id", "mandal_2011_code", "total_population"]
+                      + ([adults] if adults != "total_population" else [])], on="node_id", how="left")
     if a["mandal_2011_code"].isna().any():
         raise ValueError("Some map nodes are missing from graph_nodes (re-run ingest / ensemble)")
-    am = (a.groupby(["map_no", "district_code", "ac_id", "mandal_2011_code"], as_index=False)["total_population"].sum()
+    a["adults"] = a[adults]
+    am = (a.groupby(["map_no", "district_code", "ac_id", "mandal_2011_code"], as_index=False)[["total_population",
+                                                                                               "adults"]].sum()
           .rename(columns={"mandal_2011_code": "mandal_code", "total_population": "population"}))
     am["share_of_seat"] = am["population"] / am.groupby(["map_no", "ac_id"])["population"].transform("sum")
     am["share_of_mandal"] = am["population"] / am.groupby(["map_no", "mandal_code"])["population"].transform("sum")
@@ -100,3 +109,90 @@ def district_overview(am: pd.DataFrame, ms: pd.DataFrame, category: pd.DataFrame
                 st_seats_p95=("ST", p95)).reset_index()
     out["mandals_per_seat"] = out["mandals"] / out["seats"]
     return out
+
+
+# ---------------------------------------------------------------------- predicted seats
+def representative_maps(ms: pd.DataFrame, pairs: pd.DataFrame) -> pd.DataFrame:
+    """The statewide map whose seats agree most with the ensemble: score = sum over mandal pairs sharing a main seat
+    of (2p - 1), p = share of all maps where that pair shares a seat, summed over districts. Ties -> lowest map
+    number. Returns one row per district (same map_no everywhere) with that district's score."""
+    p = pairs.set_index(["district_code", "mandal_code_a", "mandal_code_b"])["p_same_seat"]
+    x = ms[["map_no", "district_code", "ac_id", "mandal_code"]]
+    j = x.merge(x, on=["map_no", "district_code", "ac_id"], suffixes=("_a", "_b"))
+    j = j[j["mandal_code_a"] < j["mandal_code_b"]]
+    j["score"] = 2 * p.reindex(pd.MultiIndex.from_frame(j[["district_code", "mandal_code_a", "mandal_code_b"]])
+                                ).fillna(0).to_numpy() - 1
+    sc = j.groupby(["district_code", "map_no"])["score"].sum()
+    all_maps = ms[["district_code", "map_no"]].drop_duplicates().set_index(["district_code", "map_no"])
+    sc = sc.reindex(all_maps.index, fill_value=0.0).reset_index()
+    # ONE statewide map: reservation (statewide SC/ST counts) and Lok Sabha seats are decided per statewide map,
+    # so districts must not be taken from different maps
+    total = sc.groupby("map_no")["score"].sum().sort_index()
+    best_map = int(total.idxmax())                   # idxmax on a sorted index: ties -> lowest map number
+    return sc[sc["map_no"] == best_map][["district_code", "map_no", "score"]].reset_index(drop=True)
+
+
+def seat_keys(am: pd.DataFrame, ms: pd.DataFrame) -> pd.DataFrame:
+    """Per map and seat: the sorted mandals whose main seat it is (or '~<mandal>' for a seat made only of parts)."""
+    core = ms.groupby(["map_no", "ac_id"])["mandal_code"].agg(lambda s: "+".join(sorted(s)))
+    big = (am.sort_values("population", ascending=False).drop_duplicates(["map_no", "ac_id"])
+           .set_index(["map_no", "ac_id"])["mandal_code"])
+    k = big.rename("anchor").to_frame().join(core.rename("key"))
+    k["key"] = k["key"].fillna("~" + k["anchor"])
+    return k.reset_index()
+
+
+def seat_votes(am: pd.DataFrame, mv: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+    """Past votes per map and seat: each mandal's votes shared over its pieces by estimated adults (elector proxy).
+    Returns map_no, ac_id, year, valid_votes, <parties>, share_<party>."""
+    cols = [p for p in parties if p in mv.columns] + ["OTHER_PARTIES", "valid_votes"]
+    w = am[["map_no", "ac_id", "mandal_code", "adults"]].copy()
+    w["w"] = w["adults"] / w.groupby(["map_no", "mandal_code"])["adults"].transform("sum").where(lambda s: s > 0)
+    x = w.dropna(subset=["w"]).merge(mv[["year", "mandal_code"] + cols], on="mandal_code")
+    for c in cols:
+        x[c] = x[c] * x["w"]
+    out = x.groupby(["map_no", "ac_id", "year"])[cols].sum().reset_index()
+    for p in cols[:-1]:
+        out[f"share_{p}"] = out[p] / out["valid_votes"].where(out["valid_votes"] > 0)
+    return out
+
+
+def predicted_seats(am: pd.DataFrame, ms: pd.DataFrame, rep: pd.DataFrame, category: pd.DataFrame | None,
+                    names: dict) -> pd.DataFrame:
+    """Seats of each district's representative map, with mandals and how often the same grouping appears."""
+    keys = seat_keys(am, ms)
+    keys["district_code"] = keys["ac_id"].str.rsplit("-", n=1).str[0]
+    n_maps = keys.groupby("district_code")["map_no"].nunique()
+    freq = keys.groupby(["district_code", "key"])["map_no"].nunique().rename("maps_with_grouping").reset_index()
+    sel = keys.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"]).merge(
+        freq, on=["district_code", "key"])
+    sel["p_grouping"] = sel["maps_with_grouping"] / sel["district_code"].map(n_maps)
+    pieces = am.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
+    pieces = pieces.sort_values(["ac_id", "population"], ascending=[True, False])
+    pieces["piece"] = [names.get(m, m) + ("" if f > 0.999 else f" ({f:.0%})")
+                       for m, f in zip(pieces["mandal_code"], pieces["share_of_mandal"])]
+    txt = pieces.groupby("ac_id").agg(population=("population", "sum"), mandals=("piece", "; ".join),
+                                      mandal_codes=("mandal_code", lambda s: ";".join(s)),
+                                      whole_mandals=("share_of_mandal", lambda f: int((f > 0.999).sum())),
+                                      mandal_parts=("share_of_mandal", lambda f: int((f <= 0.999).sum())))
+    out = sel.merge(txt.reset_index(), on="ac_id")
+    if category is not None and len(category):
+        out = out.merge(category, on=["map_no", "ac_id"], how="left")
+    return out.drop(columns=["key"])
+
+
+def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+    """Long table: per predicted seat, year and party, the share on the predicted map plus a 5-95% range across all
+    maps (share of the seat that holds the predicted seat's largest mandal on each map)."""
+    shares = [c for c in sv.columns if c.startswith("share_")]
+    on_rep = pred[["district_code", "map_no", "ac_id", "anchor"]].merge(sv, on=["map_no", "ac_id"])
+    long = on_rep.melt(id_vars=["district_code", "ac_id", "anchor", "year", "valid_votes"], value_vars=shares,
+                       var_name="party", value_name="share")
+    anchor_seat = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"})
+    across = (pred[["ac_id", "anchor"]].merge(anchor_seat, on="anchor")
+              .merge(sv.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"]))
+    across = across.melt(id_vars=["ac_id", "year"], value_vars=shares, var_name="party", value_name="s")
+    rng = across.groupby(["ac_id", "year", "party"])["s"].agg(share_p05=p05, share_p95=p95, share_mean="mean")
+    out = long.merge(rng.reset_index(), on=["ac_id", "year", "party"], how="left")
+    out["party"] = out["party"].str.replace("share_", "", regex=False)
+    return out.drop(columns=["anchor"])

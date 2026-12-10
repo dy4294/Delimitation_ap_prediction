@@ -172,6 +172,31 @@ class DashboardData:
                             how="left")
         return out
 
+    # ------------------------------------------------------------------ predicted seats page
+    def predicted_seats(self, scenario: str, district_code: str) -> pd.DataFrame:
+        p = self.rows("predicted_seats", scenario, district_code=district_code)
+        return p.sort_values("ac_id").reset_index(drop=True) if len(p) else p
+
+    def predicted_mandals(self, scenario: str, district_code: str) -> pd.DataFrame:
+        return self.rows("predicted_mandals", scenario, district_code=district_code)
+
+    def seat_votes(self, scenario: str, district_code: str, party: str, year: int) -> pd.DataFrame:
+        return self.rows("predicted_seat_votes", scenario, district_code=district_code, party=party, year=int(year))
+
+    def vote_options(self, scenario: str) -> tuple[list[str], list[int]]:
+        """Parties and years available in predicted_seat_votes (empty if votes were not imported)."""
+        if not self.has("predicted_seat_votes"):
+            return [], []
+        r = self._q("SELECT DISTINCT party, year FROM gold.predicted_seat_votes WHERE scenario_id = ?", (scenario,))
+        return sorted(r["party"].unique()), sorted((int(y) for y in r["year"].unique()), reverse=True)
+
+    def mandal_votes(self, district_code: str, year: int) -> pd.DataFrame:
+        """silver.mandal_votes for one district (district_code 'LGD-519' or 519) and year."""
+        if "silver.mandal_votes" not in self.tables:
+            return pd.DataFrame()
+        code = int(str(district_code).replace("LGD-", ""))
+        return self._q("SELECT * FROM silver.mandal_votes WHERE district_code = ? AND year = ?", (code, int(year)))
+
     def headline(self, scenario: str) -> dict:
         """The few numbers on the home page. Missing pieces are None, never guessed."""
         h: dict = {"seats_ac": None, "seats_pc": None, "population": None, "districts": None,
@@ -208,3 +233,21 @@ def status_counts(cfg: Config) -> dict[str, int]:
     for r in cfg.rules.values():
         out[r.status] += 1
     return out
+
+
+# ---------------------------------------------------------------------- colours
+def _hex(c: str) -> tuple[int, int, int]:
+    c = c.lstrip("#")
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
+
+
+def share_style(share, low: str = "#f7fbff", high: str = "#08306b", top: float = 0.70) -> str:
+    """CSS for a table cell: background from `low` (0%) to `high` (`top` or more), readable text colour.
+    One neutral scale for every party (golden rule 8)."""
+    if share is None or share != share:
+        return ""
+    t = max(0.0, min(1.0, float(share) / top)) if top > 0 else 0.0
+    a, b = _hex(low), _hex(high)
+    r, g, bl = (round(x + (y - x) * t) for x, y in zip(a, b))
+    text = "#ffffff" if t > 0.55 else "#111111"
+    return f"background-color: #{r:02x}{g:02x}{bl:02x}; color: {text}"

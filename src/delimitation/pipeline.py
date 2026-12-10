@@ -126,7 +126,10 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     return {"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
             "quota": quota(float(d["population"].sum()), seats_ac), "population": float(d["population"].sum()),
             "tolerance": scenario.get("tolerance", cfg.rule("tolerance")),
-            "pop": dict(zip(nodes["node_id"], nodes["total_population"]))}
+            "pop": dict(zip(nodes["node_id"], nodes["total_population"])),
+            "region": (dict(zip(nodes["node_id"], nodes["mandal_2011_code"].astype(str)))
+                       if "mandal_2011_code" in nodes else None),
+            "surcharge": float(cfg.rule("mandal_surcharge")) if "mandal_surcharge" in cfg.rules else 0.0}
 
 
 def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
@@ -146,7 +149,8 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     for code, k in sorted(g["seats"].items()):
         H = g["G"].subgraph(g["members"][code]).copy()
         plan = seed_district(H, g["pop"], k, g["quota"], g["tolerance"], random.Random(base_seed + g["num"][code]),
-                             int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)))
+                             int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)),
+                             region=g["region"], surcharge=g["surcharge"])
         for r in check_plan(H, g["pop"], plan, g["quota"], g["tolerance"]):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
@@ -177,7 +181,10 @@ def ensemble_jobs(cfg: Config, g: dict, steps: int | None = None, chains: int | 
                      "trees_per_step": int(e.get("trees_per_step", 10)), "seed": int(cfg.model.get("seed", 42)),
                      "seed_plan": {"max_attempts": int(cfg.model.get("seed_plan", {}).get("max_attempts", 300)),
                                    "trees_per_cut": int(cfg.model.get("seed_plan", {}).get("trees_per_cut", 20))},
-                     "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}}})
+                     "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}},
+                     "region": {n: g["region"][n] for n in nodes} if g.get("region") else None,
+                     "surcharge": float(g.get("surcharge", 0.0)),
+                     "mandal_cut_search": str(e.get("mandal_cut_search", "all_trees"))})
     return jobs
 
 
@@ -403,7 +410,30 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     sid = scenario["id"]
     run.write_table("ac_mandals", am.assign(scenario_id=sid))
     run.write_table("mandal_seats", M.mandal_seats(ms, category, info).assign(scenario_id=sid))
-    run.write_table("mandal_pairs", M.mandal_pairs(ms).assign(scenario_id=sid))
+    pairs = M.mandal_pairs(ms)
+    run.write_table("mandal_pairs", pairs.assign(scenario_id=sid))
+
+    # predicted seats: each district's most typical map (+ past votes when silver mandal_votes exists)
+    rep = M.representative_maps(ms, pairs)
+    names = dict(zip(info["mandal_code"], info["mandal_name"]))
+    cat_full = pd.read_parquet(cat_path)
+    cat_cols = [c for c in ("map_no", "ac_id", "category", "pc_no", "deviation", "sc_share", "st_share")
+                if c in cat_full.columns]
+    pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
+    run.write_table("predicted_seats", pred.assign(scenario_id=sid))
+    pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
+    pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
+    run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
+                    .rename(columns={"ac_id": "predicted_seat", "seats": "seats_touched",
+                                     "share_of_mandal": "share_in_predicted_seat"}).assign(scenario_id=sid))
+    mv_path = silver / "mandal_votes.parquet"
+    if mv_path.exists():
+        run.add_input(mv_path)
+        mv = pd.read_parquet(mv_path)
+        mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+        sv = M.seat_votes(am, mv, parties)
+        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, parties).assign(scenario_id=sid))
     ov = M.district_overview(am, ms, category)
     dn = nodes.groupby("district_code").agg(district_name=("district_current", "first"),
                                             population=("total_population", "sum")).reset_index()
@@ -471,6 +501,8 @@ def main(argv: list[str] | None = None) -> int:
                          "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
     ap.add_argument("--benchmark-ensemble", type=int, nargs="?", const=200, metavar="STEPS",
                     help="T3.2 benchmark: short ReCom chains in every district, then the estimated full-run time")
+    ap.add_argument("--mandal-votes", action="store_true",
+                    help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     a = ap.parse_args(argv)
@@ -513,6 +545,15 @@ def main(argv: list[str] | None = None) -> int:
                   f"acceptance {r['acceptance']:.2f}")
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
+        return 0
+    if a.mandal_votes:
+        from .mandal_votes import build_mandal_votes
+        r = build_mandal_votes(a.data_dir)
+        print(f"Past votes by 2011 mandal: {r['mandals']} mandals")
+        for y, c in r["coverage"].items():
+            print(f"     {y}: % of valid votes placed by method {c}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
         return 0
     if a.booth_places:
         from .booth_geography import build_booth_place

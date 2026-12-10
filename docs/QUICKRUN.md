@@ -14,6 +14,7 @@ from the ensemble step (≈3.5 h on one core, less with more cores).
 | `AP_2011_PCA_mandal_new_district.xlsx` | `data\bronze\census2011\` | same (T1.3, from your mandal workbook) |
 | Census village kit: the `src` folder of `AP_Census2011_build_kit.zip` | anywhere, e.g. `C:\data\census_kit\src` | delivered 2026-12-10 |
 | Boundaries kit: the `AP_boundaries` folder of `AP_boundaries_kit.zip` | anywhere, e.g. `C:\data\AP_boundaries` | delivered 2026-12-10 |
+| Form-20 workbooks 2014 / 2019 / 2024 | `data\bronze\form20\` | your earlier `data` folder / shared drive (T1.6) |
 
 If you already have a complete `data` folder from earlier runs, you can point the pipeline at it instead of copying:
 add `--data-dir C:\path\to\data` to every `delim` command and start Streamlit with
@@ -30,7 +31,10 @@ delim --stage seed_maps   --scenario base                  # one legal starting 
 delim --stage ensemble    --scenario base --quick          # simulated maps (minutes)
 delim --stage pc_grouping --scenario base                  # Lok Sabha seats on every map
 delim --stage reservation --scenario base                  # SC / ST / women
-delim --stage mandals     --scenario base                  # mandals per seat, for the District page
+delim --ingest-form20                                      # booth results 2014/2019/2024 (from data\bronze\form20; skip if done)
+delim --booth-places                                       # booths -> villages / towns / mandals
+delim --mandal-votes                                       # booth votes -> 2011 mandals (prints % of votes placed)
+delim --stage mandals     --scenario base                  # mandals per seat, predicted seats, votes on them
 streamlit run app/Home.py --server.port 2235
 ```
 
@@ -43,6 +47,9 @@ If `delim` is not found, use `python -m delimitation.pipeline` with the same arg
   every step ✅ in "What has been run", a ⏱️ QUICK warning.
 - **District** (left sidebar): pick a district → mandals, how often each is kept whole, which mandals tend to share
   a seat, SC/ST seat ranges, and a slider to browse individual simulated maps seat by seat.
+- **Predicted seats:** pick a district, party (YSRCP by default) and election → the most typical simulated map's
+  seats with their mandals, reservation, Lok Sabha seat number, and the party's past vote share per seat and per
+  mandal, coloured on one neutral scale (white → dark blue).
 
 ## 3. If something fails
 

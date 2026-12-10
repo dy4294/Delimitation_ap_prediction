@@ -45,3 +45,26 @@ def test_main_seat_kept_whole_pairs_and_overview():
 def test_missing_nodes_are_an_error():
     with pytest.raises(ValueError, match="missing"):
         M.ac_mandals(ASSIGN, NODES[NODES.node_id != "v6"])
+
+
+def test_predicted_map_is_one_statewide_map_and_votes_add_up():
+    nodes = NODES.assign(population_18plus_2011_est=[50] * 6)
+    am = M.ac_mandals(ASSIGN, nodes)
+    ms = M.main_seats(am)
+    pairs = M.mandal_pairs(ms)
+    rep = M.representative_maps(ms, pairs)
+    assert rep["map_no"].tolist() == [0]                      # map 0 keeps A+B together like the ensemble does
+    cat = pd.DataFrame({"map_no": [0, 0, 1, 1], "ac_id": ["LGD-1-01", "LGD-1-02"] * 2, "category": ["SC", "GEN"] * 2})
+    pred = M.predicted_seats(am, ms, rep, cat, {"A": "Ay", "B": "Bee", "C": "Cee"}).set_index("ac_id")
+    assert pred.loc["LGD-1-01", "mandals"] == "Ay; Bee" and pred.loc["LGD-1-02", "mandals"] == "Cee"
+    assert pred["p_grouping"].eq(1.0).all()                 # B's main seat is seat 1 on both maps
+    mv = pd.DataFrame({"year": 2024, "mandal_code": list("ABC"), "YSRCP": [60, 20, 10], "OTHER_PARTIES": [40, 80, 90],
+                       "valid_votes": 100})
+    sv = M.seat_votes(am, mv, ["YSRCP"])
+    one = sv[(sv.map_no == 1)].set_index("ac_id")
+    assert one.loc["LGD-1-01", "YSRCP"] == pytest.approx(60 + 10)          # B split 50/50 by adults
+    assert one["valid_votes"].sum() == pytest.approx(300)
+    pv = M.predicted_seat_votes(sv, pred.reset_index(), ms, ["YSRCP"])
+    r = pv[(pv.ac_id == "LGD-1-01") & (pv.party == "YSRCP")].iloc[0]
+    assert r["share"] == pytest.approx(0.4)                                 # predicted map: (60 + 20) / 200
+    assert r["share_p05"] <= r["share_p95"] and r["share_p05"] < 0.41 and r["share_p95"] > 0.46  # map 1: 70 / 150
