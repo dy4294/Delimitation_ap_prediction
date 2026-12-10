@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.9.0"
+version: "0.10.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -21,6 +21,9 @@ rules:
   reservation_order:  {value: ST_first, status: ASSUMED, source: "Modelling choice; Act silent on order"}
   sc_district_spread: {value: true, status: ASSUMED, source: "2002 Act practice: SC seats spread across the state"}
   women_share:        {value: 0.3333, status: PENDING, source: "106th Amendment 2023, triggered by first delimitation under 132nd Amendment"}
+  pc_reservation_order: {value: ST_first, status: ASSUMED, source: "T3.5: same order as ACs; PCs reserved on the PC's own SC / ST share"}
+  pc_sc_district_spread: {value: false, status: ASSUMED, source: "T3.5: PCs cross district lines, so SC PCs are the highest-SC-share PCs statewide (2008 practice); no district cap"}
+  reservation_population_base: {value: census_graph_nodes, status: ASSUMED, source: "T3.5: SC / ST shares from the same 2011 census units as the map (present-day AP incl. the 2014 Khammam transfer): SC 17.08%, ST 5.53% -> 45 SC, 15 ST ACs"}
   # T1.1 village census: which parts of 2011 Khammam district are in today's AP (census codes, 2011)
   khammam_transfer_2014:
     value:

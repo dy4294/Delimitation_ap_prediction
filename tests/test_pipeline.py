@@ -104,7 +104,9 @@ def test_seed_maps_stage_on_synthetic_graph(tmp_path):
         G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(20, 20))
         per, extra = divmod(int(r.population), 400)
         for n in G.nodes:
-            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": per + (1 if n < extra else 0)})
+            pop_n = per + (1 if n < extra else 0)
+            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
+                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
     pd.DataFrame(rows).to_parquet(silver / "graph_nodes.parquet", index=False)
     pd.DataFrame(edges, columns=["node_a", "node_b"]).to_parquet(silver / "graph_edges.parquet", index=False)
@@ -164,7 +166,9 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(side, side))
         per, extra = divmod(int(r.population), side * side)
         for n in G.nodes:
-            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": per + (1 if n < extra else 0)})
+            pop_n = per + (1 if n < extra else 0)
+            rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
+                         "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
         if i:                                                 # join to the previous district along one side
             edges += [(f"{code - 1}_{(side - 1) * side + k}", f"{code}_{k}") for k in range(side)]
@@ -182,3 +186,11 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     s = pd.read_parquet(folder / "pc_summary.parquet")
     assert s.groupby("map_no").size().eq(38).all() and s.groupby("map_no")["acs"].sum().eq(263).all()
     assert s["deviation"].abs().max() <= 0.10
+    folder = run_stage("reservation", "base", sample=False, data_dir=tmp_path, config_path=small)   # T3.5
+    em = pd.read_parquet(folder / "ensemble_maps.parquet")
+    pr = pd.read_parquet(folder / "pc_reservation.parquet")
+    rc = pd.read_parquet(folder / "reservation_counts.parquet").set_index(["level", "category"])["seats"]
+    for t, lvl, n in ((em, "AC", 263), (pr, "PC", 38)):
+        per = t.groupby(["map_no", "category"]).size().unstack(fill_value=0)
+        assert per.sum(axis=1).eq(n).all() and all(per[c].eq(rc[(lvl, c)]).all() for c in ("SC", "ST", "GEN"))
+    assert (pd.read_parquet(folder / "reservation_district_range.parquet").eval("p05 <= mean <= p95")).all()

@@ -83,3 +83,29 @@ def women_seat_counts(counts_by_category: dict[str, int], share: float = 1 / 3) 
 def women_seat_probability(share: float = 1 / 3) -> float:
     """F8: until the selection method is published, every seat has this chance."""
     return share
+
+
+# T3.5: reservation on a whole map -------------------------------------------
+def reserve_table(seats_df, n_sc: int, n_st: int, order: str, district_spread: bool):
+    """F7 on one map. `seats_df` has seat_id, district, population, sc, st (one row per seat).
+
+    Returns a copy with sc_share, st_share and category ('SC' | 'ST' | 'GEN').
+    """
+    seats = [Seat(r.seat_id, str(r.district), float(r.population), float(r.sc), float(r.st))
+             for r in seats_df.itertuples(index=False)]
+    cat = assign_reservation(seats, n_sc, n_st, order=order, district_spread=district_spread)
+    out = seats_df.copy()
+    out["sc_share"] = out["sc"] / out["population"]
+    out["st_share"] = out["st"] / out["population"]
+    out["category"] = out["seat_id"].map(cat)
+    return out
+
+
+def reservation_plan(population: float, sc: float, st: float, n_seats: int, women_share: float) -> dict:
+    """F7 + F8 counts for one level (ACs or PCs): reserved seats from the state's SC / ST shares, women's seats
+    inside each category, and each category's chance that a seat is a women's seat (method not yet known)."""
+    n_sc, n_st = reserved_count(n_seats, sc / population), reserved_count(n_seats, st / population)
+    counts = {"SC": n_sc, "ST": n_st, "GEN": n_seats - n_sc - n_st}
+    women = women_seat_counts(counts, women_share)
+    return {"sc_share": sc / population, "st_share": st / population, "counts": counts, "women": women,
+            "women_probability": {c: (women[c] / n if n else 0.0) for c, n in counts.items()}}

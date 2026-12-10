@@ -272,8 +272,88 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     run.write_table("pc_summary", pd.DataFrame(summary))
 
 
+def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T3.5: F7-F8 reservation on every ensemble map, for ACs and for PCs.
+
+    Reads the latest successful `pc_grouping` run for the scenario and the ensemble run it was built from.
+    Writes ensemble_maps (per map, per AC: PC, population, deviation, SC/ST share, category, women's-seat chance),
+    pc_reservation (per map, per PC), reservation_counts (seats + women's seats per category and level) and
+    reservation_district_range (per district and category: mean, p05, p95 of reserved ACs across maps).
+    """
+    import numpy as np
+
+    from .reservation import reservation_plan, reserve_table
+    from .store import latest_successful_run
+
+    g = district_graphs(cfg, scenario, run, df)
+    pcr = latest_successful_run(run.data_dir, stage="pc_grouping", scenario=scenario["id"])
+    if pcr is None:
+        raise FileNotFoundError(f"No successful pc_grouping run for '{scenario['id']}'. Run `--stage pc_grouping` first.")
+    ens_paths = [i["path"] for i in pcr["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if not ens_paths:
+        raise FileNotFoundError(f"pc_grouping run {pcr['run_id']} does not record its ensemble input")
+    pc_path = run.data_dir / "gold" / "runs" / pcr["run_id"] / "pc_assignment.parquet"
+    for p in (ens_paths[0], pc_path):
+        run.add_input(p)
+    maps, pcs = pd.read_parquet(ens_paths[0]), pd.read_parquet(pc_path)
+    nodes = g["nodes"].set_index("node_id")[["total_population", "sc_population", "st_population"]]
+    tot = nodes.sum()
+    women = float(cfg.rule("women_share"))
+    n_pc = int(pcs.groupby("map_no").pc_no.nunique().iloc[0])
+    plan_ac = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, g["seats_ac"], women)
+    plan_pc = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, n_pc, women)
+    ac_order, ac_spread = cfg.rule("reservation_order"), bool(cfg.rule("sc_district_spread"))
+    pc_order, pc_spread = cfg.rule("pc_reservation_order"), bool(cfg.rule("pc_sc_district_spread"))
+    ac_rows, pc_rows = [], []
+    for m, mm in maps.groupby("map_no"):
+        mm = mm.join(nodes, on="node_id")
+        mm["seat_id"] = mm["district_code"].astype(str) + "-" + mm["seat"].astype(int).map(lambda x: f"{x:02d}")
+        ac = mm.groupby("seat_id").agg(district=("district_code", "first"), population=("total_population", "sum"),
+                                       sc=("sc_population", "sum"), st=("st_population", "sum")).reset_index()
+        ac = reserve_table(ac, plan_ac["counts"]["SC"], plan_ac["counts"]["ST"], ac_order, ac_spread)
+        ac = ac.merge(pcs[pcs.map_no == m][["ac_id", "pc_no"]], left_on="seat_id", right_on="ac_id", how="left")
+        if ac["pc_no"].isna().any():
+            raise AssertionError(f"Map {m}: ACs missing from pc_assignment (re-run pc_grouping)")
+        pc = ac.groupby("pc_no").agg(population=("population", "sum"), sc=("sc", "sum"), st=("st", "sum"),
+                                     acs=("seat_id", "size"), districts=("district", "nunique")).reset_index()
+        pc["seat_id"], pc["district"] = pc["pc_no"], "STATE"
+        pc = reserve_table(pc, plan_pc["counts"]["SC"], plan_pc["counts"]["ST"], pc_order, pc_spread)
+        ac["map_no"], pc["map_no"] = int(m), int(m)
+        ac_rows.append(ac)
+        pc_rows.append(pc)
+    ac = pd.concat(ac_rows, ignore_index=True)
+    pc = pd.concat(pc_rows, ignore_index=True)
+    ac["deviation"] = ac["population"] / g["quota"] - 1
+    pc["deviation"] = pc["population"] / (g["population"] / n_pc) - 1
+    ac["women_probability"] = ac["category"].map(plan_ac["women_probability"])
+    pc["women_probability"] = pc["category"].map(plan_pc["women_probability"])
+    for t, plan in ((ac, plan_ac), (pc, plan_pc)):
+        got = t.groupby(["map_no", "category"]).size().unstack(fill_value=0)
+        for c, n in plan["counts"].items():
+            if not (got.get(c, 0) == n).all():
+                raise AssertionError(f"Reserved {c} seats per map differ from {n}")
+    ac.insert(0, "scenario_id", scenario["id"])
+    pc.insert(0, "scenario_id", scenario["id"])
+    run.write_table("ensemble_maps", ac[["scenario_id", "map_no", "seat_id", "district", "pc_no", "population",
+                                         "deviation", "sc_share", "st_share", "category", "women_probability"]]
+                    .rename(columns={"seat_id": "ac_id", "district": "district_code"}))
+    run.write_table("pc_reservation", pc[["scenario_id", "map_no", "pc_no", "acs", "districts", "population",
+                                          "deviation", "sc_share", "st_share", "category", "women_probability"]])
+    counts = [{"scenario_id": scenario["id"], "level": lvl, "category": c, "seats": n, "women_seats": plan["women"][c],
+               "state_share": {"SC": plan["sc_share"], "ST": plan["st_share"]}.get(c)}
+              for lvl, plan in (("AC", plan_ac), ("PC", plan_pc)) for c, n in plan["counts"].items()]
+    run.write_table("reservation_counts", pd.DataFrame(counts))
+    per = ac.groupby(["map_no", "district", "category"]).size().unstack(fill_value=0)
+    per = per.reindex(columns=["SC", "ST", "GEN"], fill_value=0).stack().rename("seats").reset_index()
+    rng = per.groupby(["district", "category"])["seats"].agg(
+        mean="mean", p05=lambda x: float(np.percentile(x, 5)), p95=lambda x: float(np.percentile(x, 95)),
+        p_at_least_one=lambda x: float((x > 0).mean())).reset_index()
+    rng.insert(0, "scenario_id", scenario["id"])
+    run.write_table("reservation_district_range", rng.rename(columns={"district": "district_code"}))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
-          "pc_grouping": stage_pc_grouping}
+          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation}
 
 
 # ---------------------------------------------------------------- runner
