@@ -11,13 +11,14 @@ New stages (ensemble, crosswalk, montecarlo...) are added to STAGES.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats,
-                         pc_composition, quota)
+from .allocation import (allocate_seats, district_deviation, feasibility_status, feasible_seat_range, new_seats,
+                         pc_composition, quota, seats_to_feasible)
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
 
@@ -96,7 +97,73 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     run.write_table("allocation_summary", summary)
 
 
-STAGES = {"allocation": stage_allocation}
+def stage_feasibility(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T2.2: can each district's seats be drawn within tolerance? GREEN / AMBER / RED with the reason and the fix.
+
+    Uses the same allocation as stage_allocation (F1-F4), then for each district: the range of whole seat
+    counts that would meet the tolerance (F4 range), how far the allocated count is from it, the room left
+    before the limit, and the deviation with one seat fewer / more.
+    """
+    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
+    tol = scenario.get("tolerance", cfg.rule("tolerance"))
+    margin = cfg.model.get("amber_margin", 0.02)
+    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    d = df[(df["district_map"] == scenario["district_map"]) &
+           (df["census_base"] == scenario["census_base"])].copy()
+    if d.empty:
+        raise ValueError(f"No rows for district_map={scenario['district_map']}, census_base={scenario['census_base']}")
+    q = quota(float(d["population"].sum()), seats_ac)
+    seats = allocate_seats(dict(zip(d["district_code"], d["population"])), seats_ac, cfg.rule("min_seats_per_district"))
+
+    rows = []
+    for code, name, pop in zip(d["district_code"], d["district_name"], d["population"]):
+        k = seats[code]
+        dev = district_deviation(pop, k, q)
+        rng = feasible_seat_range(pop, q, tol)
+        gap = seats_to_feasible(k, rng)
+        status = feasibility_status(dev, tol, margin)
+        if status == "GREEN":
+            reason = f"{k} seats of about {pop / k:,.0f} people each: {abs(dev):.1%} from the quota, room to draw"
+        elif status == "AMBER":
+            reason = f"{k} seats are {abs(dev):.1%} {'over' if dev > 0 else 'under'} the quota: legal but little room"
+        elif rng is None:
+            reason = (f"no whole number of seats fits: {pop:,.0f} people is between "
+                      f"{math.floor(pop / q)} and {math.floor(pop / q) + 1} quotas; needs a cross-district seat "
+                      f"or a wider tolerance")
+        else:
+            reason = (f"{k} seats are {abs(dev):.1%} {'over' if dev > 0 else 'under'} the quota; "
+                      f"{rng[0]}-{rng[1]} seats would fit ({gap:+d})")
+        rows.append({
+            "scenario_id": scenario["id"], "district_code": code, "district_name": name, "population": pop,
+            "entitlement": pop / q, "seats_ac": k, "avg_seat_population": pop / k, "district_deviation": dev,
+            "feasibility": status, "tolerance": tol,
+            "headroom": tol - abs(dev),
+            "feasible_seats_min": rng[0] if rng else None, "feasible_seats_max": rng[1] if rng else None,
+            "seats_to_feasible": gap,
+            "deviation_one_seat_less": district_deviation(pop, k - 1, q) if k > 1 else None,
+            "deviation_one_seat_more": district_deviation(pop, k + 1, q),
+            "reason": reason})
+    f = pd.DataFrame(rows).sort_values(["feasibility", "headroom"], key=lambda s: s.map(
+        {"RED": 0, "AMBER": 1, "GREEN": 2}) if s.name == "feasibility" else s).reset_index(drop=True)
+    for c in ("feasible_seats_min", "feasible_seats_max", "seats_to_feasible"):
+        f[c] = f[c].astype("Int64")
+    if f["seats_ac"].sum() != seats_ac:
+        raise AssertionError("District seats do not add up to the state total")
+    summary = pd.DataFrame([{
+        "scenario_id": scenario["id"], "district_map": scenario["district_map"], "tolerance": tol,
+        "seats_ac": seats_ac, "quota_ac": q, "districts": len(f),
+        "green": int((f.feasibility == "GREEN").sum()), "amber": int((f.feasibility == "AMBER").sum()),
+        "red": int((f.feasibility == "RED").sum()),
+        "red_with_no_feasible_count": int(((f.feasibility == "RED") & f.feasible_seats_min.isna()).sum()),
+        "seats_needing_change": int(f.seats_to_feasible.fillna(0).abs().sum()),
+        "tightest_district": f.sort_values("headroom").iloc[0]["district_name"],
+        "tightest_headroom": float(f["headroom"].min()),
+    }])
+    run.write_table("feasibility", f)
+    run.write_table("feasibility_summary", summary)
+
+
+STAGES = {"allocation": stage_allocation, "feasibility": stage_feasibility}
 
 
 # ---------------------------------------------------------------- runner

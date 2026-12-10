@@ -29,7 +29,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 
 ## Phase 2 — Seat allocation and feasibility
 - [ ] T2.1 Batch job: run F1–F4 for every scenario (census base × rounding × tolerance × district map) → gold.allocation — Owner: Data engineer — Dep: T1.3 — **First real run 2026-12-06** for base (28) and alt_13d (13): 28-map has Polavaram RED (−17.4%); 13-map all GREEN
-- [ ] T2.2 District feasibility table (GREEN/AMBER/RED) → gold.feasibility — Owner: Data scientist — Dep: T2.1
+- [ ] T2.2 District feasibility table (GREEN/AMBER/RED) → gold.feasibility — Owner: Data scientist — Dep: T2.1 — **Built 2026-12-10** (`delim --stage feasibility --scenario <id>`, branch `t2.2-feasibility`): seat range per district, gap, headroom, ±1-seat deviations, plain reason. On village data (T1.1) all 28 districts GREEN (Polavaram −7.2%, Annamayya +7.8% tightest); tick after local `pytest -q` and a real run
 - [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario — Owner: Data scientist — Dep: T1.3
 
 ## Phase 3 — Map simulator (ensemble)

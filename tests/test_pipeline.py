@@ -89,3 +89,20 @@ def test_cli(tmp_path, capsys):
     assert "SAMPLE" in capsys.readouterr().out
     with pytest.raises(ValueError):
         run_stage("allocation", "nope", sample=True, data_dir=tmp_path)
+
+
+def test_feasibility_stage_end_to_end(tmp_path):
+    folder = run_stage("feasibility", "base", sample=True, data_dir=tmp_path)
+    m = json.loads((folder / "manifest.json").read_text())
+    assert m["status"] == "success" and {o["name"] for o in m["outputs"]} == {"feasibility", "feasibility_summary"}
+    f = pd.read_parquet(folder / "feasibility.parquet")
+    assert len(f) == 28 and f["seats_ac"].sum() == 263
+    assert set(f["feasibility"]) <= {"GREEN", "AMBER", "RED"} and f["reason"].str.len().gt(0).all()
+    ok = f["feasible_seats_min"].notna()
+    inside = (f.loc[ok, "seats_ac"] >= f.loc[ok, "feasible_seats_min"]) & (f.loc[ok, "seats_ac"] <= f.loc[ok, "feasible_seats_max"])
+    assert (inside == f.loc[ok, "feasibility"].ne("RED")).all()
+    s = pd.read_parquet(folder / "feasibility_summary.parquet").iloc[0]
+    assert s.green + s.amber + s.red == 28
+    con = duckdb.connect(str(tmp_path / "delimitation.duckdb"), read_only=True)
+    assert con.execute("SELECT COUNT(*) FROM gold.feasibility").fetchone()[0] == 28
+    con.close()
