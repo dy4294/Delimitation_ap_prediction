@@ -112,20 +112,37 @@ def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -
     st.caption(" · ".join(notes[:-1]))
 
 
-def pct_table(df, cols: list[str], scale: float, style_fn):
+def pct_table(df, cols: list[str], scale: float, style_fn, column_config: dict | None = None):
     """Styler for st.dataframe where % columns are TEXT ('47%' or '—'), so empty cells never show 'None', coloured
     from the numbers. scale: 100 when the column holds shares (0-1), 1 when it already holds percents."""
     import pandas as pd
     cols = [c for c in cols if c in df.columns]
     num = df[cols].apply(pd.to_numeric, errors="coerce")
     disp = df.copy()
+    cc = column_config if column_config is not None else {}
     for c in disp.columns:  # any other empty cell: '—' (Styler would print 'None')
         if c in cols or not disp[c].isna().any():
             continue
+        entry = cc.get(c)
+        tc = entry.get("type_config") if isinstance(entry, dict) else None
         if pd.api.types.is_numeric_dtype(disp[c]):
-            disp[c] = disp[c].map(lambda v: "—" if pd.isna(v) else f"{v:,.0f}")
+            fmt_ = (tc or {}).get("format") if isinstance(tc, dict) else None
+
+            def show(v, fmt_=fmt_):
+                if pd.isna(v):
+                    return "—"
+                if fmt_ and "%" in fmt_:
+                    try:
+                        return fmt_ % v
+                    except (TypeError, ValueError):
+                        pass
+                return f"{v:,.0f}"
+            disp[c] = disp[c].map(show)
         else:
             disp[c] = disp[c].astype(object).where(disp[c].notna(), "—")
+        # a column turned into text must not keep a number column config (Streamlit flags every '—')
+        if isinstance(entry, dict) and isinstance(tc, dict) and tc.get("type") in ("number", "progress"):
+            cc[c] = st.column_config.TextColumn(entry.get("label") or c, help=entry.get("help"))
     for c in cols:
         disp[c] = num[c].map(lambda v: "—" if pd.isna(v) else f"{v * scale:.0f}%")
     styles = pd.DataFrame("", index=df.index, columns=disp.columns)

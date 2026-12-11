@@ -861,13 +861,15 @@ with tab_ac:
                     pcols.append(f"{plab(party)} {c[-4:]}")
             t["predicted_seat"] = t["predicted_seat"].map(lambda s: labels.get(s, s))
             t["share_of_2008_ac"] = t["share_of_2008_ac"] * 100
+            for c in pcols:
+                t[c] = t[c].map(lambda v: "—" if pd.isna(v) else f"{v:.0f}%")
             st.dataframe(t, hide_index=True, width="stretch", column_config={
                 "predicted_seat": "New seat",
                 "population": st.column_config.NumberColumn("People (2011)", format="localized"),
                 "share_of_2008_ac": st.column_config.ProgressColumn("Share of today's constituency", format="%.0f%%",
                                                                     min_value=0, max_value=100),
                 "mandals": st.column_config.TextColumn("Mandals involved", width="medium"),
-                **{c: st.column_config.NumberColumn(c, format="%.0f%%") for c in pcols}})
+                **{c: st.column_config.TextColumn(c) for c in pcols}})
             if pcols:
                 st.caption(f"{plab(party)} columns: share of valid votes on each new seat's area ({election}); empty "
                            f"where under {float(VQ.get('min_seat_coverage', 0.8)):.0%} of the seat has usable votes.")

@@ -52,6 +52,15 @@ CSS = """
   /* a column holding a segmented control gets the full row so its buttons stay on one line */
   div[data-testid="stColumn"]:has(div[data-testid="stButtonGroup"]) { min-width: 100% !important; }
 }
+/* toolbar reacts to its OWN width (the sidebar can narrow it without the window changing) */
+div.st-key-card_toolbar { container-type: inline-size; }
+@container (max-width: 1150px) {
+  div.st-key-card_toolbar div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
+  div.st-key-card_toolbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    min-width: calc(50% - 1rem) !important; }
+  div.st-key-card_toolbar div[data-testid="stColumn"]:has(div[data-testid="stButtonGroup"]) {
+    min-width: 100% !important; }
+}
 @media (max-width: 900px) {
   div[data-testid="stButtonGroup"] > div { flex-wrap: nowrap; }
   div[data-testid="stButtonGroup"] button { padding: 0 8px; font-size: 13px; }

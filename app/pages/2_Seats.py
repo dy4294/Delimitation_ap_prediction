@@ -123,7 +123,7 @@ cfg_cols = {"seat_name": st.column_config.TextColumn("Seat (reservation: maps wh
 if share_col:
     cfg_cols[share_col] = st.column_config.Column(f"{plab} vote share {label}")
     styled = pct_table(t, [share_col, "votes usable"], 1,
-                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL))
+                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), cfg_cols)
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{plab} share of valid votes, {label}, re-counted on the seat from its mandals; empty where under "
                f"{float(VQ.get('min_seat_coverage', 0.8)):.0%} of the seat's people have usable votes or the party "
@@ -162,13 +162,13 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
     mcols["valid votes"] = st.column_config.NumberColumn("Valid votes (placed + shared out)", format="localized")
     if "share_placed_by_name" in mv.columns:
         mt["located"] = mt["mandal_code"].map(mv["share_placed_by_name"]) * 100
-        mcols["located"] = st.column_config.NumberColumn(
-            "Located in mandal", format="%.0f%%",
+        mcols["located"] = st.column_config.TextColumn(
+            "Located in mandal",
             help="Share of these votes from booths placed in this mandal by name or polling-station number; the "
                  "rest is the constituency's votes shared out by adults, so it shows the constituency average")
     mt = mt.sort_values(["new seat", "population"], ascending=[True, False])
-    styled = pct_table(mt.drop(columns=["mandal_code"]), [col], 1,
-                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL))
+    styled = pct_table(mt.drop(columns=["mandal_code"]), [col, "located"], 1,
+                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), mcols)
     st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "
