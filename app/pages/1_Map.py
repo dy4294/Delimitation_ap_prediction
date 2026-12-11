@@ -506,7 +506,7 @@ else:
         borders = all_lines[all_lines["district_code"] != all_lines["district_b"]]
         borders = borders.assign(p=borders["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="district_lines", data=borders[["p"]], get_path="p",
-                                get_color=[52, 64, 84, 200], width_min_pixels=1.2))
+                                get_color=[16, 24, 40, 230], width_min_pixels=1.8))
     if len(ms):
         dl = ms[ms["district"] != ""].groupby("district")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
         # declutter: bigger districts first; drop a name that would sit on top of one already placed
@@ -517,17 +517,25 @@ else:
         z0 = view_for([p[0] for p in apts], [p[1] for p in apts], width_px=880, height_px=540, pad=1.12)["zoom"]
         k0 = 512 * 2 ** z0 / 360
         ky0 = k0 / math.cos(math.radians(sum(p[1] for p in apts) / len(apts)))
-        keep_lab = []
+        # every one of the districts gets a name: if its centre is taken, nudge it up/down/sideways (pixels)
+        keep_lab, nudge = [], {}
+        tries = [(0, 0), (0, -15), (0, 15), (0, -30), (0, 30), (-40, 0), (40, 0), (-40, -15), (40, 15),
+                 (-40, 15), (40, -15), (0, -45), (0, 45)]
         for n in sorted(dl.index, key=lambda n: -float(dpop.get(n, 0))):
             x, y = dl[n]
-            cx, cy, hw = x * k0, -y * ky0, len(SHORT.get(n, n)) * 6.6 / 2 + 4
-            if all(abs(cx - bx) > hw + bw or abs(cy - by) > 16 for _, bx, by, bw in keep_lab):
-                keep_lab.append((n, cx, cy, hw))
+            hw = len(SHORT.get(n, n)) * 6.0 / 2 + 4
+            for dx, dy in tries:
+                cx, cy = x * k0 + dx, -y * ky0 + dy
+                if all(abs(cx - bx) > hw + bw or abs(cy - by) > 15 for _, bx, by, bw in keep_lab):
+                    keep_lab.append((n, cx, cy, hw))
+                    nudge[n] = [dx, dy]
+                    break
         dl = dl[[k[0] for k in keep_lab]]
         layers.append(pdk.Layer("TextLayer", id="district_labels",
-                                data=pd.DataFrame({"p": dl.values, "t": [SHORT.get(n, n) for n in dl.index]}),
-                                get_position="p", get_text="t", get_size=11, get_color=[29, 41, 57, 255],
-                                font_weight=600, background=True,
+                                data=pd.DataFrame({"p": dl.values, "t": [SHORT.get(n, n) for n in dl.index],
+                                                   "o": [nudge[n] for n in dl.index]}),
+                                get_position="p", get_text="t", get_size=10, get_color=[29, 41, 57, 255],
+                                font_weight=600, background=True, get_pixel_offset="o",
                                 get_background_color=[255, 255, 255, 235], background_padding=[3, 1, 3, 1]))
 if seat_pick != "—" and len(all_lines):
     own = all_lines[(all_lines["seat_a"] == seat_pick) | (all_lines["seat_b"] == seat_pick)]

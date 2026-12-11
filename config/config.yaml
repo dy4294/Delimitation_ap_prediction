@@ -153,7 +153,8 @@ dashboard:
   short_names: {"Dr. B.R. Ambedkar Konaseema": "Konaseema", "Dr B.R. Ambedkar Konaseema": "Konaseema",
                 "Alluri Sitharama Raju": "Alluri S.R.", "Sri Potti Sriramulu Nellore": "Nellore",
                 "Parvathipuram Manyam": "Parvathipuram", "Y.S.R. Kadapa": "Kadapa", "YSR Kadapa": "Kadapa",
-                "East Godavari": "E. Godavari", "West Godavari": "W. Godavari", "Sri Sathya Sai": "Sathya Sai"}
+                "East Godavari": "E. Godavari", "West Godavari": "W. Godavari", "Sri Sathya Sai": "Sathya Sai",
+                "Ntr": "NTR", "NTR": "NTR", "Y.s.r. Kadapa": "Kadapa"}
 
 blocs:     # last bloc is the log-ratio reference
   - NDA

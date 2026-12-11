@@ -55,11 +55,10 @@ CSS = """
 /* toolbar reacts to its OWN width (the sidebar can narrow it without the window changing) */
 div.st-key-card_toolbar { container-type: inline-size; }
 @container (max-width: 1150px) {
+  /* two rows, not three: Find / Area / Party / Election on one line, the Colour-by buttons on a line below */
   div.st-key-card_toolbar div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
-  div.st-key-card_toolbar div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
-    min-width: calc(50% - 1rem) !important; }
   div.st-key-card_toolbar div[data-testid="stColumn"]:has(div[data-testid="stButtonGroup"]) {
-    min-width: 100% !important; }
+    min-width: 100% !important; order: 99; }
 }
 @media (max-width: 900px) {
   div[data-testid="stButtonGroup"] > div { flex-wrap: nowrap; }
