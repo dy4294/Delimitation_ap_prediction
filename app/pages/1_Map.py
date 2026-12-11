@@ -274,8 +274,12 @@ sizes_d = D.rows("seat_size_odds", scenario, district_code=code) if code and D.h
 combos_d = D.rows("seat_combos", scenario, district_code=code) if code and D.has("seat_combos") else pd.DataFrame()
 p_in = {}
 if seat_pick != "—" and len(odds_d):
+    pcol = "p_sop" if "p_sop" in odds_d.columns else "p_in_seat"
     p_in = dict(zip(odds_d.loc[odds_d["ac_id"] == seat_pick, "mandal_code"],
-                    odds_d.loc[odds_d["ac_id"] == seat_pick, "p_in_seat"]))
+                    odds_d.loc[odds_d["ac_id"] == seat_pick, pcol]))
+wts = D.rows("map_sop_weights", scenario, district_code=code) if code and D.has("map_sop_weights") else pd.DataFrame()
+eff_maps = float(1 / (wts["weight"] ** 2).sum()) if len(wts) else None
+SOPW = cfg.raw.get("sop_weighting", {})
 show_odds = mode == "New seats" and bool(p_in)
 anchor_of = dict(zip(all_seats["ac_id"], all_seats["anchor"])) if "anchor" in all_seats else {}
 
@@ -570,21 +574,23 @@ with right:
                                "only, not vote uncertainty.")
             if len(my_combos):
                 st.markdown(f"<div class='ta-label' style='margin-top:12px'>Possible sets of mandals for the "
-                            f"{around(seat_pick)} ({n_maps} maps)</div>", unsafe_allow_html=True)
-                optlab = {int(r.option): f"{r.p:.0%} · " + " + ".join(mnames.get(m, m).title()
+                            f"{around(seat_pick)} · chance under the Commission's guidelines</div>",
+                            unsafe_allow_html=True)
+                optlab = {int(r.option): f"{getattr(r, 'p_sop', r.p):.0%} · " + " + ".join(mnames.get(m, m).title()
                                                                    for m in r.mandal_codes.split(";"))
                           for r in my_combos.itertuples()}
                 st.radio("Option", list(optlab), key="combo_pick", format_func=lambda k: optlab[k],
                          label_visibility="collapsed")
-                rest = 1 - float(my_combos["p"].sum())
-                st.caption("Orange outline on the map = the chosen option." +
+                rest = 1 - float(my_combos["p_sop" if "p_sop" in my_combos else "p"].sum())
+                st.caption("Orange outline on the map = the chosen option. Chances weight each simulated map by how "
+                           "well it follows the guidelines (whole mandals, compact, balanced); see the tab." +
                            (f" Other, rarer sets: {rest:.0%} of maps." if rest > 0.005 else ""))
             if p_in:
                 srt_ = sorted(p_in.items(), key=lambda kv: -kv[1])
                 bars = "".join(theme.bar_html(mnames.get(m, m).title()[:14], round(100 * p), 100, OPAL[odds_class(p)],
                                               "%") for m, p in srt_[:12])
                 sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
-                sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {r.p:.0%}" for r in sz.itertuples())
+                sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {getattr(r, 'p_sop', r.p):.0%}" for r in sz.itertuples())
                 st.markdown(f"<div class='ta-label' style='margin-top:12px'>Chance of each mandal being in it</div>"
                             f"{bars}" +
                             (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
@@ -649,16 +655,35 @@ with tab_odds:
         for sid in sorted(combos_d["ac_id"].unique(), key=lambda x: int(x.rsplit("-", 1)[1])):
             for r in combos_d[combos_d["ac_id"] == sid].sort_values("option").itertuples():
                 rows.append({"Seat": f"{labels.get(sid, sid).split(' (')[0]} · {around(sid)}", "Option": int(r.option),
-                             "Chance": r.p * 100, "Mandals": int(r.n_mandals),
+                             "Chance": getattr(r, "p_sop", r.p) * 100, "All maps": r.p * 100,
+                             "Mandals": int(r.n_mandals),
                              "Set of mandals": " + ".join(mnames.get(m, m).title() for m in r.mandal_codes.split(";"))})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
-            "Chance": st.column_config.ProgressColumn("Chance (share of maps)", format="%.0f%%", min_value=0,
+            "Chance": st.column_config.ProgressColumn("Chance (guideline-weighted)", format="%.0f%%", min_value=0,
                                                       max_value=100),
+            "All maps": st.column_config.NumberColumn("Share of all maps", format="%.0f%%"),
             "Set of mandals": st.column_config.TextColumn(width="large")})
-        st.caption(f"Each new seat is not fixed: across {n_maps} simulated legal maps (contiguous, whole mandals where "
-                   f"population allows, within ±10% of the average seat) it forms around the same core mandal but "
-                   f"takes different sets of neighbours. Up to 10 sets per seat; a mandal counts where most of its "
-                   f"people are." + (" QUICK run: chances are rough." if quick else ""))
+        st.caption(f"Each new seat is not fixed: across {n_maps} simulated legal maps it forms around the same core "
+                   f"mandal but takes different sets of neighbours (up to 10 sets per seat; a mandal counts where most "
+                   f"of its people are).")
+        with st.expander("How the chances follow the Delimitation Commission's guidelines (SOP)", expanded=False):
+            st.markdown(f"""
+| Guideline (Delimitation Act 2002 s.9; 2008 Guidelines and Methodology) | In this model |
+|---|---|
+| Seats inside one district, as far as practicable | every simulated map |
+| Contiguous, no enclaves | every simulated map |
+| Lowest administrative unit (village / ward) never broken | every simulated map (villages and wards are the building blocks) |
+| Population within ±10% of the average | every simulated map |
+| Sub-divisions and tehsils (mandals) kept intact where practicable | simulator prefers whole mandals; **weight halves per avoidable split** (beyond what population forces) |
+| Geographically compact | **weight halves per {float(SOPW.get('cut_share', 0.2)):.0%} more village links cut** than the district's most compact map |
+| Equal population (as close as practicable) | **weight halves per {float(SOPW.get('deviation', 0.05)) * 100:.0f} points worse** mean deviation than the district's best map |
+| SC / ST seats where their share is highest | applied on every map (reservation odds shown per seat) |
+| Physical features (rivers, hills, forests), communication, public convenience; revenue divisions; north-to-south drawing order | **not modelled yet** (needs river / road / revenue-division layers) |
+
+Chance = share of maps with each map weighted as above (config `sop_weighting`, status ASSUMED).""" +
+                        (f" In this district the weighting is equivalent to **{eff_maps:.0f} of {n_maps}** maps "
+                         f"(the rest count little because they break more mandals or are less compact)."
+                         if eff_maps else "") + (" QUICK run: chances are rough." if quick else ""))
 
 with tab_m:
     if len(scope_rec):

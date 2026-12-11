@@ -235,42 +235,128 @@ def reservation_odds(pred: pd.DataFrame, ms: pd.DataFrame, category: pd.DataFram
                                   maps_st=("category", lambda c: int((c == "ST").sum()))).reset_index()
 
 
-def seat_mandal_odds(pred: pd.DataFrame, ms: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def seat_mandal_odds(pred: pd.DataFrame, ms: pd.DataFrame,
+                     weights: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Which mandals can make up each new seat, and how many, across all simulated maps (geography + population).
     The seat is followed by its anchor (largest) mandal: on every map, take the seat that is the anchor's main seat
-    and list the mandals whose main seat it is.
-    Returns (odds: ac_id, mandal_code, maps, p_in_seat) and (sizes: ac_id, n_mandals, maps, p)."""
+    and list the mandals whose main seat it is. p = share of maps; p_sop = share with maps weighted by how closely
+    they follow the Commission's guidelines (sop_map_weights).
+    Returns (odds: ac_id, mandal_code, maps, p_in_seat, p_sop) and (sizes: ac_id, n_mandals, maps, p, p_sop)."""
     a = pred[["ac_id", "anchor"]].merge(
         ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
+    a["w"] = _weights_for(a, weights)
     n_maps = a.groupby("ac_id")["map_no"].nunique()
+    wsum = a.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
     members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
-    j = a[["ac_id", "map_no", "seat_m"]].merge(members, on=["map_no", "seat_m"])
-    odds = j.groupby(["ac_id", "mandal_code"])["map_no"].nunique().rename("maps").reset_index()
+    j = a[["ac_id", "map_no", "seat_m", "w"]].merge(members, on=["map_no", "seat_m"])
+    odds = j.groupby(["ac_id", "mandal_code"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     odds["p_in_seat"] = odds["maps"] / odds["ac_id"].map(n_maps)
-    size = j.groupby(["ac_id", "map_no"])["mandal_code"].nunique().rename("n_mandals").reset_index()
-    sizes = size.groupby(["ac_id", "n_mandals"])["map_no"].nunique().rename("maps").reset_index()
+    odds["p_sop"] = (odds["w"] / odds["ac_id"].map(wsum)).fillna(odds["p_in_seat"])
+    size = j.groupby(["ac_id", "map_no"]).agg(n_mandals=("mandal_code", "nunique"), w=("w", "first")).reset_index()
+    sizes = size.groupby(["ac_id", "n_mandals"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     sizes["p"] = sizes["maps"] / sizes["ac_id"].map(n_maps)
-    return (odds.sort_values(["ac_id", "p_in_seat"], ascending=[True, False]).reset_index(drop=True),
-            sizes.sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
+    sizes["p_sop"] = (sizes["w"] / sizes["ac_id"].map(wsum)).fillna(sizes["p"])
+    return (odds.drop(columns="w").sort_values(["ac_id", "p_sop"], ascending=[True, False]).reset_index(drop=True),
+            sizes.drop(columns="w").sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
 
 
-def seat_combos(pred: pd.DataFrame, ms: pd.DataFrame, top: int = 10) -> pd.DataFrame:
-    """The possible SETS of mandals that form each new seat, with how often each set appears across all simulated maps.
+def sop_map_weights(assign: pd.DataFrame, nodes: pd.DataFrame, edges: pd.DataFrame, seats: pd.DataFrame,
+                    tolerance: float, halve: dict) -> pd.DataFrame:
+    """How closely each simulated map follows the Delimitation Commission's guidelines (2008 Guidelines and
+    Methodology; Delimitation Act 2002 s.9), turned into a weight per district and map:
+      - administrative units kept whole: AVOIDABLE mandal splits (pieces beyond what population forces);
+      - geographically compact: links between neighbouring villages cut by seat lines, vs the district's most
+        compact map;
+      - equal population: mean |deviation| from the district average, vs the district's best map.
+    weight = 0.5 ** (splits / halve.mandal_split + extra_cut / halve.cut_share + extra_dev / halve.deviation),
+    so each config 'halve' amount of a shortfall halves a map's weight. Contiguity, district lines and the ±10% limit
+    are already met by every simulated map. Returns district_code, map_no, avoidable_splits, cut_edges, extra_cut,
+    mean_abs_dev, weight (sums to 1 per district)."""
+    a = assign[["district_code", "map_no", "node_id", "seat"]].copy()
+    nd = nodes.drop_duplicates("node_id").set_index("node_id")
+    a["mandal"] = a["node_id"].map(nd["mandal_2011_code"]).astype(str)
+    a["pop"] = a["node_id"].map(nd["total_population"]).fillna(0)
+    # avoidable mandal splits
+    pieces = a[a["pop"] > 0].groupby(["district_code", "map_no", "mandal"])["seat"].nunique().rename("pieces")
+    pieces = pieces.reset_index()
+    mpop = a.drop_duplicates(["district_code", "node_id"]).groupby(["district_code", "mandal"])["pop"].sum()
+    dpop = a.drop_duplicates(["district_code", "node_id"]).groupby("district_code")["pop"].sum()
+    nseat = a.groupby(["district_code", "map_no"])["seat"].nunique().groupby("district_code").max()
+    cap = (dpop / nseat) * (1 + tolerance)
+    need = np.ceil(mpop / mpop.index.get_level_values(0).map(cap).to_numpy()).rename("need").reset_index()
+    pieces = pieces.merge(need, on=["district_code", "mandal"], how="left")
+    pieces["avoidable"] = (pieces["pieces"] - pieces["need"].clip(lower=1)).clip(lower=0)
+    out = pieces.groupby(["district_code", "map_no"])["avoidable"].sum().rename("avoidable_splits").reset_index()
+    # compactness: cut links inside the district (vectorised: one array pass per map)
+    node_ids = pd.Index(a["node_id"].unique())
+    e = edges[["node_a", "node_b"]]
+    ia, ib = node_ids.get_indexer(e["node_a"]), node_ids.get_indexer(e["node_b"])
+    keep = (ia >= 0) & (ib >= 0)
+    dist_codes = pd.Index(sorted(a["district_code"].astype(str).unique()))
+    node_d = np.full(len(node_ids), -1)
+    first = a.drop_duplicates("node_id")
+    node_d[node_ids.get_indexer(first["node_id"])] = dist_codes.get_indexer(first["district_code"].astype(str))
+    ia, ib = ia[keep], ib[keep]
+    same = node_d[ia] == node_d[ib]
+    ia, ib = ia[same], ib[same]
+    ed = node_d[ia]
+    cuts = []
+    for m, g in a.groupby("map_no"):
+        seat = np.full(len(node_ids), -1)
+        seat[node_ids.get_indexer(g["node_id"])] = g["seat"].to_numpy()
+        sa, sb = seat[ia], seat[ib]
+        ok = (sa >= 0) & (sb >= 0)
+        cut = np.bincount(ed[ok & (sa != sb)], minlength=len(dist_codes))
+        present = np.unique(node_d[node_ids.get_indexer(g["node_id"])])
+        cuts += [(dist_codes[k], m, int(cut[k])) for k in present if k >= 0]
+    out = out.merge(pd.DataFrame(cuts, columns=["district_code", "map_no", "cut_edges"]), on=["district_code", "map_no"])
+    best_cut = out.groupby("district_code")["cut_edges"].transform("min").clip(lower=1)
+    out["extra_cut"] = out["cut_edges"] / best_cut - 1
+    # population balance
+    dev = seats.assign(absdev=seats["deviation"].abs()).groupby(["district_code", "map_no"])["absdev"].mean()
+    out = out.merge(dev.rename("mean_abs_dev").reset_index(), on=["district_code", "map_no"], how="left")
+    out["mean_abs_dev"] = out["mean_abs_dev"].fillna(0)
+    extra_dev = out["mean_abs_dev"] - out.groupby("district_code")["mean_abs_dev"].transform("min")
+    expo = (out["avoidable_splits"] / float(halve.get("mandal_split", 1.0)) +
+            out["extra_cut"] / float(halve.get("cut_share", 0.10)) +
+            extra_dev / float(halve.get("deviation", 0.05)))
+    w = np.power(0.5, expo.to_numpy(dtype="float64"))
+    out["weight"] = w / out.assign(w=w).groupby("district_code")["w"].transform("sum").to_numpy()
+    return out
+
+
+def _weights_for(a: pd.DataFrame, weights: pd.DataFrame | None) -> pd.Series:
+    """Per row of a (ac_id, map_no): the SOP weight of that map in the seat's district (1 when no weights)."""
+    if weights is None or weights.empty:
+        return pd.Series(1.0, index=a.index)
+    d = a["ac_id"].str.rsplit("-", n=1).str[0]
+    w = weights.set_index(["district_code", "map_no"])["weight"]
+    return pd.Series(pd.MultiIndex.from_arrays([d, a["map_no"]]).map(w), index=a.index).fillna(0.0)
+
+
+def seat_combos(pred: pd.DataFrame, ms: pd.DataFrame, top: int = 10,
+                weights: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The possible SETS of mandals that form each new seat, with how often each set appears across all simulated maps
+    (p) and with maps weighted by how closely they follow the Commission's guidelines (p_sop, see sop_map_weights).
     The seat is followed by its anchor (largest) mandal; a mandal belongs to the seat where most of its people are.
-    Returns ac_id, option (1 = most common), mandal_codes (';'-joined, sorted), n_mandals, maps, p (top options only)."""
+    Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, sorted), n_mandals, maps, p, p_sop."""
     a = pred[["ac_id", "anchor"]].merge(
         ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
+    a["w"] = _weights_for(a, weights)
     n_maps = a.groupby("ac_id")["map_no"].nunique()
+    wsum = a.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
     members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
     j = a[["ac_id", "map_no", "seat_m"]].merge(members, on=["map_no", "seat_m"])
     sets = j.groupby(["ac_id", "map_no"])["mandal_code"].agg(lambda x: ";".join(sorted(set(x)))).rename(
-        "mandal_codes").reset_index()
-    c = sets.groupby(["ac_id", "mandal_codes"])["map_no"].nunique().rename("maps").reset_index()
+        "mandal_codes").reset_index().merge(a[["ac_id", "map_no", "w"]], on=["ac_id", "map_no"])
+    c = sets.groupby(["ac_id", "mandal_codes"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     c["p"] = c["maps"] / c["ac_id"].map(n_maps)
+    c["p_sop"] = (c["w"] / c["ac_id"].map(wsum)).fillna(c["p"])
     c["n_mandals"] = c["mandal_codes"].str.count(";") + 1
-    c = c.sort_values(["ac_id", "maps", "mandal_codes"], ascending=[True, False, True])
+    c = c.sort_values(["ac_id", "p_sop", "maps", "mandal_codes"], ascending=[True, False, False, True])
     c["option"] = c.groupby("ac_id").cumcount() + 1
-    return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p"]].reset_index(drop=True)
+    return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p", "p_sop"]].reset_index(
+        drop=True)
 
 
 def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:

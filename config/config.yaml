@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.18.0"
+version: "0.19.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -177,7 +177,17 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
 # only when a setting that stage uses changes; display-only changes (dashboard:) never make results stale.
 results_valid_from:
   default: "0.14.0"
-  mandals: "0.18.0"           # vote guards (vote_quality), NDA bloc, reservation odds per seat
+  mandals: "0.19.0"           # vote guards, NDA bloc, reservation odds, SOP-weighted mandal sets per seat
+
+# Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation Act 2002 s.9(1)(a);
+# 2008 Guidelines and Methodology). Every simulated map already meets: district lines, contiguity, villages never
+# split, +/-10% population. These weights favour maps that also keep mandals whole, are compact and are balanced.
+# status: ASSUMED (team review 2026-12-11). Each amount below HALVES a map's weight:
+sop_weighting:
+  mandal_split: 1        # each avoidable mandal split (beyond what population forces)
+  cut_share: 0.20        # 20% more village links cut than the district's most compact map
+  deviation: 0.05        # mean |deviation| 5 points worse than the district's best-balanced map
+  not_modelled: [revenue divisions kept whole, natural barriers (rivers, hills, forests), north-to-south drawing order]
 
 # Past votes: guards before anything is shown (status: ASSUMED, red-team review 2026-12-11). They change what is shown
 # about past votes, never a seat count, a boundary or a reservation.

@@ -176,3 +176,18 @@ def test_seat_combos_lists_possible_mandal_sets_with_chances():
     c = M.seat_combos(pred, ms)
     assert c[["option", "mandal_codes", "maps"]].values.tolist() == [[1, "A;B", 2], [2, "A;C", 1]]
     assert abs(c.loc[0, "p"] - 2 / 3) < 1e-9 and c.loc[0, "n_mandals"] == 2
+
+
+def test_sop_weights_favour_whole_mandals_and_compact_maps():
+    # 4 villages in a row, 2 mandals (A: v1 v2, B: v3 v4); 2 seats. Map 0 keeps mandals whole, map 1 splits both.
+    nodes = pd.DataFrame({"node_id": ["v1", "v2", "v3", "v4"], "mandal_2011_code": ["A", "A", "B", "B"],
+                          "total_population": [10, 10, 10, 10], "district_code": "D"})
+    edges = pd.DataFrame({"node_a": ["v1", "v2", "v3"], "node_b": ["v2", "v3", "v4"]})
+    assign = pd.DataFrame({"district_code": "D", "map_no": [0] * 4 + [1] * 4, "node_id": ["v1", "v2", "v3", "v4"] * 2,
+                           "seat": [1, 1, 2, 2, 1, 2, 2, 1]})
+    seats = pd.DataFrame({"district_code": "D", "map_no": [0, 0, 1, 1], "deviation": [0, 0, 0, 0]})
+    w = M.sop_map_weights(assign, nodes, edges, seats, 0.10, {"mandal_split": 1, "cut_share": 0.2,
+                                                              "deviation": 0.05}).set_index("map_no")
+    assert w.loc[0, "avoidable_splits"] == 0 and w.loc[1, "avoidable_splits"] == 2
+    assert w.loc[0, "cut_edges"] == 1 and w.loc[1, "cut_edges"] == 2
+    assert w.loc[0, "weight"] > 0.99 and abs(w["weight"].sum() - 1) < 1e-9

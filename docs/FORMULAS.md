@@ -62,6 +62,31 @@ Result on the real graph (short run): mandals kept whole went from 183 to 594 of
 - **Where today's constituency goes:** every village block carries its 2008 constituency and its seat on the predicted map; the table adds up people per new seat. City wards have no 2008 constituency in the census, so constituencies lying wholly in a city (Guntur East/West, Visakhapatnam East/South/West, Rajahmundry Urban, Nellore Urban, Kurnool) show how the whole city is shared.
 - **Party record by mandal:** for each of 2014, 2019, 2024 (Assembly or Lok Sabha), the party **led** a mandal if it had the most votes among the named parties there, and had a **majority** if it had over half of valid votes. Counts of 3, 2, 1 or 0 colour the mandals on one scale used for every party. Where a mandal's votes come from constituency totals, it shows the constituency average.
 
+## Mandal sets per seat, weighted by the Commission's guidelines (review 2026-12-11) in plain words
+A new seat is not fixed. Across the simulated maps, each seat forms around the same core (largest) mandal but takes
+different sets of neighbours. For each seat we list the sets and their **chance**.
+The rules come from the Delimitation Act 2002 s.9(1)(a) and the 2008 Commission's Guidelines and Methodology:
+- seats inside one district;
+- contiguous;
+- the lowest administrative unit is never broken;
+- within ±10% of the average;
+- sub-divisions and tehsils (here: mandals) intact where practicable;
+- geographically compact, with regard to physical features, communication and public convenience.
+
+The first four hold on every simulated map. The next ones are preferences, so each map gets a **weight**
+(`sop_weighting`, ASSUMED). The weight halves for:
+- each *avoidable* mandal split (pieces beyond what the mandal's population forces);
+- every 20% more village-to-village links cut than the district's most compact map;
+- every 5 points of extra mean population deviation.
+
+Chance = sum of the weights of the maps where the seat has that set ÷ sum of all weights.
+
+The page also shows how many maps the weighting is "worth" (effective number of maps). Not modelled yet:
+- revenue divisions;
+- rivers, hills and forests as barriers;
+- roads (communication);
+- the north-to-south drawing order.
+
 ## Past votes: guards before anything is shown (review 2026-12-11) in plain words
 Past votes describe where support came from; these guards stop them from saying more than the data can
 (`config.vote_quality`, status ASSUMED; they never change a seat count, boundary or reservation):
