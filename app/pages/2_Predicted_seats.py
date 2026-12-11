@@ -90,12 +90,12 @@ cfg_cols = {"ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no
 if share_col:
     cfg_cols[share_col] = st.column_config.NumberColumn(f"{party} vote share {label}", format="%.1f%%")
     styled = t.style.map(lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[share_col])
-    st.dataframe(styled, hide_index=True, use_container_width=True, column_config=cfg_cols)
+    st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{party} share of valid votes, {label}, re-counted on the predicted seat from its mandals "
                f"(split mandals shared by estimated adults {BADGE[cfg.rules['seat_vote_weights'].status]}). "
                f"Range: the same seat area across all simulated maps. Past votes, not a forecast.")
 else:
-    st.dataframe(t, hide_index=True, use_container_width=True, column_config=cfg_cols)
+    st.dataframe(t, hide_index=True, width="stretch", column_config=cfg_cols)
     st.info("Colouring by party needs past votes by mandal: run `delim --mandal-votes`, then "
             "`delim --stage mandals --scenario " + scenario + "`.")
 
@@ -127,7 +127,7 @@ if mv is not None and len(mv) and f"share_{party}" in mv.columns:
     mt = mt.sort_values(["predicted seat", "population"], ascending=[True, False])
     styled = mt.drop(columns=["mandal_code"]).style.map(
         lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[col])
-    st.dataframe(styled, hide_index=True, use_container_width=True, column_config=mcols)
+    st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "
                f"`docs/FORMULAS.md`). Booth data cover about two-thirds of votes. Colour scale: white 0% → dark "
@@ -135,4 +135,4 @@ if mv is not None and len(mv) and f"share_{party}" in mv.columns:
 else:
     st.dataframe(mt.drop(columns=["mandal_code"]).sort_values(["predicted seat", "population"],
                                                               ascending=[True, False]),
-                 hide_index=True, use_container_width=True, column_config=mcols)
+                 hide_index=True, width="stretch", column_config=mcols)

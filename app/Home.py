@@ -45,7 +45,7 @@ if h["reserved"]:
         rows = [{"Category": cat, "Seats": r[(lvl, cat)][0], "of which women's seats": r[(lvl, cat)][1]}
                 for cat in ("SC", "ST", "GEN") if (lvl, cat) in r]
         col.markdown(f"**{title}**")
-        col.dataframe(rows, hide_index=True, use_container_width=True)
+        col.dataframe(rows, hide_index=True, width="stretch")
     st.caption(f"Women's seats: the selection method is not yet known, so no seat is named. "
                f"{BADGE[cfg.rules['women_share'].status]} · "
                f"{latest['reservation'].label() if 'reservation' in latest else ''}")
@@ -57,7 +57,7 @@ if len(alloc):
     show = alloc[[c for c in ("district_name", "population", "seats_ac", "district_deviation", "feasibility")
                   if c in alloc.columns]].sort_values("seats_ac", ascending=False)
     show = show.assign(district_deviation=show["district_deviation"] * 100)      # display only, as %
-    st.dataframe(show, hide_index=True, use_container_width=True, column_config={
+    st.dataframe(show, hide_index=True, width="stretch", column_config={
         "district_name": "District", "population": st.column_config.NumberColumn("Population", format="%d"),
         "seats_ac": "Assembly seats",
         "district_deviation": st.column_config.NumberColumn("Avg seat vs quota", format="%.1f%%"),
@@ -73,12 +73,12 @@ with left:
     ps = D.pipeline_status(scenario, cfg.version)
     ps["status"] = ps.apply(lambda r: "✅ done" + (" (older config)" if r["stale"] else "") if r["done"]
                             else "⏳ not yet", axis=1)
-    st.dataframe(ps[["what", "status", "run_id", "command"]], hide_index=True, use_container_width=True,
+    st.dataframe(ps[["what", "status", "run_id", "command"]], hide_index=True, width="stretch",
                  column_config={"what": "Step", "status": "Status", "run_id": "Latest run", "command": "Command"})
 with right:
     st.subheader("Rules and assumptions")
     rs = rule_status_table(cfg)
     rs["status"] = rs["status"].map(BADGE)
-    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, use_container_width=True, height=360)
+    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360)
     st.caption("Full sources in config/config.yaml. PENDING = passed but not in force; ASSUMED = our working "
                "assumption until the Act or Commission says otherwise.")

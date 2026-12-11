@@ -62,7 +62,7 @@ for c in ("sc_share", "st_share", "p_kept_whole", "p_main_seat_sc", "p_main_seat
     show[c] = show[c] * 100
 show["split over"] = [rng(a, b, c) for a, b, c in zip(show["seats_mean"], show["seats_p05"], show["seats_p95"])]
 pct = lambda label, help=None: st.column_config.NumberColumn(label, format="%.0f%%", help=help)  # noqa: E731
-st.dataframe(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"]), hide_index=True, use_container_width=True,
+st.dataframe(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"]), hide_index=True, width="stretch",
              column_config={
                  "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="%d"),
                  "sc_share": pct("SC %"), "st_share": pct("ST %"),
@@ -79,7 +79,7 @@ if pairs.empty:
 else:
     lo = st.slider("Show pairs together on at least this share of maps", 0, 100, 50, step=5, format="%d%%")
     p = pairs[pairs["p_same_seat"] * 100 >= lo].assign(p_same_seat=lambda x: x["p_same_seat"] * 100)
-    st.dataframe(p[["mandal_a", "mandal_b", "p_same_seat"]], hide_index=True, use_container_width=True,
+    st.dataframe(p[["mandal_a", "mandal_b", "p_same_seat"]], hide_index=True, width="stretch",
                  column_config={"mandal_a": "Mandal", "mandal_b": "Mandal",
                                 "p_same_seat": pct("Same main seat", "Share of maps")})
     st.caption(f"{len(p)} of {len(pairs)} pairs shown. Pairs that never share a seat are not listed.")
@@ -95,7 +95,7 @@ if maps:
                          st_share=one["st_share"] * 100)
         cols = [c for c in ("ac_id", "category", "pc_no", "population", "deviation", "sc_share", "st_share",
                             "mandals_count", "mandals") if c in one.columns]
-        st.dataframe(one[cols], hide_index=True, use_container_width=True, column_config={
+        st.dataframe(one[cols], hide_index=True, width="stretch", column_config={
             "ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no.",
             "population": st.column_config.NumberColumn("Population", format="%d"),
             "deviation": st.column_config.NumberColumn("vs quota", format="%+.1f%%"),

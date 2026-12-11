@@ -118,7 +118,7 @@ tooltip = {"html": "<b>{name}</b><br/>Mandal: {mandal}<br/>New seat: {predicted_
                    "Today's constituency: {ac_2008}<br/>{record}",
            "style": {"fontSize": "12px"}}
 st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip,
-                         map_style=pdk.map_styles.CARTO_LIGHT), use_container_width=True, height=620)
+                         map_style=pdk.map_styles.CARTO_LIGHT), width="stretch", height=620)
 st.markdown(" ".join(f"<span style='display:inline-block;width:12px;height:12px;background:rgb({c[0]},{c[1]},{c[2]});"
                      f"border:1px solid #999;margin:0 4px 0 10px'></span>{label}" for label, c in legend),
             unsafe_allow_html=True)
@@ -138,7 +138,7 @@ if sel_ac:
     if len(moves):
         t = moves[["predicted_seat", "population", "share_of_2008_ac", "mandals"]].copy()
         t["share_of_2008_ac"] = t["share_of_2008_ac"] * 100
-        st.dataframe(t, hide_index=True, use_container_width=True, column_config={
+        st.dataframe(t, hide_index=True, width="stretch", column_config={
             "predicted_seat": "New seat", "population": st.column_config.NumberColumn("People (2011)", format="%d"),
             "share_of_2008_ac": st.column_config.NumberColumn("Share", format="%.0f%%"),
             "mandals": st.column_config.TextColumn("Mandals involved", width="large")})
@@ -172,7 +172,7 @@ if len(rec):
         t = t[t["new seat"] == seat_pick]
     st.dataframe(t.sort_values(["wins", "majorities"], ascending=False)[
         ["mandal_name", "new seat", "wins", "years_won", "majorities", "years_majority"] + shares],
-        hide_index=True, use_container_width=True, column_config={
+        hide_index=True, width="stretch", column_config={
             "mandal_name": "Mandal", "wins": "Led (of 3)", "years_won": "Years led",
             "majorities": "Over 50% (of 3)", "years_majority": "Years over 50%",
             **{c: st.column_config.NumberColumn(f"Share {c[-4:]}", format="%.1f%%") for c in shares}})
