@@ -272,7 +272,7 @@ def party_record(votes: pd.DataFrame, key: list[str], parties: list[str], blocs:
     v = v[v["valid_votes"] > 0].copy()
     other = v["OTHER_PARTIES"].fillna(0) if "OTHER_PARTIES" in v.columns else pd.Series(0.0, index=v.index)
     top = v[named].max(axis=1)
-    v["winner"] = v[named].idxmax(axis=1).where(top.notna() & (top > other))
+    v["winner"] = v[named].fillna(-1.0).idxmax(axis=1).where(top.notna() & (top > other))  # pandas 3.1: no all-NaN idxmax
     ranked = np.sort(v[named].fillna(0.0).to_numpy(dtype="float64"), axis=1)
     srt = pd.DataFrame({0: ranked[:, -1], 1: ranked[:, -2] if len(named) > 1 else 0.0}, index=v.index)
     rows = []

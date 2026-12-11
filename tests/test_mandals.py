@@ -149,3 +149,11 @@ def test_seat_votes_hide_shares_with_thin_coverage_or_partial_ballot():
     assert sv.loc["S1", "share_YSRCP"] == 80 / 160
     sv2 = M.seat_votes(am, mv[mv.mandal_code != "B"], ["TDP", "YSRCP"], 0.8, 0.8).set_index("ac_id")
     assert sv2.loc["S1", "coverage"] == 0.5 and pd.isna(sv2.loc["S1", "share_YSRCP"])   # half the seat unknown
+
+
+def test_party_record_survives_a_row_where_no_named_party_has_votes():
+    v = pd.DataFrame({"mandal_code": ["A", "A"], "year": [2019, 2024], "election": "Lok Sabha",
+                      "valid_votes": [100, 100], "TDP": [float("nan"), 40], "YSRCP": [float("nan"), 50],
+                      "OTHER_PARTIES": [100, 10]})
+    rec = M.party_record(v, ["mandal_code"], ["TDP", "YSRCP"]).set_index("party")
+    assert rec.loc["YSRCP", "wins"] == 1 and rec.loc["YSRCP", "years"] == 1
