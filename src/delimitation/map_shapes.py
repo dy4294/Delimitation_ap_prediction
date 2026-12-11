@@ -5,6 +5,8 @@ tolerances in config `model.map_shapes`) to silver:
   map_villages  one row per village polygon part: poly_index, node_id, district_code, mandal_2011_code, name, ring
   map_mandals   one row per 2011 mandal polygon part: mandal_2011_code, mandal_name, district_lgd, ring
   map_acs_2008  one row per 2008 assembly constituency polygon part: ac_2008_no, ac_name, reserved, ring
+  map_node_borders  every border shared by two graph nodes (node_a, node_b, path): the mandals stage keeps those
+                between different predicted seats as seat outlines
   ac_2008_city  2008 constituencies made only of city ward blocks (no village of their own, e.g. Guntur East /
                 West): the city whose wards they are part of (nearest split city to the constituency's outline centre)
 `ring` is the outer ring as a JSON list of [lon, lat] (holes dropped: display only). The dashboard draws these and
@@ -128,8 +130,72 @@ def build_map_shapes(data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFA
     else:
         allnodes = pd.read_parquet(silver / "graph_nodes.parquet", columns=["node_id", "ac_2008_no"])
     city_acs(layer("ac_2008"), allnodes, city_pts).to_parquet(silver / "ac_2008_city.parquet", index=False)
+    bpn = bp[["poly_index", "node_id"]]
+    node_borders(layer("villages"), bpn, tol_v, nd).to_parquet(silver / "map_node_borders.parquet", index=False)
     v.to_parquet(silver / "map_villages.parquet", index=False)
     m.to_parquet(silver / "map_mandals.parquet", index=False)
     a.to_parquet(silver / "map_acs_2008.parquet", index=False)
     return {"village_parts": len(v), "mandal_parts": len(m), "ac_parts": len(a),
             "points": int(sum(s.count("],[") + 1 for s in v["ring"]))}
+
+
+# ---------------------------------------------------------------------- shared borders (for seat outlines)
+def _chain(segs: list[tuple]) -> list[list]:
+    """Join unordered segments ((x1,y1),(x2,y2)) into polylines."""
+    from collections import defaultdict
+    adj = defaultdict(list)
+    for i, (a, b) in enumerate(segs):
+        adj[a].append((i, b))
+        adj[b].append((i, a))
+    used, lines = set(), []
+    starts = [p for p, nb in adj.items() if len(nb) != 2] + list(adj)
+    for s in starts:
+        for i, nxt in adj[s]:
+            if i in used:
+                continue
+            line, cur = [s], s
+            while True:
+                step = next(((j, q) for j, q in adj[cur] if j not in used), None)
+                if step is None:
+                    break
+                used.add(step[0])
+                cur = step[1]
+                line.append(cur)
+                if len(adj[cur]) != 2:
+                    break
+            if len(line) > 1:
+                lines.append(line)
+    return lines
+
+
+def node_borders(features: list[dict], poly_node: pd.DataFrame, tol: float, nd: int, coord_nd: int = 6) -> pd.DataFrame:
+    """Every border shared by two different graph nodes, as simplified polylines: node_a, node_b, path (JSON)."""
+    from collections import defaultdict
+    owner = dict(zip(poly_node["poly_index"], poly_node["node_id"]))
+    edge_nodes: dict = {}
+    for i, f in enumerate(features):
+        n = owner.get(i)
+        if n is None:
+            continue
+        for poly in polygons(f.get("geometry")):
+            for ring in poly:
+                pts = [(round(p[0], coord_nd), round(p[1], coord_nd)) for p in ring]
+                for a, b in zip(pts, pts[1:]):
+                    if a == b:
+                        continue
+                    k = (a, b) if a < b else (b, a)
+                    s = edge_nodes.get(k)
+                    if s is None:
+                        edge_nodes[k] = n
+                    elif s != n and not isinstance(s, tuple):
+                        edge_nodes[k] = (s, n) if s < n else (n, s)
+    pairs = defaultdict(list)
+    for k, v in edge_nodes.items():
+        if isinstance(v, tuple):
+            pairs[v].append(k)
+    rows = []
+    for (a, b), segs in pairs.items():
+        for line in _chain(segs):
+            path = [[round(x, nd), round(y, nd)] for x, y in simplify(line, tol)]
+            rows.append({"node_a": a, "node_b": b, "path": json.dumps(path, separators=(",", ":"))})
+    return pd.DataFrame(rows, columns=["node_a", "node_b", "path"])

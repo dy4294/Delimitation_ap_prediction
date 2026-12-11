@@ -9,12 +9,13 @@ import streamlit as st
 
 st.set_page_config(page_title="District · AP Delimitation", page_icon="🗺️", layout="wide")
 
-from common import BADGE, config, data_or_stop, data_warnings, rng, scenario_sidebar  # noqa: E402
+from common import BADGE, config, data_or_stop, data_warnings, rng, scenario_sidebar  # noqa: E402,F401
+from delimitation.dashboard import seat_labels  # noqa: E402
 
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
-st.title("District drill-down")
+st.title("District overview")
 st.caption("2011 census mandals and how they fall into the new assembly seats across the simulated legal maps. "
            "A mandal's **main seat** is the seat holding most of its people. Describes possible maps; "
            "it does not recommend any.")
@@ -42,12 +43,13 @@ k[0].metric("Population (2011)", f"{int(d['population']):,}")
 k[1].metric("Assembly seats", int(d["seats"]))
 k[2].metric("Mandals", int(d["mandals"]))
 k[3].metric("Mandals per seat", f"{d['mandals_per_seat']:.1f}")
-k[4].metric("Mandals kept whole", rng(d["kept_whole_mean"], d["kept_whole_p05"], d["kept_whole_p95"]),
-            help="Average across maps, with the 5th–95th percentile range")
-k[5].metric("SC / ST seats", f"{rng(d['sc_seats_mean'], d['sc_seats_p05'], d['sc_seats_p95'])} / "
-                             f"{rng(d['st_seats_mean'], d['st_seats_p05'], d['st_seats_p95'])}",
-            help="Average across maps (5th–95th percentile)")
-st.caption(f"{int(d['maps'])} simulated maps · {src.label() if src else ''}")
+k[4].metric("Mandals kept in one seat", f"{d['kept_whole_mean']:.0f}",
+            help=f"Average across maps; range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} (5th–95th pct)")
+k[5].metric("SC / ST seats", f"{d['sc_seats_mean']:.0f} / {d['st_seats_mean']:.0f}",
+            help="Average across maps (5th–95th percentile in the line below)")
+st.caption(f"Across {int(d['maps'])} simulated maps: mandals kept in one seat "
+           f"{d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f}; SC seats {d['sc_seats_p05']:.0f}–"
+           f"{d['sc_seats_p95']:.0f}; ST seats {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} (5th–95th percentile)")
 st.caption(f"The simulator keeps mandals whole where population allows (2008 Commission practice; rule "
            f"`mandal_surcharge` {BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). "
            f"Mandals bigger than one seat, or cities, are split by necessity. Predicted seats with past votes: "
@@ -85,23 +87,24 @@ else:
     st.caption(f"{len(p)} of {len(pairs)} pairs shown. Pairs that never share a seat are not listed.")
 
 # ---------------------------------------------------------------- one map
-st.subheader("Browse one simulated map")
 maps = D.map_numbers(scenario)
+box = st.expander(f"Advanced: look at one simulated map (of {len(maps)})", expanded=False)
 if maps:
-    n = st.select_slider("Map number", options=maps, value=maps[0])
+    n = box.select_slider("Simulated map", options=maps, value=maps[0], format_func=lambda i: f"{i + 1}")
     one = D.district_map(scenario, code, n)
     if len(one):
+        one["ac_id"] = one["ac_id"].map(lambda x: x.rsplit("-", 1)[0] and f"{pick} {int(x.rsplit('-', 1)[1])}")
         one = one.assign(deviation=one["deviation"] * 100, sc_share=one["sc_share"] * 100,
                          st_share=one["st_share"] * 100)
         cols = [c for c in ("ac_id", "category", "pc_no", "population", "deviation", "sc_share", "st_share",
                             "mandals_count", "mandals") if c in one.columns]
-        st.dataframe(one[cols], hide_index=True, width="stretch", column_config={
+        box.dataframe(one[cols], hide_index=True, width="stretch", column_config={
             "ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no.",
             "population": st.column_config.NumberColumn("Population", format="%d"),
-            "deviation": st.column_config.NumberColumn("vs quota", format="%+.1f%%"),
+            "deviation": st.column_config.NumberColumn("vs average seat", format="%+.1f%%"),
             "sc_share": pct("SC %"), "st_share": pct("ST %"), "mandals_count": "Mandals",
             "mandals": st.column_config.TextColumn("Mandals in the seat (share of mandal if split)", width="large")})
-        st.caption(f"Seat numbers are labels within this map, not official numbers. Tolerance "
-                   f"±{cfg.rule('tolerance'):.0%} {BADGE[cfg.rules['tolerance'].status]}; reservation order "
-                   f"{cfg.rule('reservation_order')} {BADGE[cfg.rules['reservation_order'].status]}. "
-                   f"Map outlines on a map view come next (T6.3).")
+        box.caption(f"Seat numbers are labels within this simulated map, not official numbers. Tolerance "
+                    f"±{cfg.rule('tolerance'):.0%} {BADGE[cfg.rules['tolerance'].status]}; reservation order "
+                    f"{cfg.rule('reservation_order')} {BADGE[cfg.rules['reservation_order'].status]}. "
+                    f"See it on the **Map** page.")

@@ -52,12 +52,13 @@ def scenario_sidebar(D: DashboardData, cfg) -> str:
     if st.session_state.get("scenario") not in scenarios:
         st.session_state["scenario"] = scenarios[0]
     with st.sidebar:
-        scenario = st.selectbox("Scenario", scenarios, key="scenario",
-                                help="Scenarios are defined in config/config.yaml")
-        st.markdown(f"**Config version:** `{cfg.version}`")
-        c = status_counts(cfg)
-        st.markdown(f"**Rules:** {c['CONFIRMED']} confirmed · {c['PENDING']} pending · {c['ASSUMED']} assumed")
-        st.caption(f"Data folder: `{DATA_DIR}`")
+        with st.expander("Run details", expanded=False):
+            scenario = st.selectbox("Scenario", scenarios, key="scenario",
+                                    help="Rule sets defined in config/config.yaml; 'base' is the main one")
+            st.markdown(f"Config version `{cfg.version}`")
+            c = status_counts(cfg)
+            st.markdown(f"Rules: {c['CONFIRMED']} confirmed · {c['PENDING']} pending · {c['ASSUMED']} assumed")
+            st.caption(f"Data folder: `{DATA_DIR}`")
     return scenario
 
 

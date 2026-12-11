@@ -258,3 +258,25 @@ def current_to_new(ns: pd.DataFrame, nodes: pd.DataFrame, names: dict, ac_names:
     out["share_of_2008_ac"] = out["population"] / out.groupby("ac_2008")["population"].transform("sum")
     out["ac_2008_name"] = out["ac_2008"].map(lambda a: ac_names.get(int(a), a) if a.isdigit() else a)
     return out.sort_values(["ac_2008", "population"], ascending=[True, False]).reset_index(drop=True)
+
+
+def seat_lines(borders: pd.DataFrame, ns: pd.DataFrame) -> pd.DataFrame:
+    """Borders between two different predicted seats: district_code (of node_a's seat), seat_a, seat_b, path."""
+    seat = ns.set_index("node_id")["predicted_seat"]
+    x = borders.assign(seat_a=borders["node_a"].map(seat), seat_b=borders["node_b"].map(seat))
+    x = x[x["seat_a"].notna() & x["seat_b"].notna() & (x["seat_a"] != x["seat_b"])].copy()
+    x["district_code"] = x["seat_a"].str.rsplit("-", n=1).str[0]
+    x["district_b"] = x["seat_b"].str.rsplit("-", n=1).str[0]
+    return x[["district_code", "district_b", "seat_a", "seat_b", "path"]].reset_index(drop=True)
+
+
+def located_by_year(mv: pd.DataFrame) -> pd.DataFrame:
+    """Per mandal and election: share of its votes placed in the mandal by name / booth (not constituency average),
+    one column per year (located_2014 ...)."""
+    if "share_placed_by_name" not in mv.columns:
+        return pd.DataFrame(columns=["mandal_code", "election"])
+    m = mv.assign(election=mv["election"] if "election" in mv.columns else "Assembly")
+    w = m.pivot_table(index=["mandal_code", "election"], columns="year", values="share_placed_by_name",
+                      aggfunc="first")
+    w.columns = [f"located_{c}" for c in w.columns]
+    return w.reset_index()

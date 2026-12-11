@@ -441,6 +441,10 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         towns = pd.read_parquet(names_path, columns=["unit_id", "village_town_name"]).set_index("unit_id")
         city_of = dict(zip(wn["node_id"], wn["parent_unit_id"].map(towns["village_town_name"])))
     run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    bpath = silver / "map_node_borders.parquet"
+    if bpath.exists():
+        run.add_input(bpath)
+        run.write_table("predicted_seat_lines", M.seat_lines(pd.read_parquet(bpath), ns).assign(scenario_id=sid))
 
     mv_path = silver / "mandal_votes.parquet"
     if mv_path.exists():
@@ -452,6 +456,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, parties).assign(scenario_id=sid))
         mrec = M.party_record(mv, ["mandal_code"], parties)
         mrec = mrec.merge(info[["mandal_code", "mandal_name"]], on="mandal_code", how="left")
+        mrec = mrec.merge(M.located_by_year(mv), on=["mandal_code", "election"], how="left")
         dcode = nodes.groupby("mandal_2011_code")["district_code"].first()
         mrec["district_code"] = mrec["mandal_code"].map(dcode).map(lambda c: f"LGD-{c}" if pd.notna(c) else None)
         run.write_table("mandal_record", mrec.assign(scenario_id=sid))

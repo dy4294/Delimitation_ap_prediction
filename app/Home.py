@@ -14,7 +14,9 @@ from common import BADGE, config, data_or_stop, data_warnings, fmt, scenario_sid
 from delimitation.dashboard import rule_status_table  # noqa: E402
 
 cfg = config()
-st.title("Andhra Pradesh delimitation — what the new seats could look like")
+st.title("Andhra Pradesh: 175 → 263 assembly seats, 25 → 38 Lok Sabha seats")
+st.page_link("pages/3_Map.py", label="Open the map: new seats, current constituencies and vote share by mandal",
+             icon="🗺️")
 st.caption("Describes and measures possible maps under the 132nd Amendment. It does not recommend boundaries. "
            "Every number shows its scenario, config version and run.")
 

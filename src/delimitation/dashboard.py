@@ -265,6 +265,24 @@ class DashboardData:
         name = city["city"].iloc[0]
         return self.rows("current_to_new", scenario, ac_2008=f"city wards: {name}"), name
 
+    def seat_lines(self, scenario: str, district_code: str | None) -> pd.DataFrame:
+        """Borders between predicted seats (for drawing seat outlines)."""
+        if not self.has("predicted_seat_lines"):
+            return pd.DataFrame()
+        if district_code is None:
+            return self.table("predicted_seat_lines", scenario)
+        return self._q("SELECT * FROM gold.predicted_seat_lines WHERE scenario_id = ? AND (district_code = ? OR "
+                       "district_b = ?)", (scenario, district_code, district_code))
+
+    def ac_names(self) -> dict:
+        """2008 constituency number -> title-case name."""
+        a = self.silver_rows("ac_2008")
+        if a.empty:
+            return {}
+        import re
+        fix = lambda x: re.sub(r"\((sc|st)\)", lambda m: f"({m.group(1).upper()})", str(x).title(), flags=re.I)  # noqa: E731
+        return {int(n): fix(x) for n, x in zip(a["ac_2008_no"], a["ac_name"]) if not pd.isna(n)}
+
     def mandal_record(self, scenario: str, district_code: str | None, party: str, election: str) -> pd.DataFrame:
         if district_code is None:
             return self.rows("mandal_record", scenario, party=party, election=election)
@@ -359,15 +377,54 @@ def share_colour(share, low: str = "#f7fbff", high: str = "#08306b", top: float 
     return [round(x + (y - x) * t) for x, y in zip(a, b)]
 
 
-def view_for(xs: list, ys: list, width_px: int = 900, height_px: int = 680) -> dict:
-    """Centre and zoom that fit the given longitudes / latitudes into a map of this size."""
+def view_for(xs: list, ys: list, width_px: int = 900, height_px: int = 580, pad: float = 1.15) -> dict:
+    """Centre and zoom that fit the given longitudes / latitudes into a deck.gl map of this size
+    (deck.gl / Mapbox zoom 0 = a 512-px world)."""
     import math
     lon_span = max(max(xs) - min(xs), 0.02)
-    lat_span = max(max(ys) - min(ys), 0.02)
-    z_lon = math.log2(width_px * 360 / (256 * lon_span * 1.15))
-    z_lat = math.log2(height_px * 360 / (256 * lat_span * 1.15 / math.cos(math.radians((max(ys) + min(ys)) / 2))))
-    return {"longitude": (min(xs) + max(xs)) / 2, "latitude": (min(ys) + max(ys)) / 2,
-            "zoom": max(5.0, min(13.0, min(z_lon, z_lat)))}
+    lat_mid = (max(ys) + min(ys)) / 2
+    lat_span = max(max(ys) - min(ys), 0.02) / math.cos(math.radians(lat_mid))
+    z_lon = math.log2(width_px * 360 / (512 * lon_span * pad))
+    z_lat = math.log2(height_px * 360 / (512 * lat_span * pad))
+    return {"longitude": (min(xs) + max(xs)) / 2, "latitude": lat_mid, "zoom": max(4.5, min(13.0, min(z_lon, z_lat)))}
+
+
+def class_of(share, breaks: list) -> int | None:
+    """Index of the class a share falls in (0 .. len(breaks)); None if missing."""
+    if share is None or pd.isna(share):
+        return None
+    return sum(1 for b in breaks if share >= b)
+
+
+def class_colour(share, breaks: list, palette: list, no_data: str = "#bdbdbd") -> list:
+    i = class_of(share, breaks)
+    return list(_hex(no_data if i is None else palette[i]))
+
+
+def class_labels(breaks: list) -> list[str]:
+    """['under 30%', '30-40%', ..., '60%+']"""
+    pct = [round(b * 100) for b in breaks]
+    return [f"under {pct[0]}%"] + [f"{a}-{b}%" for a, b in zip(pct, pct[1:])] + [f"{pct[-1]}%+"]
+
+
+def class_style(share, breaks: list, palette: list) -> str:
+    """CSS for a table cell coloured with the same classes as the map."""
+    i = class_of(share, breaks)
+    if i is None:
+        return ""
+    r, g, b = _hex(palette[i])
+    text = "#ffffff" if (0.299 * r + 0.587 * g + 0.114 * b) < 140 else "#111111"
+    return f"background-color: {palette[i]}; color: {text}"
+
+
+COUNT_WORDS = ["Never", "Once", "Twice", "All three"]
+
+
+def count_colour_pal(n, palette: list, no_data: str = "#bdbdbd") -> list:
+    """0..3 -> one of 4 ordinal colours; missing -> grey."""
+    if n is None or pd.isna(n):
+        return list(_hex(no_data))
+    return list(_hex(palette[max(0, min(len(palette) - 1, int(n)))]))
 
 
 def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -> list:

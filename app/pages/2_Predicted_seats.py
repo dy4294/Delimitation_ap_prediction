@@ -12,7 +12,7 @@ import streamlit as st
 st.set_page_config(page_title="Predicted seats · AP Delimitation", page_icon="🗺️", layout="wide")
 
 from common import BADGE, config, data_or_stop, data_warnings, scenario_sidebar  # noqa: E402
-from delimitation.dashboard import share_style  # noqa: E402
+from delimitation.dashboard import seat_labels, share_style  # noqa: E402
 
 cfg = config()
 D = data_or_stop()
@@ -69,13 +69,16 @@ k[2].metric("Mandal parts", int(seats["mandal_parts"].sum()))
 k[3].metric("Typical grouping", f"{seats['p_grouping'].median():.0%}",
             help="Median share of all simulated maps in which a predicted seat's exact mandal grouping appears")
 k[4].metric("Reserved (SC / ST)", f"{int((seats['category'] == 'SC').sum())} / {int((seats['category'] == 'ST').sum())}")
-st.caption(f"Predicted map = simulated map no. {int(seats['map_no'].iloc[0])} · {src.label() if src else ''}")
+st.caption(f"Predicted map: the legal map most similar to all {int(dist['maps'].max())} simulated maps · "
+           f"new-seat numbers are our labels, not official numbers")
+labels = seat_labels(seats, {c: n for n, c in names.items()})
 
 # ---------------------------------------------------------------- seats
 st.subheader("Predicted seats")
 t = seats[["ac_id", "category", "pc_no", "population", "deviation", "mandals", "p_grouping"]].copy()
 t["deviation"] = t["deviation"] * 100
 t["p_grouping"] = t["p_grouping"] * 100
+t["seat_name"] = t["ac_id"].map(lambda x: labels.get(x, x))
 share_col = None
 if party and len(votes):
     v = votes.set_index("ac_id")
@@ -83,10 +86,14 @@ if party and len(votes):
     t[share_col] = t["ac_id"].map(v["share"]) * 100
     t["range (5–95%)"] = [f"{v.at[a, 'share_p05']:.0%}–{v.at[a, 'share_p95']:.0%}" if a in v.index else "—"
                           for a in t["ac_id"]]
-cfg_cols = {"ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no.",
-            "population": st.column_config.NumberColumn("Population", format="%d"),
-            "deviation": st.column_config.NumberColumn("vs quota", format="%+.1f%%"),
-            "mandals": st.column_config.TextColumn("Mandals (share of a mandal if split)", width="large"),
+order = ["seat_name", "category"] + ([share_col, "range (5–95%)"] if share_col else []) + \
+    ["pc_no", "population", "deviation", "p_grouping", "mandals"]
+t = t[[c for c in order if c in t.columns]]
+cfg_cols = {"seat_name": st.column_config.TextColumn("Seat", pinned=True), "category": "Reserved",
+            "pc_no": "Lok Sabha seat no.",
+            "population": st.column_config.NumberColumn("People (2011)", format="localized"),
+            "deviation": st.column_config.NumberColumn("vs average seat", format="%+.1f%%"),
+            "mandals": st.column_config.TextColumn("Mandals (share of a mandal if split)", width="medium"),
             "p_grouping": st.column_config.NumberColumn("Same grouping in", format="%.0f%% of maps")}
 if share_col:
     cfg_cols[share_col] = st.column_config.NumberColumn(f"{party} vote share {label}", format="%.1f%%")
@@ -105,7 +112,7 @@ st.subheader("Mandals")
 m = D.district_mandals(scenario, code)
 pm = D.predicted_mandals(scenario, code).set_index("mandal_code")
 mt = m[["mandal_code", "mandal_name", "population", "p_kept_whole"]].copy()
-mt["predicted seat"] = mt["mandal_code"].map(pm["predicted_seat"])
+mt["predicted seat"] = mt["mandal_code"].map(pm["predicted_seat"]).map(lambda x: labels.get(x, x))
 mt["share in it"] = mt["mandal_code"].map(pm["share_in_predicted_seat"]) * 100
 mt["p_kept_whole"] = mt["p_kept_whole"] * 100
 mcols = {"mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="%d"),

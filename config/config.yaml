@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.15.0"
+version: "0.16.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -131,6 +131,14 @@ party_columns: [TDP, YSRCP, JSP, BJP, INC]
 dashboard:
   default_party: YSRCP
   vote_share_colours: {low: "#f7fbff", high: "#08306b", top_share: 0.70}
+  # Map / table classes (one scale for every party; ColorBrewer sequential, colour-blind safe, never white).
+  # Shares: 7 classes with a hue change at 50% (green below, blue from 50% up) so majorities stand out.
+  share_breaks: [0.30, 0.40, 0.45, 0.50, 0.55, 0.60]
+  share_palette: ["#ffffcc", "#d9f0a3", "#addd8e", "#78c679", "#41b6c4", "#2c7fb8", "#253494"]
+  count_palette: ["#efedf5", "#bcbddc", "#807dba", "#4a1486"]        # never / once / twice / all three
+  no_data_colour: "#bdbdbd"
+  faded_alpha: 90                 # mandals whose votes are mostly a constituency average
+  located_threshold: 0.5          # below this share of votes placed in the mandal -> 'about the constituency average'
 
 blocs:     # last bloc is the log-ratio reference
   - NDA

@@ -1,0 +1,9 @@
+# Dashboard theme: neutral blue (no party colour), no usage statistics, no first-run e-mail prompt.
+[theme]
+primaryColor = "#2c5d8f"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true

@@ -94,3 +94,16 @@ def test_current_to_new_shares_and_city_wards():
     assert five.loc["LGD-1-01", "mandals"] == "Ay" and five["ac_2008_name"].iloc[0] == "Rampur"
     city = c[c.ac_2008 == "city wards: Big City"].set_index("predicted_seat")["share_of_2008_ac"]
     assert city.to_dict() == {"LGD-1-03": 0.75, "LGD-1-02": 0.25}
+
+
+def test_seat_lines_and_located_by_year():
+    borders = pd.DataFrame({"node_a": ["v1", "v2", "v4"], "node_b": ["v2", "v3", "v5"], "path": ["p1", "p2", "p3"]})
+    ns = pd.DataFrame({"node_id": ["v1", "v2", "v3", "v4", "v5"],
+                       "predicted_seat": ["LGD-1-01", "LGD-1-01", "LGD-1-02", "LGD-1-02", "LGD-2-01"]})
+    sl = M.seat_lines(borders, ns)
+    assert sl["path"].tolist() == ["p2", "p3"]                    # v1-v2 lie in the same seat
+    assert sl.iloc[1][["district_code", "district_b"]].tolist() == ["LGD-1", "LGD-2"]
+    mv = pd.DataFrame({"mandal_code": ["A", "A"], "election": "Assembly", "year": [2014, 2019],
+                       "share_placed_by_name": [0.9, 0.2]})
+    loc = M.located_by_year(mv).set_index("mandal_code")
+    assert loc.loc["A", "located_2014"] == 0.9 and loc.loc["A", "located_2019"] == 0.2

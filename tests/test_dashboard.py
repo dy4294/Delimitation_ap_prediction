@@ -150,3 +150,20 @@ def test_map_reads_and_city_constituency():
     assert city == "Big City" and moves["predicted_seat"].tolist() == ["LGD-7-02"]
     moves, city = d.moves_of("base", "5")
     assert city is None and moves["predicted_seat"].tolist() == ["LGD-7-01"]
+
+
+def test_map_classes_zoom_and_seat_names():
+    from delimitation.dashboard import (class_colour, class_labels, class_of, class_style, count_colour_pal,
+                                        seat_labels, view_for)
+    br = [0.30, 0.40, 0.45, 0.50, 0.55, 0.60]
+    pal = ["#ffffcc", "#d9f0a3", "#addd8e", "#78c679", "#41b6c4", "#2c7fb8", "#253494"]
+    assert [class_of(x, br) for x in (0.1, 0.30, 0.499, 0.50, 0.7)] == [0, 1, 3, 4, 6]
+    assert class_of(None, br) is None and class_colour(float("nan"), br, pal, "#bdbdbd") == [189, 189, 189]
+    assert class_labels(br)[0] == "under 30%" and class_labels(br)[4] == "50-55%" and class_labels(br)[-1] == "60%+"
+    assert "color: #ffffff" in class_style(0.65, br, pal) and "color: #111111" in class_style(0.1, br, pal)
+    assert count_colour_pal(3, ["#000000", "#111111", "#222222", "#333333"]) == [51, 51, 51]
+    state = view_for([76.7, 84.8], [12.6, 19.2], 820, 580)
+    assert 5.0 < state["zoom"] < 6.5                      # whole state fits (deck.gl 512-px tiles)
+    seats = pd.DataFrame({"ac_id": ["LGD-745-02", "LGD-506-10"], "category": ["ST", "GEN"]})
+    assert seat_labels(seats, {"LGD-745": "Alluri Sitharama Raju", "LGD-506": "Guntur"}) == {
+        "LGD-745-02": "Alluri Sitharama Raju 2 (ST)", "LGD-506-10": "Guntur 10"}
