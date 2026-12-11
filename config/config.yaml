@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.19.0"
+version: "0.20.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -180,7 +180,9 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
 # only when a setting that stage uses changes; display-only changes (dashboard:) never make results stale.
 results_valid_from:
   default: "0.14.0"
-  mandals: "0.19.0"           # vote guards, NDA bloc, reservation odds, SOP-weighted mandal sets per seat
+  mandals: "0.20.0"           # + possible mandals per Lok Sabha seat, set populations
+  pc_grouping: "0.20.0"       # Lok Sabha seats kept inside one district where practicable (pc_district_preference)
+  reservation: "0.20.0"       # follows the new Lok Sabha grouping
 
 # Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation Act 2002 s.9(1)(a);
 # 2008 Guidelines and Methodology). Every simulated map already meets: district lines, contiguity, villages never
