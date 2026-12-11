@@ -3,11 +3,12 @@ a party or the NDA bloc did in each mandal (2014 / 2019 / 2024). Reads batch out
 stage `mandals`); the page only filters, labels and colours. Displays only.
 
 Design rules on this page (team review 2026-12-11):
-- Neutral: opens on the new seats, no party picked; one colour scale for every party; seat colours are muted.
+- Neutral: every party uses the same colours and rules; opens on YSRCP majorities (owner's choice, internal tool).
+- Story: one headline line above the map (what changes / past votes / how sure), panel in the same order.
 - Honest: a party that was not on the ballot is shown as such (never as 0%); mandal-years with too few votes counted
   are left out; estimates are dotted; patterns need 2+ elections; reservation always carries 'x of N maps'; the map
   canvas carries its own label so screenshots keep it.
-- Fits 1440x900: one toolbar row, no notices above the map, the map fully above the fold.
+- Fits 1440x900: notices are a footnote under the legend, never boxes above the map.
 """
 from __future__ import annotations
 
@@ -458,7 +459,7 @@ if code:
             r = seat_by_id.loc[s]
             res = (r.get("maps_sc", 0) or 0) + (r.get("maps_st", 0) or 0)
             tot_ = r.get("maps_total", 0) or 0
-            return f"{n} GEN?" if tot_ and res >= 0.2 * tot_ else n   # general here, reserved on >=20% of maps
+            return n                                                 # general here (odds are in the panel)
         return f"{n} {cat}" + ("" if k is None or k >= 0.8 * tot else "?")
     sv = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
     # labels are placed in screen pixels at the zoom the map opens with (seat labels 14px bold, names 11px)
@@ -594,12 +595,12 @@ elif mode == "Times first":
               "".join(theme.chip(c, w) for c, w in zip(CPAL, FREQ_WORDS)) +
               theme.chip(NODATA, f"under {MIN_YEARS} elections / no data"))
 else:
-    legend = "<b>Each colour is one new seat</b> (touching seats never share a colour)"
-if mode != "New seats" and not show_odds:
+    legend = "<b>New seats</b> (one colour per seat)"
+if mode != "New seats" and not show_odds and any(est.get(m) for m in mand["mandal_code"]):
     legend += ("<span><span class='ta-chip' style='background:radial-gradient(#1d2939 30%,transparent 32%) 0 0/6px "
                "6px,#e4e7ec'></span>dots = estimate</span>")
 if code:
-    legend += "<span><b>12 SC</b> seat label, reserved here · <b>?</b> reservation uncertain</span>"
+    legend += "<span><b>12 SC</b> = seat reserved SC on this map · <b>?</b> = reserved on fewer than 80% of maps</span>"
 legend += (theme.chip("transparent", "seat border" if code else "district border",
                       "border:0;border-top:3px solid #101828;height:0;border-radius:0") +
            (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #465fff;height:0;"
@@ -625,12 +626,62 @@ elif sel_ac and len(scope_rec) and selected is not None:
     scope_rec, scope_name = (scope_rec[scope_rec["mandal_code"].isin(set(areas.loc[selected, "mandal_code"]))],
                              ac_text(sel_ac))
 
+# ---------------------------------------------------------------- story strip: one line, three beats
+def _today_seats(dcode) -> int:
+    if not len(ctn):
+        return 0
+    return int((main_d["district_code"] == dcode).sum())
+
+
+def comes_from(sid, top=3) -> list[tuple[str, float]]:
+    """Today's constituencies whose people make up the new seat, largest first: [(name, share of the seat)]."""
+    if not len(ctn) or sid not in seat_by_id.index:
+        return []
+    c = ctn[ctn["predicted_seat"] == sid].groupby("ac_2008")["population"].sum().sort_values(ascending=False)
+    tot = float(seat_by_id.loc[sid, "population"]) or float(c.sum()) or 1.0
+    return [(ac_text(a), float(v) / tot) for a, v in c.head(top).items()]
+
+
+def story_line() -> str:
+    illu = f"illustrative map, 1 of {n_maps} simulated" if n_maps else "illustrative map"
+    if seat_pick != "—" and seat_pick in seat_by_id.index:
+        s_ = seat_by_id.loc[seat_pick]
+        src = comes_from(seat_pick, 2)
+        frm = " and ".join(f"<b>{n}</b> ({sh:.0%})" for n, sh in src)
+        seen_ = s_.get("maps_with_grouping")
+        sure = (f"This exact set of mandals is a seat in <b>{int(seen_)} of {n_maps}</b> maps."
+                if not pd.isna(seen_) and n_maps else "")
+        return (f"<b>{labels.get(seat_pick, seat_pick).split(' (')[0]}</b> · {int(s_['population']) / 1000:,.0f}k "
+                f"people" + (f", mostly from today's {frm}" if frm else "") + f". {sure}")
+    if code:
+        today = _today_seats(code)
+        dr = dist[dist["district_code"] == code]
+        sc_ = st_ = None
+        if len(dr):
+            sc_, st_ = dr.iloc[0].get("sc_seats_mean"), dr.iloc[0].get("st_seats_mean")
+        res_ = (f" · reserved on average {sc_:.1f} SC, {st_:.1f} ST across maps"
+                if sc_ is not None and not pd.isna(sc_) else "")
+        return (f"<b>{SHORT.get(pick, pick)}</b>: <b>{len(seats)}</b> new Assembly seats" +
+                (f" (about {today} today)" if today else "") + res_ + f" · {illu}. Click a seat for its story.")
+    cur = cfg.rules.get("seats_ac_current")
+    ls_cur = cfg.rules.get("seats_ls_current")
+    hd = D.headline(scenario)
+    return (f"<b>Andhra Pradesh</b>: {cur.value if cur else '175'} → <b>{len(all_seats)}</b> Assembly seats" +
+            (f" · {ls_cur.value if ls_cur else 25} → <b>{hd['seats_pc']}</b> Lok Sabha" if hd.get("seats_pc") else "")
+            + f" · {len(names)} districts · {illu}. Pick a district or search a constituency.")
+
+
+foot = " ".join(t_ for t_, _ in notices)
+st.markdown(f"<div class='ta-story'>{story_line()}</div>", unsafe_allow_html=True)
+
 # ---------------------------------------------------------------- map + side panel
 main = st.container(key="mainrow")
 left, right = main.columns([3.2, 1.1], gap="small")
 with left:
     with st.container(border=True, key="card_map"):
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
+        if foot:
+            st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)
         try:
             st.pydeck_chart(deck, height=530 if not code else 505, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
@@ -638,14 +689,6 @@ with left:
 
 with right:
     with st.container(border=True, key="card_panel", height=596):
-        for text, tone in notices:
-            theme.alert(text, tone)
-        if code:
-            st.toggle("Mandal names on the map", value=True, key="mandal_names")
-            st.selectbox("Current constituency (2008)", ["—"] + ac_opts, key="ac_2008_pick",
-                         format_func=lambda a: "All" if a == "—" else ac_text(a))
-            st.selectbox("New seat", ["—"] + seat_ids, key="seat_pick",
-                         format_func=lambda s: "All" if s == "—" else labels.get(s, s).split(" (")[0])
         if seat_pick != "—" and seat_pick in seat_by_id.index:
             s = seat_by_id.loc[seat_pick]
             cat, k, tot = reserved_odds(s)
@@ -665,7 +708,13 @@ with right:
             elif s.get("maps_total"):
                 kr = int((s.get("maps_sc") or 0) + (s.get("maps_st") or 0))
                 rows.insert(1, ("Area reserved (SC/ST) in", f"{kr} of {int(s['maps_total'])} maps"))
-            st.markdown(theme.kv_html(rows), unsafe_allow_html=True)
+            src = comes_from(seat_pick)
+            if src:
+                st.markdown("<div class='ta-label' style='margin-top:6px'>1 · Where its people live today</div>" +
+                            "".join(theme.bar_html(n, round(100 * sh), 100, "#465fff", "%") for n, sh in src),
+                            unsafe_allow_html=True)
+            st.markdown("<div class='ta-label' style='margin-top:10px'>Key facts</div>" + theme.kv_html(rows),
+                        unsafe_allow_html=True)
             if party and D.has("predicted_seat_votes"):
                 allv = D.rows("predicted_seat_votes", scenario, ac_id=seat_pick, party=party, election=election)
                 if len(allv):
@@ -681,24 +730,32 @@ with right:
                             why = ("too few votes" if cov is not None and not pd.isna(cov)
                                    and cov < float(VQ.get("min_seat_coverage", 0.8)) else "not on ballot / no data")
                             vrows.append((str(int(r.year)), f"<span style='color:#667085'>{why}</span>"))
-                    st.markdown(f"<div class='ta-label' style='margin-top:10px'>{plab(party)} · {election} vote share "
-                                f"on this seat's area</div>" + theme.kv_html(vrows), unsafe_allow_html=True)
+                    st.markdown(f"<div class='ta-label' style='margin-top:10px'>2 · Past votes on this area: "
+                                f"{plab(party)} share, {election}</div>" + theme.kv_html(vrows),
+                                unsafe_allow_html=True)
                     st.caption("Range (full runs only): the same area across all simulated maps; boundary variation "
                                "only, not vote uncertainty.")
+            if len(my_combos) or p_in:
+                core = sum(1 for v in p_in.values() if v >= 0.9) if p_in else 0
+                st.markdown("<div class='ta-label' style='margin-top:12px'>3 · How sure are we</div>"
+                            f"<div class='ta-note'>{core} mandal{'s are' if core != 1 else ' is'} in this seat on 9 "
+                            f"in 10 maps; the rest change from map to map.</div>", unsafe_allow_html=True)
+            opts_box = st.expander("Other possible mandal sets and chances", expanded=False) \
+                if (len(my_combos) or p_in) else st.container()
             if len(my_combos):
-                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Possible sets of mandals for the "
-                            f"{around(seat_pick)} · chance under the Commission's guidelines</div>",
-                            unsafe_allow_html=True)
+                opts_box.markdown(f"<div class='ta-label'>Possible sets of mandals for the "
+                                  f"{around(seat_pick)} · chance under the Commission's guidelines</div>",
+                                  unsafe_allow_html=True)
                 shown_set = seat_by_id.loc[seat_pick].get("shown_set") if "shown_set" in seat_by_id else None
                 pct_ = lambda x: "<1%" if 0 < x < 0.005 else f"{x:.0%}"  # noqa: E731
                 optlab = {int(r.option): f"{pct_(getattr(r, 'p_sop', r.p))} · " + " + ".join(
                     mname(m) for m in r.mandal_codes.split(";")) + ("  ◀ on the map" if r.mandal_codes == shown_set
                                                                      else "")
                           for r in my_combos.itertuples()}
-                st.radio("Option", list(optlab), key=COMBO_KEY, format_func=lambda k: optlab[k],
+                opts_box.radio("Option", list(optlab), key=COMBO_KEY, format_func=lambda k: optlab[k],
                          label_visibility="collapsed")
                 rest = 1 - float(my_combos["p_sop" if "p_sop" in my_combos else "p"].sum())
-                st.caption("Orange outline on the map = the chosen option. Chances weight each simulated map by how "
+                opts_box.caption("Orange outline on the map = the chosen option. Chances weight each simulated map by how "
                            "well it follows the guidelines (whole mandals, compact, balanced); see the tab." +
                            (f" Other, rarer sets: {rest:.0%} of maps." if rest > 0.005 else ""))
             if p_in:
@@ -707,19 +764,19 @@ with right:
                                               "%") for m, p in srt_[:12])
                 sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
                 sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {getattr(r, 'p_sop', r.p):.0%}" for r in sz.itertuples())
-                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Chance of each mandal being in it</div>"
+                opts_box.markdown(f"<div class='ta-label' style='margin-top:12px'>Chance of each mandal being in it</div>"
                             f"{bars}" +
                             (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
                             unsafe_allow_html=True)
                 if mode != "New seats":
-                    st.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
+                    opts_box.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
             shown_txt = re.sub(r" H/[Oo][^;(]*", "", str(s["mandals"]))
             st.caption(f"On the shown map: {shown_txt} (share of a mandal when split)")
             st.button("Clear selection", on_click=clear_selection, key="clear_seat", width="stretch")
         elif sel_ac:
             st.markdown(f"<div class='ta-eyebrow'>Current constituency (2008)</div><div class='ta-card-title'>"
                         f"{ac_text(sel_ac)}</div>", unsafe_allow_html=True)
-            st.caption("Purple outline. Where its people go: tab *Current constituency → new seats* below.")
+            st.caption("Purple outline. Where its people go: tab *Today → new seats* below.")
             st.button("Clear selection", on_click=clear_selection, key="clear_ac", width="stretch")
         else:
             st.markdown(f"<div class='ta-eyebrow'>{'District' if code else 'State'}</div>"
@@ -728,20 +785,23 @@ with right:
                         unsafe_allow_html=True)
             st.caption("Click the map or search to select a seat.")
             if code and len(seats):
-                rows_ = []
-                for r in seats.sort_values("ac_id").itertuples():
-                    cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "GEN"
-                    if cat in ("SC", "ST"):
-                        _c, kk, tt = reserved_odds(seat_by_id.loc[r.ac_id])
-                        cat += f" ({kk}/{tt})" if kk is not None else ""
-                    elif getattr(r, "maps_total", 0):
-                        kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0))
-                        cat += f" ({kr}/{int(r.maps_total)} res.)" if kr else ""
-                    rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0],
-                                  f"{cat} · {int(r.population) / 1000:.0f}k"))
-                st.markdown("<div class='ta-label' style='margin-top:10px'>Seats on the shown map (reservation · "
-                            "people; 'res.' = maps where a general seat's area is reserved)</div>" +
-                            theme.kv_html(rows_), unsafe_allow_html=True)
+                with st.expander(f"All {len(seats)} seats on the shown map", expanded=False):
+                  rows_ = []
+                  for r in seats.sort_values("ac_id").itertuples():
+                      cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "GEN"
+                      if cat in ("SC", "ST"):
+                          _c, kk, tt = reserved_odds(seat_by_id.loc[r.ac_id])
+                          cat += f" ({kk}/{tt})" if kk is not None else ""
+                      elif getattr(r, "maps_total", 0):
+                          kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0))
+                          cat += f" ({kr}/{int(r.maps_total)} res.)" if kr else ""
+                      rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0],
+                                    f"{cat} · {int(r.population) / 1000:.0f}k"))
+                  st.markdown("<div class='ta-label' style='margin-top:10px'>Seats on the shown map (reservation · "
+                              "people; 'res.' = maps where a general seat's area is reserved)</div>" +
+                              theme.kv_html(rows_), unsafe_allow_html=True)
+        if code:
+            st.toggle("Mandal names on the map", value=True, key="mandal_names")
         # distribution of the scope, matching the colour mode, weighted by people
         if len(scope_rec) and mode != "New seats":
             pop = scope_rec["mandal_code"].map(mpop).fillna(0)
@@ -777,8 +837,8 @@ with right:
                                          f"estimates (dotted)."), unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- details below the map
-tab_m, tab_odds, tab_ac, tab_about = st.tabs(["Mandals", "Possible mandal sets per seat",
-                                               "Current constituency → new seats", "About this map"])
+tab_m, tab_odds, tab_ac, tab_about = st.tabs(["Mandal results", "Seat options", "Today → new seats",
+                                               "About"])
 with tab_odds:
     if not code or combos_d.empty:
         st.info("Pick a district under **Area** to see, for each new seat, the possible sets of mandals and how "
@@ -903,7 +963,7 @@ more than half of valid votes in the mandal: all three blue, two orange, one yel
 than three elections of usable data are counted over those (the tooltip says "of 2"). 2024 Assembly is the \
 constituency result spread over its mandals (dotted).
 - **Chance per mandal**: select a seat (with *New seats*) to colour each mandal by its chance of being in that seat across \
-the simulated maps; the tab *Possible mandal sets per seat* lists, per seat, the mandals always in it and the possible ones.
+the simulated maps; the tab *Seat options* lists, per seat, the mandals always in it and the possible ones.
 - **Times first**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
 every time / most / some / never. "First" = most votes among the named parties and more than all other parties \
 combined. **NDA** = TDP + JSP + BJP in years they fought together (2014, 2024).

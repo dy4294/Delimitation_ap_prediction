@@ -193,4 +193,5 @@ def rng(mean, lo, hi, digits=1) -> str:
     """'4.9 (3–6)': mean with the 5th–95th percentile range (golden rule 5)."""
     if mean is None or pd.isna(mean):
         return "—"
-    return f"{mean:.{digits}f} ({lo:.0f}–{hi:.0f})"
+    from delimitation.allocation import round_half_up
+    return f"{mean:.{digits}f} ({round_half_up(lo)}–{round_half_up(hi)})"

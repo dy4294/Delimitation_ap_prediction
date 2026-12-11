@@ -48,7 +48,7 @@ theme.stats([
      "note": f"{d['mandals_per_seat']:.1f} mandals per seat"},
     {"label": "Mandals kept in one seat", "value": f"{d['kept_whole_mean']:.0f} of {int(d['mandals'])}",
      "icon": "district", "note": f"range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} across maps"},
-    {"label": "Reserved seats", "value": f"{d['sc_seats_mean']:.0f} SC · {d['st_seats_mean']:.0f} ST",
+    {"label": "Reserved seats", "value": f"{d['sc_seats_mean']:.1f} SC · {d['st_seats_mean']:.1f} ST",
      "icon": "shield", "note": f"SC {d['sc_seats_p05']:.0f}–{d['sc_seats_p95']:.0f} · "
                                f"ST {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} across maps"},
 ])

@@ -64,6 +64,9 @@ div.st-key-card_toolbar { container-type: inline-size; }
   div[data-testid="stButtonGroup"] > div { flex-wrap: nowrap; }
   div[data-testid="stButtonGroup"] button { padding: 0 8px; font-size: 13px; }
 }
+/* story strip: the one-line headline above the map */
+.ta-story { background:#f0f3ff; border:1px solid #dde3ff; border-radius:10px; padding:8px 14px; margin:2px 0 10px;
+            font-size:14px; color:#1d2939; line-height:1.45; }
 /* map card: keep the legend clear of the map's own buttons; label inside the map that a screenshot keeps */
 div.st-key-card_map .ta-legend { padding-right: 72px; }
 div.st-key-card_map [data-testid="stDeckGlJsonChart"] { position: relative; }
