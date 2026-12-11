@@ -12,6 +12,7 @@ Design rules on this page (team review 2026-12-11):
 from __future__ import annotations
 
 import json
+import math
 import re
 
 import pandas as pd
@@ -464,9 +465,23 @@ if code:
         big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
-        xs_ = [p[0] for ring in areas["polygon"] for p in ring]
-        thr = 0.08 * max(max(xs_) - min(xs_), 0.2)          # names closer than ~8% of the width to a seat label go
-        ml = ml[[all(abs(x - a) > thr or abs(y - b) > thr * 0.6 for a, b in sv.values) for x, y in ml["p"]]]
+        # declutter in screen pixels at the zoom the map opens with (labels: seat 14px bold, names 11px, 14px below)
+        fz = areas[selected] if selected is not None else areas
+        fpts = [p for ring in fz["polygon"] for p in ring]
+        z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=540,
+                     pad=1.35 if selected is not None else 1.12)["zoom"]
+        ppd = 512 * 2 ** z / 360
+        lat0 = sum(p[1] for p in fpts) / len(fpts)
+        kx, ky = ppd, ppd / math.cos(math.radians(lat0))
+        boxes = [(a * kx, -b * ky, (len(seat_tag(sid)) * 8.6) / 2 + 6, 12) for sid, (a, b) in sv.items()]
+        keep_rows = []
+        for (x, y), t in zip(ml["p"], ml["t"]):
+            cx, cy, hw, hh = x * kx, -y * ky + 14, len(t) * 6.6 / 2 + 3, 8
+            ok = all(abs(cx - bx) > hw + bw or abs(cy - by) > hh + bh for bx, by, bw, bh in boxes)
+            if ok:
+                boxes.append((cx, cy, hw, hh))
+            keep_rows.append(ok)
+        ml = ml[keep_rows]
         layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
                                 get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
                                 get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
@@ -607,7 +622,7 @@ with right:
             st.selectbox("Current constituency (2008)", ["—"] + ac_opts, key="ac_2008_pick",
                          format_func=lambda a: "All" if a == "—" else ac_text(a))
             st.selectbox("New seat", ["—"] + seat_ids, key="seat_pick",
-                         format_func=lambda s: "All" if s == "—" else labels.get(s, s))
+                         format_func=lambda s: "All" if s == "—" else labels.get(s, s).split(" (")[0])
         if seat_pick != "—" and seat_pick in seat_by_id.index:
             s = seat_by_id.loc[seat_pick]
             cat, k, tot = reserved_odds(s)
@@ -652,7 +667,8 @@ with right:
                             f"{around(seat_pick)} · chance under the Commission's guidelines</div>",
                             unsafe_allow_html=True)
                 shown_set = seat_by_id.loc[seat_pick].get("shown_set") if "shown_set" in seat_by_id else None
-                optlab = {int(r.option): f"{getattr(r, 'p_sop', r.p):.0%} · " + " + ".join(
+                pct_ = lambda x: "<1%" if 0 < x < 0.005 else f"{x:.0%}"  # noqa: E731
+                optlab = {int(r.option): f"{pct_(getattr(r, 'p_sop', r.p))} · " + " + ".join(
                     mname(m) for m in r.mandal_codes.split(";")) + ("  ◀ on the map" if r.mandal_codes == shown_set
                                                                      else "")
                           for r in my_combos.itertuples()}
@@ -692,7 +708,10 @@ with right:
                 rows_ = []
                 for r in seats.sort_values("ac_id").itertuples():
                     cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "GEN"
-                    if cat == "GEN" and getattr(r, "maps_total", 0):
+                    if cat in ("SC", "ST"):
+                        _c, kk, tt = reserved_odds(seat_by_id.loc[r.ac_id])
+                        cat += f" ({kk}/{tt})" if kk is not None else ""
+                    elif getattr(r, "maps_total", 0):
                         kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0))
                         cat += f" ({kr}/{int(r.maps_total)} res.)" if kr else ""
                     rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0],
@@ -713,7 +732,8 @@ with right:
                 head = f"People in {scope_name} by {plab(party)} share · {year} {election}"
             elif mode == "Majorities":
                 ns = [maj_class(m) for m in scope_rec["mandal_code"]]
-                parts = [(f"{MAJ_WORDS[n]} · {sum(c == n for c in ns)} mandals", MAJ[n],
+                parts = [(f"{MAJ_WORDS[n]} · {sum(c == n for c in ns)} mandal" +
+                          ("" if sum(c == n for c in ns) == 1 else "s"), MAJ[n],
                           float(pop[[c == n for c in ns]].sum())) for n in (3, 2, 1, 0)]
                 parts.append((f"no data · {sum(c is None for c in ns)}", NODATA,
                               float(pop[[c is None for c in ns]].sum())))

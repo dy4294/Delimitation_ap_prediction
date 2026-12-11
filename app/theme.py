@@ -48,6 +48,7 @@ CSS = """
   div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
   div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: calc(50% - 1rem) !important; }
   div.st-key-mainrow div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 100% !important; }
+  div[data-testid="stButtonGroup"] > div { flex-wrap: wrap; row-gap: 4px; }
 }
 /* map card: keep the legend clear of the map's own buttons; label inside the map that a screenshot keeps */
 div.st-key-card_map .ta-legend { padding-right: 72px; }

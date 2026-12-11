@@ -122,7 +122,8 @@ cfg_cols = {"seat_name": st.column_config.TextColumn("Seat (reservation: maps wh
             "p_grouping": st.column_config.TextColumn("This mandal set forms a seat in")}
 if share_col:
     cfg_cols[share_col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.0f%%")
-    styled = t.style.map(lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[share_col])
+    styled = (t.style.map(lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[share_col])
+              .format(na_rep="—", subset=[c for c in (share_col, "votes usable") if c in t.columns]))
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{plab} share of valid votes, {label}, re-counted on the seat from its mandals; empty where under "
                f"{float(VQ.get('min_seat_coverage', 0.8)):.0%} of the seat's people have usable votes or the party "
@@ -167,7 +168,8 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
                  "rest is the constituency's votes shared out by adults, so it shows the constituency average")
     mt = mt.sort_values(["new seat", "population"], ascending=[True, False])
     styled = mt.drop(columns=["mandal_code"]).style.map(
-        lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[col])
+        lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[col]).format(
+        na_rep="—", subset=[col])
     st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "

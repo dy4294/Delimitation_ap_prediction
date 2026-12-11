@@ -111,6 +111,6 @@ if maps:
             "mandals": st.column_config.TextColumn("Mandals in the seat (share of mandal if split)", width="large")})
         box.caption(f"Seat numbers are labels within this simulated map, not official numbers. Tolerance "
                     f"±{cfg.rule('tolerance'):.0%} {BADGE[cfg.rules['tolerance'].status]}; reservation order "
-                    f"{str(cfg.rule('reservation_order')).replace('_', ' ').replace('ST first', 'ST seats first').lower()} "
+                    f"{'ST seats first, then SC' if str(cfg.rule('reservation_order')).upper().startswith('ST') else 'SC seats first, then ST'} "
                     f"{BADGE[cfg.rules['reservation_order'].status]}. "
                     f"See it on the **Map** page.")
