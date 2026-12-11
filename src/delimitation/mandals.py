@@ -254,6 +254,25 @@ def seat_mandal_odds(pred: pd.DataFrame, ms: pd.DataFrame) -> tuple[pd.DataFrame
             sizes.sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
 
 
+def seat_combos(pred: pd.DataFrame, ms: pd.DataFrame, top: int = 10) -> pd.DataFrame:
+    """The possible SETS of mandals that form each new seat, with how often each set appears across all simulated maps.
+    The seat is followed by its anchor (largest) mandal; a mandal belongs to the seat where most of its people are.
+    Returns ac_id, option (1 = most common), mandal_codes (';'-joined, sorted), n_mandals, maps, p (top options only)."""
+    a = pred[["ac_id", "anchor"]].merge(
+        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
+    n_maps = a.groupby("ac_id")["map_no"].nunique()
+    members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
+    j = a[["ac_id", "map_no", "seat_m"]].merge(members, on=["map_no", "seat_m"])
+    sets = j.groupby(["ac_id", "map_no"])["mandal_code"].agg(lambda x: ";".join(sorted(set(x)))).rename(
+        "mandal_codes").reset_index()
+    c = sets.groupby(["ac_id", "mandal_codes"])["map_no"].nunique().rename("maps").reset_index()
+    c["p"] = c["maps"] / c["ac_id"].map(n_maps)
+    c["n_mandals"] = c["mandal_codes"].str.count(";") + 1
+    c = c.sort_values(["ac_id", "maps", "mandal_codes"], ascending=[True, False, True])
+    c["option"] = c.groupby("ac_id").cumcount() + 1
+    return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p"]].reset_index(drop=True)
+
+
 def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
     """Long table: per predicted seat, year and party, the share on the predicted map plus a 5-95% range across all
     maps (share of the seat that holds the predicted seat's largest mandal on each map)."""

@@ -167,3 +167,12 @@ def test_seat_mandal_odds_and_sizes():
     o = odds.set_index("mandal_code")["p_in_seat"]
     assert o["A"] == 1.0 and o["B"] == 0.5 and o["C"] == 0.5
     assert sizes.set_index("n_mandals")["p"].to_dict() == {2: 1.0}
+
+
+def test_seat_combos_lists_possible_mandal_sets_with_chances():
+    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["A"]})
+    ms = pd.DataFrame({"map_no": [0, 0, 0, 1, 1, 1, 2, 2, 2], "mandal_code": ["A", "B", "C"] * 3,
+                       "ac_id": ["S", "S", "T", "S", "T", "S", "S", "S", "T"]})
+    c = M.seat_combos(pred, ms)
+    assert c[["option", "mandal_codes", "maps"]].values.tolist() == [[1, "A;B", 2], [2, "A;C", 1]]
+    assert abs(c.loc[0, "p"] - 2 / 3) < 1e-9 and c.loc[0, "n_mandals"] == 2

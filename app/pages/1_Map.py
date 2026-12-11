@@ -271,11 +271,29 @@ odds_d = D.rows("seat_mandal_odds", scenario, district_code=code) if code and D.
     else pd.DataFrame()
 sizes_d = D.rows("seat_size_odds", scenario, district_code=code) if code and D.has("seat_size_odds") \
     else pd.DataFrame()
+combos_d = D.rows("seat_combos", scenario, district_code=code) if code and D.has("seat_combos") else pd.DataFrame()
 p_in = {}
 if seat_pick != "—" and len(odds_d):
     p_in = dict(zip(odds_d.loc[odds_d["ac_id"] == seat_pick, "mandal_code"],
                     odds_d.loc[odds_d["ac_id"] == seat_pick, "p_in_seat"]))
 show_odds = mode == "New seats" and bool(p_in)
+anchor_of = dict(zip(all_seats["ac_id"], all_seats["anchor"])) if "anchor" in all_seats else {}
+
+
+def around(sid) -> str:
+    """Seats are not fixed: name a seat by the mandal it always forms around."""
+    a = anchor_of.get(sid)
+    return f"seat around {mnames.get(a, a).title()}" if a else labels.get(sid, sid)
+
+
+my_combos = combos_d[combos_d["ac_id"] == seat_pick].sort_values("option") if len(combos_d) and seat_pick != "—" \
+    else pd.DataFrame()
+opt = st.session_state.get("combo_pick")
+combo_set = set()
+if len(my_combos):
+    if opt not in list(my_combos["option"]):
+        opt = int(my_combos["option"].iloc[0])
+    combo_set = set(my_combos.loc[my_combos["option"] == opt, "mandal_codes"].iloc[0].split(";"))
 
 
 def odds_class(p) -> int:
@@ -422,6 +440,10 @@ if seat_pick != "—" and len(all_lines):
     own = own.assign(p=own["path"].map(json.loads))
     layers.append(pdk.Layer("PathLayer", id="seat_selected", data=own[["p"]], get_path="p",
                             get_color=[70, 95, 255, 255], width_min_pixels=4))
+if combo_set and len(ms):
+    cs = ms[ms["mandal_code"].isin(combo_set)]
+    layers.append(pdk.Layer("PathLayer", id="combo_outline", data=cs[["polygon"]], get_path="polygon",
+                            get_color=[217, 119, 6, 255], width_min_pixels=3.2))
 if sel_ac and sel_ac.isdigit():
     ashape = D.map_acs([int(sel_ac)])
     if len(ashape):
@@ -474,8 +496,10 @@ if mode != "New seats" and not show_odds:
                "6px,#e4e7ec'></span>dots = estimate</span>")
 legend += (theme.chip("transparent", "seat border" if code else "district border",
                       "border:0;border-top:3px solid #101828;height:0;border-radius:0") +
-           (theme.chip("transparent", "selected seat", "border:0;border-top:3px solid #465fff;height:0;"
-                                                       "border-radius:0") if seat_pick != "—" else "") +
+           (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #465fff;height:0;"
+                                                                   "border-radius:0") if seat_pick != "—" else "") +
+           (theme.chip("transparent", f"option {opt} mandals", "border:0;border-top:3px solid #d97706;height:0;"
+                                                               "border-radius:0") if combo_set else "") +
            (theme.chip("transparent", "current constituency", "border:0;border-top:3px solid #d92d20;height:0;"
                                                               "border-radius:0") if sel_ac else ""))
 
@@ -544,14 +568,25 @@ with right:
                                 f"on this seat's area</div>" + theme.kv_html(vrows), unsafe_allow_html=True)
                     st.caption("Range (full runs only): the same area across all simulated maps; boundary variation "
                                "only, not vote uncertainty.")
+            if len(my_combos):
+                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Possible sets of mandals for the "
+                            f"{around(seat_pick)} ({n_maps} maps)</div>", unsafe_allow_html=True)
+                optlab = {int(r.option): f"{r.p:.0%} · " + " + ".join(mnames.get(m, m).title()
+                                                                   for m in r.mandal_codes.split(";"))
+                          for r in my_combos.itertuples()}
+                st.radio("Option", list(optlab), key="combo_pick", format_func=lambda k: optlab[k],
+                         label_visibility="collapsed")
+                rest = 1 - float(my_combos["p"].sum())
+                st.caption("Orange outline on the map = the chosen option." +
+                           (f" Other, rarer sets: {rest:.0%} of maps." if rest > 0.005 else ""))
             if p_in:
                 srt_ = sorted(p_in.items(), key=lambda kv: -kv[1])
                 bars = "".join(theme.bar_html(mnames.get(m, m).title()[:14], round(100 * p), 100, OPAL[odds_class(p)],
                                               "%") for m, p in srt_[:12])
                 sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
                 sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {r.p:.0%}" for r in sz.itertuples())
-                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Mandals that can make up this seat "
-                            f"(chance, {n_maps} maps)</div>{bars}" +
+                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Chance of each mandal being in it</div>"
+                            f"{bars}" +
                             (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
                             unsafe_allow_html=True)
                 if mode != "New seats":
@@ -603,32 +638,28 @@ with right:
                                          f"estimates (dotted)."), unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- details below the map
-tab_m, tab_odds, tab_ac, tab_about = st.tabs(["Mandals", "Seat odds: possible mandals per seat",
+tab_m, tab_odds, tab_ac, tab_about = st.tabs(["Mandals", "Possible mandal sets per seat",
                                                "Current constituency → new seats", "About this map"])
 with tab_odds:
-    if not code or odds_d.empty:
-        st.info("Pick a district under **Area** to see, for each new seat, which mandals can make it up and how "
-                "likely each is." + ("" if D.has("seat_mandal_odds") else " (Run the mandals step to build them.)"))
+    if not code or combos_d.empty:
+        st.info("Pick a district under **Area** to see, for each new seat, the possible sets of mandals and how "
+                "often each appears." + ("" if D.has("seat_combos") else " (Run the mandals step to build them.)"))
     else:
         rows = []
-        for sid in sorted(odds_d["ac_id"].unique(), key=lambda x: int(x.rsplit("-", 1)[1])):
-            o = odds_d[odds_d["ac_id"] == sid].sort_values("p_in_seat", ascending=False)
-            sz = sizes_d[sizes_d["ac_id"] == sid] if len(sizes_d) else sizes_d
-            usual = sz.sort_values("p", ascending=False).iloc[0] if len(sz) else None
-            rows.append({"New seat": labels.get(sid, sid),
-                         "Mandals (usual)": f"{int(usual.n_mandals)} ({usual.p:.0%} of maps)" if usual is not None
-                         else "—",
-                         "Always in it": ", ".join(mnames.get(m, m).title() for m, p in zip(o["mandal_code"],
-                                                                                         o["p_in_seat"]) if p >= 0.999),
-                         "Possible (chance)": ", ".join(f"{mnames.get(m, m).title()} {p:.0%}" for m, p in
-                                                        zip(o["mandal_code"], o["p_in_seat"]) if p < 0.999)})
+        for sid in sorted(combos_d["ac_id"].unique(), key=lambda x: int(x.rsplit("-", 1)[1])):
+            for r in combos_d[combos_d["ac_id"] == sid].sort_values("option").itertuples():
+                rows.append({"Seat": f"{labels.get(sid, sid).split(' (')[0]} · {around(sid)}", "Option": int(r.option),
+                             "Chance": r.p * 100, "Mandals": int(r.n_mandals),
+                             "Set of mandals": " + ".join(mnames.get(m, m).title() for m in r.mandal_codes.split(";"))})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
-            "Always in it": st.column_config.TextColumn(width="medium"),
-            "Possible (chance)": st.column_config.TextColumn(width="large")})
-        st.caption(f"Across {n_maps} simulated legal maps (contiguous, whole mandals where population allows, within "
-                   f"±10% of the average seat). Each seat is followed by its largest mandal; a mandal counts where most "
-                   f"of its people are. Select a seat to see these chances on the map." +
-                   (" QUICK run: chances are rough." if quick else ""))
+            "Chance": st.column_config.ProgressColumn("Chance (share of maps)", format="%.0f%%", min_value=0,
+                                                      max_value=100),
+            "Set of mandals": st.column_config.TextColumn(width="large")})
+        st.caption(f"Each new seat is not fixed: across {n_maps} simulated legal maps (contiguous, whole mandals where "
+                   f"population allows, within ±10% of the average seat) it forms around the same core mandal but "
+                   f"takes different sets of neighbours. Up to 10 sets per seat; a mandal counts where most of its "
+                   f"people are." + (" QUICK run: chances are rough." if quick else ""))
+
 with tab_m:
     if len(scope_rec):
         t = scope_rec.copy()

@@ -429,6 +429,9 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     sizes["district_code"] = sizes["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_mandal_odds", odds.assign(scenario_id=sid))
     run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
+    combos = M.seat_combos(pred, ms)
+    combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
+    run.write_table("seat_combos", combos.assign(scenario_id=sid))
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
     pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
     run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
