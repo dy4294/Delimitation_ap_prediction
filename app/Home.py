@@ -115,11 +115,12 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
                 "reservation_population_base": "Reservation population base",
                 "khammam_transfer_districts": "Khammam transfer: districts", "adult_18plus_method":
                 "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
-                "expansion_factor": "Seat expansion factor", "women_share": "Women's reservation share",
+                "expansion_factor": "Seat expansion factor", "ac_total_rule": "Assembly total rule",
+                "pc_continuity_2008": "Keep 2008 Lok Sabha cores", "pc_district_preference": "Lok Sabha seats inside a district", "women_share": "Women's reservation share",
                 "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
                 "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":
                 "Khammam transfer: old districts"}
-        vals = {"half_up": "Half up (262.5 → 263)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
+        vals = {"half_up": "Half up", "nearest_multiple_of_ls": "Nearest multiple of 38 (262.5 → 266)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
                 "adults_18plus_est": "Estimated adults (18+)", "census_graph_nodes": "Census villages / towns",
                 "district_share_of_7plus": "District share of 7+ population"}
         pct_rules = {"tolerance", "pc_tolerance"}

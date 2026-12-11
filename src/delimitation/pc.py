@@ -48,13 +48,28 @@ def _below(T: nx.Graph, root, weight: dict) -> tuple[dict, dict, dict]:
     return pop, cnt, parent
 
 
+def _weighted_tree(G: nx.Graph, rng: random.Random, district: dict | None, d_sur: float,
+                   old: dict | None, o_sur: float) -> nx.Graph:
+    """Random spanning tree; a link across a district line costs d_sur extra, across a 2008 Lok Sabha seat o_sur."""
+    H = nx.Graph()
+    H.add_nodes_from(G.nodes)
+    H.add_weighted_edges_from(
+        (u, v, rng.random() + (d_sur if district and district.get(u) != district.get(v) else 0.0)
+         + (o_sur if old and old.get(u) != old.get(v) else 0.0)) for u, v in G.edges)
+    return nx.minimum_spanning_tree(H)
+
+
 def group_pcs(A: nx.Graph, ac_pop: dict, sizes: dict, pc_quota: float, tolerance: float, rng: random.Random,
               max_attempts: int = 300, trees_per_cut: int = 50, district: dict | None = None,
-              district_surcharge: float = 0.0) -> dict:
+              district_surcharge: float = 0.0, old_pc: dict | None = None, old_pc_surcharge: float = 0.0) -> dict:
     """Return {AC: PC number 1..n}. sizes = F6 composition, e.g. {7: 35, 6: 3}.
     district (AC -> district) with district_surcharge > 0 follows the 2008 practice of keeping a PC inside one district
     where practicable: spanning trees link a district's ACs first (links across a district line cost the surcharge),
-    and among the legal cuts, those whose PC lies in the fewest districts are taken."""
+    and among the legal cuts, those whose PC lies in the fewest districts are taken.
+    old_pc (AC -> the 2008 Lok Sabha seat holding most of its people) with old_pc_surcharge > 0 adds continuity: links
+    across a 2008 Lok Sabha line cost extra, and ties are broken by the fewest 2008 seats mixed. Because no 2008 AP
+    Lok Sabha seat crossed the Krishna, this also keeps new seats from joining the two banks without a reason.
+    With either preference on, legal cuts are collected from all trees_per_cut trees before the best is taken."""
     lo, hi = pc_quota * (1 - tolerance), pc_quota * (1 + tolerance)
     n_pc = sum(sizes.values())
     if sum(k * v for k, v in sizes.items()) != A.number_of_nodes():
@@ -68,26 +83,41 @@ def group_pcs(A: nx.Graph, ac_pop: dict, sizes: dict, pc_quota: float, tolerance
             k_left = sum(left.values())
             r_lo, r_hi = (k_left - 1) * lo, (k_left - 1) * hi
             part = None
+            prefer = bool((district and district_surcharge) or (old_pc and old_pc_surcharge))
+            cands = []                                    # (score, tiebreak, part, size)
             for _t in range(trees_per_cut):
-                T = random_spanning_tree(rest, rng, district, district_surcharge)
+                if prefer:
+                    T = _weighted_tree(rest, rng, district, district_surcharge, old_pc, old_pc_surcharge)
+                else:
+                    T = random_spanning_tree(rest, rng)
                 root = rng.choice(list(rest.nodes))
                 pop, cnt, parent = _below(T, root, ac_pop)
                 ok = [n for n in pop if parent[n] is not None and left.get(cnt[n], 0) > 0
                       and lo <= pop[n] <= hi and r_lo <= total - pop[n] <= r_hi]
-                if ok and district and district_surcharge:
-                    def n_dist(c):
-                        T2 = T.copy()
-                        T2.remove_edge(c, parent[c])
-                        return len({district.get(a) for a in nx.node_connected_component(T2, c)})
-                    nd = {c: n_dist(c) for c in ok}
-                    best = min(nd.values())
-                    ok = [c for c in ok if nd[c] == best]
-                if ok:
+                if not ok:
+                    continue
+                if not prefer:
                     c = rng.choice(ok)
                     T.remove_edge(c, parent[c])
-                    part = nx.node_connected_component(T, c)
-                    left[cnt[c]] -= 1
+                    cands = [((0, 0), 0, nx.node_connected_component(T, c), cnt[c])]
                     break
+                kids: dict = {}
+                for n_, p_ in parent.items():
+                    if p_ is not None:
+                        kids.setdefault(p_, []).append(n_)
+                for c in ok:
+                    comp, stack = set(), [c]              # the branch below c = the piece cut off
+                    while stack:
+                        x = stack.pop()
+                        comp.add(x)
+                        stack.extend(kids.get(x, ()))
+                    nd = len({district.get(a) for a in comp}) if district and district_surcharge else 0
+                    no = len({old_pc.get(a) for a in comp}) if old_pc and old_pc_surcharge else 0
+                    cands.append(((nd, no), rng.random(), comp, cnt[c]))
+            if cands:
+                best = min(cands, key=lambda x: (x[0], x[1]))
+                part = best[2]
+                left[best[3]] -= 1
             if part is None:
                 break
             pc += 1

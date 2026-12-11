@@ -55,3 +55,17 @@ def test_group_pcs_keeps_pcs_inside_districts_when_asked():
         assert all(r["legal"] and r["contiguous"] for r in check_pcs(A, pop, plan, q, 0.10, sizes))
         one.append(sum(len({district[a] for a in A if plan[a] == p}) == 1 for p in set(plan.values())))
     assert sum(one) >= 15                                   # mostly whole-district PCs (4 of 4 is ideal)
+
+
+def test_group_pcs_keeps_2008_cores_when_asked():
+    # 2 x 14 grid; old (2008) seats are the left and right halves of each row; districts are rows
+    A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(2, 14), label_attribute="rc")
+    district = {a: A.nodes[a]["rc"][0] for a in A}
+    old = {a: (A.nodes[a]["rc"][0], A.nodes[a]["rc"][1] // 7) for a in A}
+    pop = {a: 100 for a in A}
+    plan = group_pcs(A, pop, {7: 4}, 700, 0.10, random.Random(1), district=district, district_surcharge=1.0,
+                     old_pc=old, old_pc_surcharge=1.0)
+    groups = {}
+    for a, p in plan.items():
+        groups.setdefault(p, set()).add(old[a])
+    assert all(len(g) == 1 for g in groups.values())          # every new seat = one old seat

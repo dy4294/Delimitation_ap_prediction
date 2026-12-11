@@ -6,7 +6,7 @@ This file tells Claude (and new team members) how this project works. Read it fu
 
 A predictive, interactive dashboard for the post-2026 delimitation of **Andhra Pradesh**:
 
-- How many seats AP gets (Lok Sabha 25 → 38, Assembly 175 → ~263 under the 132nd Amendment's 50% rule)
+- How many seats AP gets (Lok Sabha 25 → 38; Assembly 175 → 266: +50% under the Delimitation (Second) Bill 2026 s.10, rounded to an integral multiple of 38 under its s.8 proviso; 263 kept as scenario `alt_263`)
 - How those seats are shared across AP's 28 districts
 - Thousands of simulated legal constituency maps (ensemble)
 - SC / ST / women reservation on each map
@@ -81,7 +81,7 @@ delim --ingest-boundaries path/to/AP_geojson_folder    # village/mandal/2008 AC+
 delim --stage seed_maps --scenario base                # one legal, contiguous starting map per district (T3.1)
 delim --benchmark-ensemble                             # short ReCom chains in every district -> estimated full-run time (T3.2)
 delim --stage ensemble --scenario base                 # thousands of legal maps per district, ReCom (T3.2; batch job)
-delim --stage pc_grouping --scenario base              # group each map's 263 ACs into 38 PCs (T3.3; needs an ensemble run)
+delim --stage pc_grouping --scenario base              # group each map's ACs into 38 PCs (T3.3; needs an ensemble run)
 delim --stage reservation --scenario base              # SC/ST + women's reservation on every map, ACs and PCs (T3.5; needs pc_grouping)
 delim --ingest-results path/to/Total_Results.xlsx      # poll results workbook -> votes by 2011 mandal, with QA (preferred)
 delim --map-shapes                                     # simplified village / mandal / 2008 AC outlines for the Map page (after --ingest-boundaries)
@@ -96,11 +96,12 @@ Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py
 
 ## 6. Current legal status (update when it changes)
 
-- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament on 3 Dec 2026.
+- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament (Lok Sabha 1 Dec, Rajya Sabha 3 Dec 2026). The amendment raises the caps; the +50% is in the Delimitation (Second) Bill s.10.
 - **Pending:** ratification by at least half of state legislatures, presidential assent, Act notification, Commission constitution.
 - Census base: latest published census (2011 unless Census 2027 figures are published first).
-- AP has 28 districts (Polavaram and Markapuram added, notified Nov/Dec 2025).
-- Open question: interaction with Section 26 of the AP Reorganisation Act 2014 (175 → 225).
+- AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025).
+- Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The 2026 Bills do not mention it; the model treats the +50% / multiple-of-38 rule as governing.
+- The Delimitation (Second) Bill 2026 repeals the Delimitation Act 2002; its s.9 criteria carry over.
 
 ## 7. Architecture (MVP — fully local, one machine)
 

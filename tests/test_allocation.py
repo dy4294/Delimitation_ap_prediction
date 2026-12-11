@@ -66,3 +66,10 @@ def test_f6_pc_composition():
     assert pc_composition(175, 25) == {7: 25, 6: 0}
     with pytest.raises(ValueError):
         pc_composition(300, 38)
+
+
+def test_f1b_assembly_total_is_a_multiple_of_lok_sabha_seats():
+    from delimitation.allocation import assembly_total
+    assert assembly_total(175, 38) == 266                    # 262.5 -> 7 x 38 (Delimitation (Second) Bill 2026 s.8)
+    assert assembly_total(175, 38, rule="as_is") == 263
+    assert pc_composition(266, 38) == {7: 38, 6: 0}

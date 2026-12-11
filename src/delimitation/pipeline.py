@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats,
+from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats, seat_totals,
                          pc_composition, quota)
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
@@ -55,8 +55,7 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     """F1-F6 for one scenario: seat totals, quotas, district allocation, feasibility."""
     factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
     tol = scenario.get("tolerance", cfg.rule("tolerance"))
-    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
-    seats_pc = new_seats(cfg.rule("seats_ls_current"), factor, rounding)
+    seats_ac, seats_pc = seat_totals(cfg, scenario)
 
     d = df[(df["district_map"] == scenario["district_map"]) &
            (df["census_base"] == scenario["census_base"])].copy()
@@ -109,8 +108,7 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     for p in paths:
         run.add_input(p)
     nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
-    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
-    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    seats_ac, _ = seat_totals(cfg, scenario)
     d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
     pops = dict(zip(d["district_code"], d["population"]))
     seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
@@ -250,8 +248,7 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     path = run.data_dir / "gold" / "runs" / ens["run_id"] / "ensemble_assignment.parquet"
     run.add_input(path)
     maps = pd.read_parquet(path)
-    n_pc = new_seats(cfg.rule("seats_ls_current"), cfg.rule("expansion_factor"),
-                     scenario.get("rounding", cfg.rule("rounding")))
+    _, n_pc = seat_totals(cfg, scenario)
     sizes = pc_composition(g["seats_ac"], n_pc, tuple(cfg.rule("ac_per_pc_allowed")))
     pc_quota = g["population"] / n_pc
     tol = float(cfg.rule("pc_tolerance"))
@@ -259,15 +256,44 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     base_seed = int(cfg.model.get("seed", 42))
     district_of = {}
     assign, summary = [], []
+    nodes = g["nodes"]
+    old_of_node = (dict(zip(nodes["node_id"], nodes["pc_2008_source_no"].astype(str)))
+                   if "pc_2008_source_no" in nodes else {})
+    xy = (dict(zip(nodes["node_id"], zip(nodes["x"], nodes["y"]))) if {"x", "y"} <= set(nodes.columns) else {})
+    d_sur = float(cfg.rule("pc_district_preference")) if "pc_district_preference" in cfg.rules else 0.0
+    o_sur = float(cfg.rule("pc_continuity_2008")) if "pc_continuity_2008" in cfg.rules else 0.0
     for m, mm in maps.groupby("map_no"):
         ac_id = mm["district_code"].astype(str) + "-" + mm["seat"].astype(int).map(lambda x: f"{x:02d}")
         plan = dict(zip(mm["node_id"], ac_id))
         district_of.update(dict(zip(ac_id, mm["district_code"])))
         A, ac_pop = ac_graph(g["G"], plan, g["pop"])
+        old_pc = {}
+        if old_of_node and o_sur:                 # each AC -> the 2008 Lok Sabha seat holding most of its people
+            acc: dict = {}
+            for n, a in plan.items():
+                k = (a, old_of_node.get(n))
+                acc[k] = acc.get(k, 0) + g["pop"].get(n, 0)
+            for (a, o), v in sorted(acc.items(), key=lambda kv: kv[1]):
+                old_pc[a] = o
         pcs = group_pcs(A, ac_pop, sizes, pc_quota, tol, random.Random(base_seed + int(m)),
                         int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)),
-                        district=district_of, district_surcharge=float(cfg.rule("pc_district_preference")
-                                                                       if "pc_district_preference" in cfg.rules else 0))
+                        district=district_of, district_surcharge=d_sur, old_pc=old_pc or None, old_pc_surcharge=o_sur)
+        if xy:                                    # number seats north to south, zig-zag in bands (2008 practice)
+            cen: dict = {}
+            for n, a in plan.items():
+                p_ = pcs[a]
+                w = g["pop"].get(n, 0)
+                c = cen.setdefault(p_, [0.0, 0.0, 0.0])
+                if n in xy and w:
+                    c[0] += xy[n][0] * w
+                    c[1] += xy[n][1] * w
+                    c[2] += w
+            pts = {p_: (c[0] / c[2], c[1] / c[2]) for p_, c in cen.items() if c[2]}
+            band = lambda y: int((19.5 - y) // 0.75)                 # ~80 km latitude bands from the north
+            order = sorted(pts, key=lambda p_: (band(pts[p_][1]),
+                                                -pts[p_][0] if band(pts[p_][1]) % 2 == 0 else pts[p_][0]))
+            renum = {old: i + 1 for i, old in enumerate(order)}
+            pcs = {a: renum.get(p_, p_) for a, p_ in pcs.items()}
         for r in check_pcs(A, ac_pop, pcs, pc_quota, tol, sizes):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Map {m}: PC {r['pc']} is not legal: {r}")

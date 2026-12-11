@@ -612,6 +612,22 @@ def pc_place_names(pc_of: dict, nodes: pd.DataFrame, node_seat: pd.DataFrame, pc
     ov = (n.dropna(subset=["pc"]).groupby(["pc", "pc_2008_source_no"])["total_population"].sum().reset_index()
           .sort_values("total_population", ascending=False))
     out, used = {}, set()
+    # first: a 2008 name goes to the new seat holding its namesake town (the 2008 AC(s) whose name starts with it)
+    acn = {int(k): str(v).replace(" (City)", "").split(" (")[0] for k, v in ac_2008_names.items()}
+    ac_by = (n.dropna(subset=["pc", "ac_2008_no"]).groupby(["ac_2008_no", "pc"])["total_population"].sum()
+             .reset_index().sort_values("total_population", ascending=False).drop_duplicates("ac_2008_no"))
+    home = dict(zip(ac_by["ac_2008_no"].astype(int), ac_by["pc"].astype(int)))
+    for nm in sorted(set(pname.values())):
+        towns = [a for a, t in acn.items() if t.lower().startswith(nm.lower()[:6]) and a in home]
+        if not towns:
+            continue
+        votes = {}
+        for a in towns:
+            votes[home[a]] = votes.get(home[a], 0) + 1
+        pc = max(votes, key=lambda k: votes[k])
+        if pc not in out and nm[:7].lower() not in used:
+            out[pc] = nm
+            used.add(nm[:7].lower())
     for r in ov.itertuples():
         pc, nm = int(r.pc), pname.get(str(r.pc_2008_source_no))
         if pc in out or not nm or nm[:7].lower() in used:
