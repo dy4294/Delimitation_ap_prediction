@@ -420,6 +420,9 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     cat_cols = [c for c in ("map_no", "ac_id", "category", "pc_no", "deviation", "sc_share", "st_share")
                 if c in cat_full.columns]
     pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
+    if "category" in cat_full.columns:
+        pred = pred.merge(M.reservation_odds(pred, ms, cat_full[["map_no", "ac_id", "category"]]), on="ac_id",
+                          how="left")
     run.write_table("predicted_seats", pred.assign(scenario_id=sid))
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
     pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
@@ -452,17 +455,29 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         mv = pd.read_parquet(mv_path)
         mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
         parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
-        sv = M.seat_votes(am, mv, parties)
-        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, parties).assign(scenario_id=sid))
-        mrec = M.party_record(mv, ["mandal_code"], parties)
+        vq = cfg.raw.get("vote_quality", {})
+        blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
+        together = cfg.raw.get("alliance_contested_together", {})
+        adults = am.groupby(["map_no", "mandal_code"])["adults"].sum().groupby("mandal_code").mean()
+        located = M.located_by_year(mv)
+        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)))
+        cols = parties + list(blocs)
+        sv = M.seat_votes(am, mv, cols, float(vq.get("min_seat_coverage", 0.0)),
+                          float(vq.get("min_contested_share", 0.0)))
+        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, cols).assign(scenario_id=sid))
+        mrec = M.party_record(mv, ["mandal_code"], parties, blocs, float(vq.get("close_margin", 0.01)))
+        cov = mv.pivot_table(index=["mandal_code", "election"], columns="year", values="coverage", aggfunc="first")
+        cov.columns = [f"coverage_{c}" for c in cov.columns]
+        mrec = mrec.merge(cov.reset_index(), on=["mandal_code", "election"], how="left")
         mrec = mrec.merge(info[["mandal_code", "mandal_name"]], on="mandal_code", how="left")
-        mrec = mrec.merge(M.located_by_year(mv), on=["mandal_code", "election"], how="left")
+        mrec = mrec.merge(located, on=["mandal_code", "election"], how="left")
         dcode = nodes.groupby("mandal_2011_code")["district_code"].first()
         mrec["district_code"] = mrec["mandal_code"].map(dcode).map(lambda c: f"LGD-{c}" if pd.notna(c) else None)
         run.write_table("mandal_record", mrec.assign(scenario_id=sid))
         on_rep = sv.merge(pred[["map_no", "ac_id", "district_code"]], on=["map_no", "ac_id"])
         run.write_table("predicted_seat_record",
-                        M.party_record(on_rep, ["district_code", "ac_id"], parties).assign(scenario_id=sid))
+                        M.party_record(on_rep, ["district_code", "ac_id"], parties, blocs,
+                                       float(vq.get("close_margin", 0.01))).assign(scenario_id=sid))
     ov = M.district_overview(am, ms, category)
     dn = nodes.groupby("district_code").agg(district_name=("district_current", "first"),
                                             population=("total_population", "sum")).reset_index()

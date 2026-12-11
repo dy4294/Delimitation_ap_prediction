@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.17.0"
+version: "0.18.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -142,6 +142,13 @@ dashboard:
   no_data_colour: "#bdbdbd"
   estimate_dot_colour: "#1d2939"  # dots over mandals whose votes are mostly a constituency average (full colour kept)
   located_threshold: 0.5          # below this share of votes placed in the mandal -> 'about the constituency average'
+  not_on_ballot_colour: "#e4e7ec"   # party not on the ballot there (alliance seat-sharing) / bloc not allied that year
+  min_years_for_pattern: 2          # 'every time / most / some / never' needs at least this many elections with data
+  basemap: none                     # none (nothing fetched from third parties) or carto (street-map tiles)
+  party_labels: {OTHER_PARTIES: "Others (combined)", NDA: "NDA (TDP + JSP + BJP)"}
+  short_names: {"Dr. B.R. Ambedkar Konaseema": "Konaseema", "Dr B.R. Ambedkar Konaseema": "Konaseema",
+                "Alluri Sitharama Raju": "Alluri S.R.", "Sri Potti Sriramulu Nellore": "Nellore",
+                "Parvathipuram Manyam": "Parvathipuram", "Y.S.R. Kadapa": "Kadapa", "YSR Kadapa": "Kadapa"}
 
 blocs:     # last bloc is the log-ratio reference
   - NDA
@@ -161,6 +168,22 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
   2014: true     # TDP + BJP (JSP did not contest)
   2019: false    # TDP, JSP, BJP fought separately
   2024: true     # TDP + JSP + BJP
+
+# First config version whose results are still current, per stage (default for the rest). Raise a stage's entry
+# only when a setting that stage uses changes; display-only changes (dashboard:) never make results stale.
+results_valid_from:
+  default: "0.14.0"
+  mandals: "0.18.0"           # vote guards (vote_quality), NDA bloc, reservation odds per seat
+
+# Past votes: guards before anything is shown (status: ASSUMED, red-team review 2026-12-11). They change what is shown
+# about past votes, never a seat count, a boundary or a reservation.
+vote_quality:
+  min_mandal_coverage: 0.30   # valid votes / estimated adults; below this a mandal-year is "too few votes counted"
+  min_seat_coverage: 0.80     # share of a seat's adults in mandals with usable votes; below this no seat share
+  min_contested_share: 0.80   # a party's seat share only where it was on the ballot for >= this share of the votes
+  close_margin: 0.01          # "close": top two named parties within 1 point of valid votes
+  show_blocs:                 # combined options next to single parties; only in years the bloc fought together
+    NDA: [TDP, JSP, BJP]      #   (alliance_contested_together: 2014 TDP+BJP, 2024 TDP+JSP+BJP; 2019 not counted)
 
 # T0.7 decisions (Ram, 2026-12-06)
 decisions:

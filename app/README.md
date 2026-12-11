@@ -10,11 +10,11 @@ scenario, config version, run id and whether the data is real or the SYNTHETIC s
 source .venv/bin/activate
 pip install -r requirements-geo.txt                      # streamlit + pydeck
 delim --stage allocation --scenario base --sample        # quick test data (SYNTHETIC), or use real data
-streamlit run app/Home.py                                # opens http://localhost:8501
+scripts/dashboard.sh                                     # opens http://localhost:8502 (this computer only)
 ```
 
-For colleagues on the same office network: `streamlit run app/Home.py --server.address 0.0.0.0`, then
-they open `http://<your-computer-name>:8501`. (MVP: no cloud hosting.)
+The dashboard is internal (`config.decisions.audience`): it listens on localhost only, has no login, and loads no
+web fonts or street-map tiles. Do not expose it on a network without adding authentication first.
 
 Another data folder: `DELIM_DATA_DIR=/path/to/data streamlit run app/Home.py`.
 

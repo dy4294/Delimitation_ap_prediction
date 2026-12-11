@@ -142,21 +142,61 @@ def seat_keys(am: pd.DataFrame, ms: pd.DataFrame) -> pd.DataFrame:
     return k.reset_index()
 
 
-def seat_votes(am: pd.DataFrame, mv: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+def prepare_votes(mv: pd.DataFrame, parties: list[str], blocs: dict | None = None, together: dict | None = None,
+                  mandal_adults: pd.Series | None = None, min_coverage: float = 0.0) -> pd.DataFrame:
+    """Make mandal votes safe to show (display/aggregation guards, see docs/FORMULAS.md "Past votes: guards"):
+    1. A party with 0 votes in a mandal-year was not on the ballot there (alliance seat-sharing): NaN, not 0%.
+    2. coverage = valid votes / estimated adults of the mandal; mandal-years below min_coverage are dropped
+       (too few votes counted to describe the mandal).
+    3. Bloc columns (e.g. NDA = TDP + JSP + BJP): the members' sum, only in years the bloc fought together
+       (`together[year]`), else NaN."""
+    v = mv.copy()
+    named = [p for p in parties if p in v.columns]
+    for p in named:
+        v[p] = v[p].astype("float64").where(~((v[p] == 0) & (v["valid_votes"] > 0)))
+    if mandal_adults is not None:
+        v["coverage"] = v["valid_votes"] / v["mandal_code"].map(mandal_adults)
+        v = v[~(v["coverage"] < min_coverage)].copy()
+    for b, members in (blocs or {}).items():
+        mem = [m for m in members if m in v.columns]
+        if not mem or b in v.columns:
+            continue
+        total = v[mem].sum(axis=1, min_count=1)
+        ok = v["year"].map(lambda y: bool((together or {}).get(int(y), (together or {}).get(str(y), False))))
+        v[b] = total.where(ok)
+    return v
+
+
+def seat_votes(am: pd.DataFrame, mv: pd.DataFrame, parties: list[str], min_seat_coverage: float = 0.0,
+               min_contested: float = 0.0) -> pd.DataFrame:
     """Past votes per map and seat: each mandal's votes shared over its pieces by estimated adults (elector proxy).
-    Returns map_no, ac_id, year, election, valid_votes, <parties>, share_<party>."""
+    Returns map_no, ac_id, year, election, valid_votes, coverage, <parties>, share_<party>.
+    coverage = share of the seat's adults living in mandals with usable votes that year; a party's share is over
+    the votes where it was on the ballot, and is left empty when coverage < min_seat_coverage or the party stood
+    for less than min_contested of the seat's votes."""
     cols = [p for p in parties if p in mv.columns] + ["OTHER_PARTIES", "valid_votes"]
     if "election" not in mv.columns:
         mv = mv.assign(election="Assembly")
     w = am[["map_no", "ac_id", "mandal_code", "adults"]].copy()
     w["w"] = w["adults"] / w.groupby(["map_no", "mandal_code"])["adults"].transform("sum").where(lambda s: s > 0)
+    seat_adults = w.groupby(["map_no", "ac_id"])["adults"].sum()
     x = w.dropna(subset=["w"]).merge(mv[["year", "election", "mandal_code"] + cols], on="mandal_code")
+    party_cols = cols[:-1]
     for c in cols:
         x[c] = x[c] * x["w"]
-    out = x.groupby(["map_no", "ac_id", "year", "election"])[cols].sum().reset_index()
-    for p in cols[:-1]:
-        out[f"share_{p}"] = out[p] / out["valid_votes"].where(out["valid_votes"] > 0)
-    return out
+    for p in party_cols:
+        x[f"cv_{p}"] = x["valid_votes"].where(x[p].notna(), 0.0)
+    out = x.groupby(["map_no", "ac_id", "year", "election"])[
+        cols + [f"cv_{p}" for p in party_cols] + ["adults"]].sum().reset_index()
+    out["coverage"] = out["adults"] / pd.MultiIndex.from_frame(out[["map_no", "ac_id"]]).map(seat_adults)
+    ok = out["coverage"] >= min_seat_coverage
+    for p in party_cols:
+        cv = out[f"cv_{p}"]
+        share = out[p] / cv.where(cv > 0)
+        share = share.where(ok & (cv >= min_contested * out["valid_votes"]))
+        out[f"share_{p}"] = share
+        out[p] = share * out["valid_votes"]                  # party_record reads votes / valid = the shown share
+    return out.drop(columns=[f"cv_{p}" for p in party_cols] + ["adults"])
 
 
 def predicted_seats(am: pd.DataFrame, ms: pd.DataFrame, rep: pd.DataFrame, category: pd.DataFrame | None,
@@ -183,12 +223,26 @@ def predicted_seats(am: pd.DataFrame, ms: pd.DataFrame, rep: pd.DataFrame, categ
     return out.drop(columns=["key"])
 
 
+def reservation_odds(pred: pd.DataFrame, ms: pd.DataFrame, category: pd.DataFrame) -> pd.DataFrame:
+    """Per predicted seat: on how many simulated maps the seat holding its anchor (largest) mandal is reserved SC or
+    ST. Reservation follows the map, so a seat reserved on the shown map may be general on others."""
+    a = pred[["ac_id", "anchor"]].merge(
+        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
+    a = a.merge(category[["map_no", "ac_id", "category"]].rename(columns={"ac_id": "seat_m"}),
+                on=["map_no", "seat_m"], how="left")
+    return a.groupby("ac_id").agg(maps_total=("map_no", "nunique"),
+                                  maps_sc=("category", lambda c: int((c == "SC").sum())),
+                                  maps_st=("category", lambda c: int((c == "ST").sum()))).reset_index()
+
+
 def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
     """Long table: per predicted seat, year and party, the share on the predicted map plus a 5-95% range across all
     maps (share of the seat that holds the predicted seat's largest mandal on each map)."""
     shares = [c for c in sv.columns if c.startswith("share_")]
     on_rep = pred[["district_code", "map_no", "ac_id", "anchor"]].merge(sv, on=["map_no", "ac_id"])
-    long = on_rep.melt(id_vars=["district_code", "ac_id", "anchor", "year", "election", "valid_votes"],
+    ids = ["district_code", "ac_id", "anchor", "year", "election", "valid_votes"] + \
+        (["coverage"] if "coverage" in on_rep.columns else [])
+    long = on_rep.melt(id_vars=ids,
                        value_vars=shares, var_name="party", value_name="share")
     anchor_seat = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"})
     across = (pred[["ac_id", "anchor"]].merge(anchor_seat, on="anchor")
@@ -202,36 +256,56 @@ def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame,
 
 
 # ---------------------------------------------------------------------- map page: records and moves
-def party_record(votes: pd.DataFrame, key: list[str], parties: list[str]) -> pd.DataFrame:
-    """Per key (e.g. mandal_code) x election type x party: in how many years the party WON (most votes among the
-    named parties) and had a MAJORITY (over half of valid votes), which years, and its share each year.
-    `votes` has key columns, year, election, valid_votes and <party> vote columns."""
+def party_record(votes: pd.DataFrame, key: list[str], parties: list[str], blocs: dict | None = None,
+                 close_margin: float = 0.01) -> pd.DataFrame:
+    """Per key (e.g. mandal_code) x election type x party (or bloc): in how many years with data the party stood,
+    came FIRST, had a MAJORITY (over half of valid votes), was in a CLOSE race (top two within close_margin), which
+    years, and its share each year. A party's NaN votes = not on the ballot / no usable data (not counted).
+    First = most votes among the named parties AND more than all other parties combined (else nobody is credited).
+    A bloc (e.g. NDA) is first when its members together beat every non-member and the other parties combined.
+    `votes` has key columns, year, election, valid_votes, <party> columns, optional OTHER_PARTIES and bloc columns."""
     v = votes.copy()
     if "election" not in v.columns:
         v["election"] = "Assembly"
     named = [p for p in parties if p in v.columns]
-    v = v[v["valid_votes"] > 0]
-    v["winner"] = v[named].idxmax(axis=1).where(v[named].max(axis=1) > 0)
+    bl = {b: [m for m in mem if m in named] for b, mem in (blocs or {}).items() if b in v.columns}
+    v = v[v["valid_votes"] > 0].copy()
+    other = v["OTHER_PARTIES"].fillna(0) if "OTHER_PARTIES" in v.columns else pd.Series(0.0, index=v.index)
+    top = v[named].max(axis=1)
+    v["winner"] = v[named].idxmax(axis=1).where(top.notna() & (top > other))
+    ranked = np.sort(v[named].fillna(0.0).to_numpy(dtype="float64"), axis=1)
+    srt = pd.DataFrame({0: ranked[:, -1], 1: ranked[:, -2] if len(named) > 1 else 0.0}, index=v.index)
     rows = []
-    for p in named:
+    for p in named + list(bl):
         x = v[key + ["year", "election", "winner", "valid_votes", p]].copy()
-        x["won"] = x["winner"] == p
+        x = x[x[p].notna()]
+        if p in bl:
+            rivals = [q for q in named if q not in bl[p]]
+            best = pd.concat([v.loc[x.index, rivals].fillna(0).max(axis=1), other.loc[x.index]], axis=1).max(axis=1)
+            x["won"] = x[p] > best
+            x["close"] = (x[p] - v.loc[x.index, rivals].fillna(0).max(axis=1)).abs() / x["valid_votes"] < close_margin
+        else:
+            x["won"] = x["winner"] == p
+            first, second = srt.loc[x.index, 0], srt.loc[x.index, 1]
+            x["close"] = (x[p] >= second) & ((first - second) / x["valid_votes"] < close_margin) & (second > 0)
         x["majority"] = x[p] / x["valid_votes"] > 0.5
         x["share"] = x[p] / x["valid_votes"]
+        if x.empty:
+            continue
         g = x.groupby(key + ["election"])
-        r = g.agg(years=("year", "nunique"), wins=("won", "sum"), majorities=("majority", "sum")).reset_index()
-        r["years_won"] = g.apply(lambda d: ", ".join(str(y) for y in sorted(d.loc[d["won"], "year"])),
-                                 include_groups=False).to_numpy()
-        r["years_majority"] = g.apply(lambda d: ", ".join(str(y) for y in sorted(d.loc[d["majority"], "year"])),
-                                      include_groups=False).to_numpy()
+        r = g.agg(years=("year", "nunique"), wins=("won", "sum"), majorities=("majority", "sum"),
+                  close=("close", "sum")).reset_index()
+        for col, flag in (("years_won", "won"), ("years_majority", "majority"), ("years_close", "close")):
+            r[col] = g.apply(lambda d, f=flag: ", ".join(str(y) for y in sorted(d.loc[d[f], "year"])),
+                             include_groups=False).to_numpy()
         wide = x.pivot_table(index=key + ["election"], columns="year", values="share", aggfunc="first")
         wide.columns = [f"share_{c}" for c in wide.columns]
         r = r.merge(wide.reset_index(), on=key + ["election"], how="left")
         r.insert(len(key), "party", p)
         rows.append(r)
     out = pd.concat(rows, ignore_index=True)
-    out["wins"] = out["wins"].astype(int)
-    out["majorities"] = out["majorities"].astype(int)
+    for c in ("wins", "majorities", "close"):
+        out[c] = out[c].astype(int)
     return out
 
 

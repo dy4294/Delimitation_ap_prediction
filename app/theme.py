@@ -5,6 +5,7 @@ Display only: no numbers are computed here.
 Use:   theme.inject()                                  once per page, right after st.set_page_config
        theme.header(title, subtitle, eyebrow)          page title block
        theme.stats([...])                              row of stat cards (TailAdmin "metric" cards)
+Fonts: no web-font download (internal tool: nothing is fetched from third parties). Outfit is used if installed.
        theme.badge(text, tone) / theme.alert(...)      inline badge / alert box (HTML)
        with st.container(border=True, key="card_x"):  any key starting with "card" renders as a card
 """
@@ -37,11 +38,14 @@ ICONS = {  # simple 24-px line icons drawn for this project
 }
 
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
-html, body, [class*="st-"], .stMarkdown, .stDataFrame, button, input, textarea, select {
-  font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button, .stMarkdown,
+[data-testid="stSidebar"] p, [data-testid="stSidebar"] label {
+  font-family: 'Outfit', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+/* never override Streamlit's icon font (icons are font ligatures: overriding shows words like "arrow_right") */
+[data-testid="stIconMaterial"], span[class*="material-symbols"], .material-symbols-rounded {
+  font-family: 'Material Symbols Rounded' !important; }
 .stApp { background: #f9fafb; color: #1d2939; }
-.block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1480px; }
+.block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1480px; }
 header[data-testid="stHeader"] { background: transparent; }
 section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e4e7ec; }
 section[data-testid="stSidebar"] .block-container { padding-top: 1rem; }
@@ -68,12 +72,12 @@ a, .stPageLink a { color: #465fff; }
 .stTabs [aria-selected="true"] { color: #465fff; }
 .stTabs [data-baseweb="tab-highlight"] { background: #465fff; }
 .stDataFrame { border: 1px solid #e4e7ec; border-radius: 12px; overflow: hidden; }
-div[data-testid="stCaptionContainer"] { color: #667085; }
+div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p { color: #475467; font-size: .85rem; }
 
 /* project components */
 .ta-eyebrow { font-size: .78rem; font-weight: 600; color: #465fff; text-transform: uppercase; letter-spacing: .06em; }
-.ta-title { font-size: 1.65rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
-.ta-sub { color: #667085; font-size: .95rem; margin-bottom: 10px; max-width: 980px; }
+.ta-title { font-size: 1.45rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
+.ta-sub { color: #475467; font-size: .92rem; margin-bottom: 4px; max-width: 980px; }
 .ta-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 6px 0 14px; }
 .ta-stat { background: #fff; border: 1px solid #e4e7ec; border-radius: 16px; padding: 18px 18px 16px;
   box-shadow: 0 1px 2px rgba(16,24,40,.05); }
@@ -166,3 +170,14 @@ def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str
     return (f'<div class="ta-bar"><span style="width:92px">{escape(label)}</span><div class="t"><div class="f" '
             f'style="width:{w}%;background:{colour}"></div></div><span style="width:110px;text-align:right">'
             f'<b>{n}</b>{note}</span></div>')
+
+
+def stack_html(parts: list[tuple[str, str, float]], note: str = "") -> str:
+    """One 100% stacked bar + a legend list. parts: (label, colour, value); values are shown as % of their total."""
+    total = sum(v for _, _, v in parts) or 1
+    bar = "".join(f'<div title="{escape(lab)}" style="width:{100 * v / total:.2f}%;background:{c}"></div>'
+                  for lab, c, v in parts if v > 0)
+    rows = "".join(f'<div class="ta-kv"><span><span class="ta-chip" style="background:{c}"></span>{escape(lab)}'
+                   f'</span><span>{100 * v / total:.0f}%</span></div>' for lab, c, v in parts)
+    return (f'<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;margin:6px 0 6px;'
+            f'background:#f2f4f7">{bar}</div>{rows}' + (f'<div class="ta-note">{note}</div>' if note else ""))

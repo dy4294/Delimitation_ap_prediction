@@ -167,13 +167,16 @@ def test_map_classes_zoom_and_seat_names():
     seats = pd.DataFrame({"ac_id": ["LGD-745-02", "LGD-506-10"], "category": ["ST", "GEN"]})
     assert seat_labels(seats, {"LGD-745": "Alluri Sitharama Raju", "LGD-506": "Guntur"}) == {
         "LGD-745-02": "Alluri Sitharama Raju 2 (ST)", "LGD-506-10": "Guntur 10"}
+    odds = seats.assign(maps_sc=[0, 0], maps_st=[14, 0], maps_total=[20, 20])
+    assert seat_labels(odds, {"LGD-745": "ASR"})["LGD-745-02"] == "ASR 2 (ST, 14/20 maps)"
 
 
 def test_freq_class_counts_against_elections_with_data():
     from delimitation.dashboard import freq_class
     assert [freq_class(n, 3) for n in (0, 1, 2, 3)] == [0, 1, 2, 3]       # never / some / most / every time
     assert freq_class(2, 2) == 3 and freq_class(1, 2) == 1                 # 2 of 2 is 'every time', not 'most'
-    assert freq_class(1, 1) == 3 and freq_class(None, 3) is None and freq_class(1, 0) is None
+    assert freq_class(1, 1) is None                                        # one election is not a pattern
+    assert freq_class(None, 3) is None and freq_class(1, 0) is None
 
 
 def test_seat_colour_graph_touching_seats_differ():
@@ -185,3 +188,12 @@ def test_seat_colour_graph_touching_seats_differ():
     assert col == seat_colour_graph(seats, pairs)                         # deterministic
     assert len({tuple(c) for c in col.values()}) > 3                       # an even mix, not 2-3 colours
     assert {tuple(c) for c in col.values()} <= {tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in DISTINCT_PALETTE}
+
+
+def test_is_stale_ignores_display_only_config_changes():
+    from delimitation.dashboard import is_stale
+    raw = {"version": "0.18.0", "results_valid_from": {"default": "0.14.0", "mandals": "0.18.0"}}
+    assert not is_stale("ensemble", "0.15.0", raw)
+    assert is_stale("mandals", "0.17.0", raw) and not is_stale("mandals", "0.18.0", raw)
+    assert is_stale("allocation", "0.9.1", raw)
+    assert is_stale("x", "0.1.0", {"version": "0.2.0"}) and not is_stale("x", "0.2.0", {"version": "0.2.0"})

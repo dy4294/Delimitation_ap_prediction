@@ -56,6 +56,7 @@ class DashboardData:
     def __init__(self, query: Callable[[str, tuple], pd.DataFrame], tables: set[str]):
         self._q = query
         self.tables = set(tables)
+        self.cfg_raw: dict | None = None          # set by the app: lets pipeline_status use results_valid_from
 
     @classmethod
     def from_duckdb(cls, db_path: str | Path) -> "DashboardData":
@@ -107,7 +108,9 @@ class DashboardData:
             s = latest.get(stage)
             rows.append({"stage": stage, "what": what, "done": s is not None,
                          "run_id": s.run_id if s else None, "config_version": s.config_version if s else None,
-                         "stale": bool(s and config_version and s.config_version != config_version),
+                         "stale": bool(s and config_version and (is_stale(stage, s.config_version, self.cfg_raw)
+                                                                  if self.cfg_raw is not None
+                                                                  else s.config_version != config_version)),
                          "finished_at": s.finished_at if s else None, "command": cmd.format(s=scenario)})
         return pd.DataFrame(rows)
 
@@ -312,6 +315,24 @@ class DashboardData:
 
 
 # ---------------------------------------------------------------------- rules
+def _ver(v) -> tuple:
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        return (0,)
+
+
+def is_stale(stage: str, run_version: str, cfg_raw: dict) -> bool:
+    """A run is out of date only when a setting it depends on changed after it ran: config `results_valid_from`
+    names, per stage (or `default`), the first config version whose results are still current. Display-only
+    config changes therefore do not flag every result as stale."""
+    vf = (cfg_raw or {}).get("results_valid_from") or {}
+    since = vf.get(stage, vf.get("default"))
+    if since is None:
+        return str(run_version) != str((cfg_raw or {}).get("version"))
+    return _ver(run_version) < _ver(since)
+
+
 def rule_status_table(cfg: Config) -> pd.DataFrame:
     """Every rule with its value and status, unsettled ones first (for the Rules status panel)."""
     rows = [{"rule": r.name, "value": r.value if not isinstance(r.value, (dict, list)) or len(str(r.value)) < 60
@@ -358,14 +379,33 @@ def seat_colour(seat_ids: list[str]) -> dict:
     return {s: list(_hex(SEAT_PALETTE[i % len(SEAT_PALETTE)])) for i, s in enumerate(sorted(set(seat_ids)))}
 
 
+def reserved_odds(row) -> tuple[str | None, int | None, int | None]:
+    """(category on the shown map, maps where the same area is reserved that way, maps in total) for a seat row."""
+    cat = getattr(row, "category", None)
+    if cat not in ("SC", "ST"):
+        return cat, None, None
+    k = getattr(row, "maps_sc" if cat == "SC" else "maps_st", None)
+    n = getattr(row, "maps_total", None)
+    if k is None or n is None or pd.isna(k) or pd.isna(n):
+        return cat, None, None
+    return cat, int(k), int(n)
+
+
 def seat_labels(seats: pd.DataFrame, district_names: dict) -> dict:
-    """'LGD-745-02' -> 'Alluri Sitharama Raju 2 (ST)': readable seat names (numbers are labels, not official)."""
+    """'LGD-745-02' -> 'Alluri Sitharama Raju 2 (ST, 18/20 maps)': readable seat names. Reservation varies between
+    simulated maps, so it always carries how many maps reserve the same area (numbers are labels, not official)."""
     out = {}
     for r in seats.itertuples(index=False):
         d, n = r.ac_id.rsplit("-", 1)
-        cat = getattr(r, "category", None)
-        out[r.ac_id] = f"{district_names.get(d, d)} {int(n)}" + (f" ({cat})" if cat and cat != "GEN" else "")
+        cat, k, tot = reserved_odds(r)
+        tag = "" if cat not in ("SC", "ST") else (f" ({cat}, {k}/{tot} maps)" if k is not None else f" ({cat})")
+        out[r.ac_id] = f"{district_names.get(d, d)} {int(n)}{tag}"
     return out
+
+
+def party_label(p: str, labels: dict | None = None) -> str:
+    """Display name of a party column or bloc (config dashboard.party_labels), e.g. OTHER_PARTIES -> Others."""
+    return (labels or {}).get(p, p)
 
 
 def share_colour(share, low: str = "#f7fbff", high: str = "#08306b", top: float = 0.70) -> list:
@@ -421,10 +461,11 @@ COUNT_WORDS = ["Never", "Once", "Twice", "All three"]
 FREQ_WORDS = ["Never", "Some", "Most", "Every time"]
 
 
-def freq_class(n, years) -> int | None:
-    """How often, out of the elections a mandal has data for: 0 never, 1 some, 2 most (more than half),
-    3 every time. 2 of 2 and 3 of 3 are both 'every time'; 1 of 2 is 'some'. Missing -> None."""
-    if n is None or years is None or pd.isna(n) or pd.isna(years) or int(years) <= 0:
+def freq_class(n, years, min_years: int = 2) -> int | None:
+    """How often, out of the elections with usable data where the party stood: 0 never, 1 some, 2 most (more than
+    half), 3 every time. Fewer than min_years elections is too little to call a pattern -> None (shown as no data).
+    3 of 3 and 2 of 2 are 'every time'; 1 of 2 is 'some'."""
+    if n is None or years is None or pd.isna(n) or pd.isna(years) or int(years) < max(1, min_years):
         return None
     n, years = int(n), int(years)
     if n >= years:
@@ -432,8 +473,9 @@ def freq_class(n, years) -> int | None:
     return 2 if 2 * n > years else (1 if n > 0 else 0)
 
 
-DISTINCT_PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7",
-                    "#9c755f", "#bab0ac"]          # Tableau 10: no two colours share hue and lightness
+DISTINCT_PALETTE = ["#8dd3c7", "#bebada", "#fb8072", "#80b1d3", "#fdb462", "#b3de69", "#fccde5", "#bc80bd",
+                    "#ccebc5", "#ffed6f", "#d9d9d9", "#a6cee3"]   # muted, distinct (ColorBrewer Set3-like): seats
+#                                                                  should not read as party colours
 
 
 def seat_colour_graph(seat_ids: list[str], pairs: list[tuple[str, str]], palette: list[str] | None = None) -> dict:

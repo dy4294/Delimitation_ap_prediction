@@ -88,7 +88,7 @@ delim --map-shapes                                     # simplified village / ma
 delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
-streamlit run app/Home.py                              # dashboard, read-only (T6.1; needs requirements-geo.txt)
+scripts/dashboard.sh                                   # dashboard on localhost:8502, read-only (needs requirements-geo.txt)
 # Step-by-step real-data run on Windows: docs/QUICKRUN.md
 ```
 

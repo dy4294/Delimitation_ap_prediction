@@ -107,3 +107,45 @@ def test_seat_lines_and_located_by_year():
                        "share_placed_by_name": [0.9, 0.2]})
     loc = M.located_by_year(mv).set_index("mandal_code")
     assert loc.loc["A", "located_2014"] == 0.9 and loc.loc["A", "located_2019"] == 0.2
+
+
+def test_vote_guards_not_contested_coverage_blocs_and_fair_first():
+    mv = pd.DataFrame({"mandal_code": ["A", "A", "B", "C"], "year": [2019, 2024, 2024, 2024],
+                       "election": "Lok Sabha", "valid_votes": [100, 100, 100, 5],
+                       "TDP": [40, 0, 30, 2], "JSP": [5, 45, 0, 1], "YSRCP": [50, 50, 35, 2],
+                       "OTHER_PARTIES": [5, 5, 35, 0]})
+    adults = pd.Series({"A": 150, "B": 150, "C": 150})
+    v = M.prepare_votes(mv, ["TDP", "JSP", "YSRCP"], {"NDA": ["TDP", "JSP"]}, {2019: False, 2024: True}, adults, 0.3)
+    assert "C" not in set(v["mandal_code"])                                    # 5 / 150 votes: too few counted
+    a24 = v[(v.mandal_code == "A") & (v.year == 2024)].iloc[0]
+    assert pd.isna(a24["TDP"]) and a24["NDA"] == 45                             # TDP not on the ballot, not 0%
+    assert pd.isna(v[(v.mandal_code == "A") & (v.year == 2019)]["NDA"]).all()   # bloc only when allied
+    rec = M.party_record(v, ["mandal_code"], ["TDP", "JSP", "YSRCP"], {"NDA": ["TDP", "JSP"]}).set_index(
+        ["mandal_code", "party"])
+    assert rec.loc[("A", "TDP"), "years"] == 1                                 # 2024 not counted against TDP
+    assert rec.loc[("B", "YSRCP"), "wins"] == 0                                # others combined (35) not beaten
+    assert rec.loc[("A", "NDA"), "wins"] == 0 and rec.loc[("A", "YSRCP"), "wins"] == 2
+    assert rec.loc[("B", "YSRCP"), "close"] == 0                               # 35 vs 30: 5 points apart
+
+
+def test_reservation_odds_follow_the_anchor_mandal_across_maps():
+    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["M1"]})
+    ms = pd.DataFrame({"map_no": [0, 1, 2, 3], "mandal_code": "M1", "ac_id": ["D-01", "D-02", "D-01", "D-03"]})
+    cat = pd.DataFrame({"map_no": [0, 1, 2, 3], "ac_id": ["D-01", "D-02", "D-01", "D-03"],
+                        "category": ["SC", "GEN", "SC", "ST"]})
+    r = M.reservation_odds(pred, ms, cat).iloc[0]
+    assert (r["maps_total"], r["maps_sc"], r["maps_st"]) == (4, 2, 1)
+
+
+def test_seat_votes_hide_shares_with_thin_coverage_or_partial_ballot():
+    am = pd.DataFrame({"map_no": 0, "ac_id": ["S1", "S1", "S2"], "mandal_code": ["A", "B", "C"],
+                       "adults": [100, 100, 100]})
+    mv = pd.DataFrame({"year": 2024, "election": "Lok Sabha", "mandal_code": ["A", "B", "C"],
+                       "valid_votes": [80, 80, 80], "TDP": [40, float("nan"), 30], "YSRCP": [30, 50, 40],
+                       "OTHER_PARTIES": [10, 30, 10]})
+    sv = M.seat_votes(am, mv, ["TDP", "YSRCP"], min_seat_coverage=0.8, min_contested=0.8).set_index("ac_id")
+    assert sv.loc["S1", "coverage"] == 1.0
+    assert pd.isna(sv.loc["S1", "share_TDP"])                    # TDP on the ballot for only half of S1's votes
+    assert sv.loc["S1", "share_YSRCP"] == 80 / 160
+    sv2 = M.seat_votes(am, mv[mv.mandal_code != "B"], ["TDP", "YSRCP"], 0.8, 0.8).set_index("ac_id")
+    assert sv2.loc["S1", "coverage"] == 0.5 and pd.isna(sv2.loc["S1", "share_YSRCP"])   # half the seat unknown

@@ -10,18 +10,16 @@ import streamlit as st
 st.set_page_config(page_title="District · AP Delimitation", page_icon="🗺️", layout="wide")
 
 import theme  # noqa: E402
-from common import BADGE, config, data_or_stop, data_warnings, rng, scenario_sidebar  # noqa: E402,F401
+from common import (BADGE, config, data_or_stop, page_header, remember_district, rng, scenario_sidebar,  # noqa: E402
+                    shared_district)
 
 theme.inject()
 
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
-theme.header("District overview",
-             "2011 census mandals and how they fall into the new assembly seats across all simulated legal maps. "
-             "A mandal's <b>main seat</b> is the seat holding most of its people. Describes possible maps; it does "
-             "not recommend any.", eyebrow=f"AP delimitation · scenario {scenario}")
-data_warnings(D, scenario, cfg, compact=True)
+page_header(D, scenario, cfg, "District overview",
+            "Census 2011 mandals and how they fall into the new seats across all simulated legal maps.")
 
 dist = D.districts(scenario)
 if dist.empty:
@@ -33,8 +31,13 @@ if dist.empty:
 
 src = D.latest(scenario).get("mandals")
 names = dict(zip(dist["district_name"], dist["district_code"]))
-with st.sidebar:
-    pick = st.selectbox("District", list(names), key="district")
+shared_district("district", list(names))
+with st.container(border=True, key="card_toolbar"):
+    f = st.columns([1.6, 5], vertical_alignment="bottom")
+    pick = f[0].selectbox("District", list(names), key="district")
+    f[1].caption("A mandal's **main seat** is the seat holding most of its people. Ranges: 5th–95th percentile "
+                 "across the simulated maps.")
+remember_district(pick)
 code = names[pick]
 d = dist[dist["district_code"] == code].iloc[0]
 

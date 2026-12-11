@@ -62,6 +62,21 @@ Result on the real graph (short run): mandals kept whole went from 183 to 594 of
 - **Where today's constituency goes:** every village block carries its 2008 constituency and its seat on the predicted map; the table adds up people per new seat. City wards have no 2008 constituency in the census, so constituencies lying wholly in a city (Guntur East/West, Visakhapatnam East/South/West, Rajahmundry Urban, Nellore Urban, Kurnool) show how the whole city is shared.
 - **Party record by mandal:** for each of 2014, 2019, 2024 (Assembly or Lok Sabha), the party **led** a mandal if it had the most votes among the named parties there, and had a **majority** if it had over half of valid votes. Counts of 3, 2, 1 or 0 colour the mandals on one scale used for every party. Where a mandal's votes come from constituency totals, it shows the constituency average.
 
+## Past votes: guards before anything is shown (review 2026-12-11) in plain words
+Past votes describe where support came from; these guards stop them from saying more than the data can
+(`config.vote_quality`, status ASSUMED; they never change a seat count, boundary or reservation):
+1. **Not on the ballot is not 0%.** A party with no votes in a mandal-year did not stand there (alliance seat-sharing,
+   e.g. TDP in the 2024 Lok Sabha seats given to JSP or BJP). It is stored as missing and shown as "not on the
+   ballot", and that year is not counted against the party.
+2. **Too few votes counted.** Coverage = valid votes / estimated adults of the mandal. Below 30% the mandal-year is
+   left out. A seat's share is shown only when at least 80% of its adults live in mandals with usable votes, and
+   only over the votes where the party stood (at least 80% of them).
+3. **First means first.** A party "came first" when it beat every other named party *and* all other parties
+   combined; "close" = top two within 1 point. A pattern (every time / most / some / never) needs at least 2 elections.
+4. **NDA bloc** = TDP + JSP + BJP, only in years they fought together (2014, 2024; `alliance_contested_together`).
+5. **Reservation varies by map.** Each seat shows on how many simulated maps the area of the seat (the seat holding
+   its largest mandal) is reserved SC or ST, e.g. "SC, 14/20 maps".
+
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
 2. Boundaries use **population**; votes use **electors**.
