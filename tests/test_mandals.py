@@ -101,6 +101,8 @@ def test_seat_lines_and_located_by_year():
     ns = pd.DataFrame({"node_id": ["v1", "v2", "v3", "v4", "v5"],
                        "predicted_seat": ["LGD-1-01", "LGD-1-01", "LGD-1-02", "LGD-1-02", "LGD-2-01"]})
     sl = M.seat_lines(borders, ns)
+    out = M.seat_lines(pd.DataFrame({"node_a": ["v1"], "node_b": [""], "path": ["p0"]}), ns)
+    assert out[["seat_a", "seat_b", "district_b"]].values.tolist() == [["LGD-1-01", "", ""]]
     assert sl["path"].tolist() == ["p2", "p3"]                    # v1-v2 lie in the same seat
     assert sl.iloc[1][["district_code", "district_b"]].tolist() == ["LGD-1", "LGD-2"]
     mv = pd.DataFrame({"mandal_code": ["A", "A"], "election": "Assembly", "year": [2014, 2019],

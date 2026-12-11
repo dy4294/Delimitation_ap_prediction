@@ -9,7 +9,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Seats · AP Delimitation", page_icon="🗺️", layout="wide")
+st.set_page_config(page_title="Seats · AP Delimitation", page_icon="🗺️", layout="wide", initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
 from common import BADGE, config, data_or_stop, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402,E501
@@ -43,7 +43,7 @@ shared_district("district", list(names))
 with st.container(border=True, key="card_toolbar"):
     f = st.columns([1.6, 1.6, 1.4, 3], vertical_alignment="bottom")
     pick = f[0].selectbox("District", list(names), key="district")
-    remember_district(pick)
+    remember_district(pick, "district")
     party = year = election = None
     if parties:
         default = dash.get("default_party")
@@ -63,6 +63,11 @@ if seats.empty:
     st.stop()
 votes = D.seat_votes(scenario, code, party, year, election) if party else seats.iloc[:0]
 label = f"{year} {election}" if party else ""
+if party and election == "Assembly" and year == 2024:
+    label = "2024 Assembly (constituency estimate)"
+    import theme as _t
+    _t.alert("2024 Assembly results exist only as constituency totals: each mandal and seat shows its "
+             "constituency's result spread by adults, not booth counts.", "warning")
 plab = party_label(party, PLAB) if party else ""
 
 # ---------------------------------------------------------------- headline
@@ -98,7 +103,8 @@ if party and len(votes):
     share_col = f"{plab} {label}"
     t[share_col] = t["ac_id"].map(v["share"]) * 100
     if not D.maps_from_quick_run(scenario):
-        t["range (5–95%)"] = [f"{v.at[a, 'share_p05']:.0%}–{v.at[a, 'share_p95']:.0%}"
+        t["range (5–95%)"] = [f"{min(v.at[a, 'share_p05'], v.at[a, 'share']):.0%}–"
+                              f"{max(v.at[a, 'share_p95'], v.at[a, 'share']):.0%}"
                               if a in v.index and not pd.isna(v.at[a, "share_p05"]) else "—" for a in t["ac_id"]]
     if "coverage" in v.columns:
         t["votes usable"] = t["ac_id"].map(v["coverage"]) * 100
@@ -112,9 +118,9 @@ cfg_cols = {"seat_name": st.column_config.TextColumn("Seat (reservation: maps wh
             "population": st.column_config.NumberColumn("People (2011)", format="localized"),
             "deviation": st.column_config.NumberColumn("vs average seat", format="%+.1f%%"),
             "mandals": st.column_config.TextColumn("Mandals (share of a mandal if split)", width="medium"),
-            "p_grouping": st.column_config.TextColumn("Same mandals form a seat in")}
+            "p_grouping": st.column_config.TextColumn("This mandal set forms a seat in")}
 if share_col:
-    cfg_cols[share_col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.1f%%")
+    cfg_cols[share_col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.0f%%")
     styled = t.style.map(lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[share_col])
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{plab} share of valid votes, {label}, re-counted on the seat from its mandals; empty where under "
@@ -139,7 +145,7 @@ mt = m[["mandal_code", "mandal_name", "population", "p_kept_whole"]].copy()
 mt["new seat"] = mt["mandal_code"].map(pm["predicted_seat"]).map(lambda x: labels.get(x, x))
 mt["share in it"] = mt["mandal_code"].map(pm["share_in_predicted_seat"]) * 100
 mt["p_kept_whole"] = mt["p_kept_whole"] * 100
-mcols = {"mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="%d"),
+mcols = {"mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="localized"),
          "p_kept_whole": st.column_config.NumberColumn("Kept whole", format="%.0f%% of maps"),
          "share in it": st.column_config.NumberColumn("Share of the mandal in that seat", format="%.0f%%")}
 mv = D.mandal_votes(code, year, election) if party else None
@@ -150,7 +156,7 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
     col = f"{plab} {label}"
     mt[col] = mt["mandal_code"].map(rec[f"share_{year}"]) * 100          # guarded: not on ballot / thin data = empty
     mt["valid votes"] = mt["mandal_code"].map(mv["valid_votes"])
-    mcols[col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.1f%%")
+    mcols[col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.0f%%")
     mcols["valid votes"] = st.column_config.NumberColumn("Valid votes (placed + shared out)", format="localized")
     if "share_placed_by_name" in mv.columns:
         mt["located"] = mt["mandal_code"].map(mv["share_placed_by_name"]) * 100

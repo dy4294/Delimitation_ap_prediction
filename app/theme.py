@@ -1,11 +1,11 @@
-"""Dashboard look: a TailAdmin-style design system (white rounded cards on a grey-50 page, Outfit type, brand blue
+"""Dashboard look: a TailAdmin-style design system (white rounded cards on a grey-50 page, brand blue
 #465fff, soft badges and alerts) rebuilt for Streamlit, which cannot run Tailwind components directly.
 Display only: no numbers are computed here.
 
 Use:   theme.inject()                                  once per page, right after st.set_page_config
        theme.header(title, subtitle, eyebrow)          page title block
        theme.stats([...])                              row of stat cards (TailAdmin "metric" cards)
-Fonts: no web-font download (internal tool: nothing is fetched from third parties). Outfit is used if installed.
+Font: Streamlit's bundled font everywhere (one family, nothing downloaded).
        theme.badge(text, tone) / theme.alert(...)      inline badge / alert box (HTML)
        with st.container(border=True, key="card_x"):  any key starting with "card" renders as a card
 """
@@ -38,13 +38,24 @@ ICONS = {  # simple 24-px line icons drawn for this project
 }
 
 CSS = """
-.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button, .stMarkdown,
-[data-testid="stSidebar"] p, [data-testid="stSidebar"] label {
-  font-family: 'Outfit', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 /* never override Streamlit's icon font (icons are font ligatures: overriding shows words like "arrow_right") */
 [data-testid="stIconMaterial"], span[class*="material-symbols"], .material-symbols-rounded {
   font-family: 'Material Symbols Rounded' !important; }
 .stApp { background: #f9fafb; color: #1d2939; }
+.ta-title, .ta-sub, .ta-eyebrow, .ta-stat, .ta-kv, .ta-legend, .ta-alert, .ta-badge, .ta-bar { font-family: inherit; }
+/* tablet: columns wrap instead of squeezing controls */
+@media (max-width: 1100px) {
+  div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
+  div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: calc(50% - 1rem) !important; }
+  div.st-key-card_main div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 100% !important; }
+}
+/* map card: keep the legend clear of the map's own buttons; label inside the map that a screenshot keeps */
+div.st-key-card_map .ta-legend { padding-right: 72px; }
+div.st-key-card_map [data-testid="stDeckGlJsonChart"] { position: relative; }
+div.st-key-card_map [data-testid="stDeckGlJsonChart"]::after {
+  content: var(--map-mark, "Illustrative simulated map - not official"); position: absolute; left: 8px; bottom: 8px;
+  background: rgba(255,255,255,.88); color: #475467; font-size: 11px; padding: 2px 6px; border-radius: 6px;
+  pointer-events: none; z-index: 5; }
 .block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1480px; }
 header[data-testid="stHeader"] { background: transparent; }
 section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e4e7ec; }

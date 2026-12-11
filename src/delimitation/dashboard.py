@@ -291,6 +291,16 @@ class DashboardData:
             return self.rows("mandal_record", scenario, party=party, election=election)
         return self.rows("mandal_record", scenario, district_code=district_code, party=party, election=election)
 
+    def mandal_coverage(self, scenario: str, district_code: str | None, election: str) -> pd.DataFrame:
+        """Per mandal: coverage_<year> (valid votes / adults) from any party's row: tells 'party not on the ballot'
+        apart from 'no usable votes' even when the chosen party has no row at all."""
+        if not self.has("mandal_record"):
+            return pd.DataFrame()
+        r = (self.rows("mandal_record", scenario, election=election) if district_code is None else
+             self.rows("mandal_record", scenario, district_code=district_code, election=election))
+        cols = [c for c in r.columns if c.startswith("coverage_")]
+        return r[["mandal_code"] + cols].drop_duplicates("mandal_code") if len(r) and cols else pd.DataFrame()
+
     def seat_record(self, scenario: str, district_code: str, party: str, election: str) -> pd.DataFrame:
         return self.rows("predicted_seat_record", scenario, district_code=district_code, party=party,
                          election=election)

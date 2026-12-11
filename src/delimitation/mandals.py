@@ -517,12 +517,14 @@ def current_to_new(ns: pd.DataFrame, nodes: pd.DataFrame, names: dict, ac_names:
 
 
 def seat_lines(borders: pd.DataFrame, ns: pd.DataFrame) -> pd.DataFrame:
-    """Borders between two different predicted seats: district_code (of node_a's seat), seat_a, seat_b, path."""
+    """Borders between two different predicted seats: district_code (of node_a's seat), seat_a, seat_b, path.
+    seat_b = '' (district_b = '') marks an outside edge of seat_a."""
     seat = ns.set_index("node_id")["predicted_seat"]
     x = borders.assign(seat_a=borders["node_a"].map(seat), seat_b=borders["node_b"].map(seat))
+    x.loc[borders["node_b"].fillna("") == "", "seat_b"] = ""       # outside edge (state boundary, coast, holes)
     x = x[x["seat_a"].notna() & x["seat_b"].notna() & (x["seat_a"] != x["seat_b"])].copy()
     x["district_code"] = x["seat_a"].str.rsplit("-", n=1).str[0]
-    x["district_b"] = x["seat_b"].str.rsplit("-", n=1).str[0]
+    x["district_b"] = x["seat_b"].str.rsplit("-", n=1).str[0].where(x["seat_b"] != "", "")
     return x[["district_code", "district_b", "seat_a", "seat_b", "path"]].reset_index(drop=True)
 
 

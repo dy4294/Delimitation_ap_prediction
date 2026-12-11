@@ -152,7 +152,8 @@ dashboard:
   party_labels: {OTHER_PARTIES: "Others (combined)", NDA: "NDA (TDP + JSP + BJP)"}
   short_names: {"Dr. B.R. Ambedkar Konaseema": "Konaseema", "Dr B.R. Ambedkar Konaseema": "Konaseema",
                 "Alluri Sitharama Raju": "Alluri S.R.", "Sri Potti Sriramulu Nellore": "Nellore",
-                "Parvathipuram Manyam": "Parvathipuram", "Y.S.R. Kadapa": "Kadapa", "YSR Kadapa": "Kadapa"}
+                "Parvathipuram Manyam": "Parvathipuram", "Y.S.R. Kadapa": "Kadapa", "YSR Kadapa": "Kadapa",
+                "East Godavari": "E. Godavari", "West Godavari": "W. Godavari", "Sri Sathya Sai": "Sathya Sai"}
 
 blocs:     # last bloc is the log-ratio reference
   - NDA
@@ -193,6 +194,7 @@ sop_weighting:
 # about past votes, never a seat count, a boundary or a reservation.
 vote_quality:
   min_mandal_coverage: 0.30   # valid votes / estimated adults; below this a mandal-year is "too few votes counted"
+  max_mandal_coverage: 1.30   # above this, votes were placed into the mandal by mistake: shown as an estimate (dots)
   min_seat_coverage: 0.80     # share of a seat's adults in mandals with usable votes; below this no seat share
   min_contested_share: 0.80   # a party's seat share only where it was on the ballot for >= this share of the votes
   close_margin: 0.01          # "close": top two named parties within 1 point of valid votes

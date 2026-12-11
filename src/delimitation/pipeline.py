@@ -438,13 +438,19 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
     if "category" in cat_full.columns:
         pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
+    combos_all = M.seat_combos(track, am, top=10_000, weights=weights)
+    own = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
+                           on=["ac_id", "mandal_codes"])[["ac_id", "maps", "p", "p_sop"]]
+    pred = pred.drop(columns=[c for c in ("maps_with_grouping", "p_grouping") if c in pred.columns]).merge(
+        own.rename(columns={"maps": "maps_with_grouping", "p": "p_grouping", "p_sop": "p_grouping_sop"}),
+        on="ac_id", how="left")                  # same definition as the options list (mandal sets, >=10% rule)
     run.write_table("predicted_seats", pred.assign(scenario_id=sid))
     odds, sizes = M.seat_mandal_odds(track, am, weights)
     odds["district_code"] = odds["ac_id"].str.rsplit("-", n=1).str[0]
     sizes["district_code"] = sizes["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_mandal_odds", odds.assign(scenario_id=sid))
     run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
-    combos = M.seat_combos(track, am, weights=weights)
+    combos = combos_all[combos_all["option"] <= 10].copy()
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])

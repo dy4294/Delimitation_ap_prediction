@@ -113,15 +113,21 @@ def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -
 
 
 def shared_district(key: str, options: list[str]) -> None:
-    """Call before a district widget with session key `key`: the district chosen on any page carries over."""
+    """Call before a district widget with session key `key`: a district chosen on ANOTHER page carries over.
+    Only a change of the shared choice is applied, so a pick made here is never undone."""
     want = st.session_state.get("sel_district")
-    if want in options:
+    seen = f"_{key}_applied"
+    if want in options and want != st.session_state.get(seen):
         st.session_state[key] = want
+    st.session_state[seen] = want
 
 
-def remember_district(name: str | None) -> None:
+def remember_district(name: str | None, key: str | None = None) -> None:
+    """After a district widget: share its value with the other pages."""
     if name:
         st.session_state["sel_district"] = name
+        if key:
+            st.session_state[f"_{key}_applied"] = name
 
 
 def fmt(x, pattern="{:,}") -> str:

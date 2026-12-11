@@ -169,7 +169,8 @@ def _chain(segs: list[tuple]) -> list[list]:
 
 
 def node_borders(features: list[dict], poly_node: pd.DataFrame, tol: float, nd: int, coord_nd: int = 6) -> pd.DataFrame:
-    """Every border shared by two different graph nodes, as simplified polylines: node_a, node_b, path (JSON)."""
+    """Every border shared by two different graph nodes, as simplified polylines: node_a, node_b, path (JSON).
+    Edges with only one owner (state boundary, coast, holes where a place has no outline) get node_b = ''."""
     from collections import defaultdict
     owner = dict(zip(poly_node["poly_index"], poly_node["node_id"]))
     edge_nodes: dict = {}
@@ -190,9 +191,8 @@ def node_borders(features: list[dict], poly_node: pd.DataFrame, tol: float, nd: 
                     elif s != n and not isinstance(s, tuple):
                         edge_nodes[k] = (s, n) if s < n else (n, s)
     pairs = defaultdict(list)
-    for k, v in edge_nodes.items():
-        if isinstance(v, tuple):
-            pairs[v].append(k)
+    for k, v in edge_nodes.items():                 # shared edge -> (a, b); edge with one owner -> (a, '') = outside
+        pairs[v if isinstance(v, tuple) else (v, "")].append(k)
     rows = []
     for (a, b), segs in pairs.items():
         for line in _chain(segs):

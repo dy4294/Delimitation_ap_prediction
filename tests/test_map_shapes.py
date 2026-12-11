@@ -44,12 +44,14 @@ def test_rows_and_city_only_constituencies():
     assert c[["ac_2008_no", "city"]].values.tolist() == [[2, "Near City"]]   # AC 1 has its own villages
 
 
-def test_node_borders_shared_edges_only():
+def test_node_borders_shared_and_outside_edges():
     from delimitation.map_shapes import node_borders
     # two unit squares side by side share the edge x=1; a third square touches nobody
     sq = lambda x0, y0: [[x0, y0], [x0 + 1, y0], [x0 + 1, y0 + 1], [x0, y0 + 1], [x0, y0]]  # noqa: E731
     feats = [feat({}, sq(0, 0)), feat({}, sq(1, 0)), feat({}, sq(5, 5))]
     pn = pd.DataFrame({"poly_index": [0, 1, 2], "node_id": ["A", "B", "C"]})
     b = node_borders(feats, pn, 1e-9, 5)
-    assert b[["node_a", "node_b"]].values.tolist() == [["A", "B"]]
-    assert sorted(map(tuple, json.loads(b["path"].iloc[0]))) == [(1.0, 0.0), (1.0, 1.0)]
+    shared = b[b["node_b"] != ""]
+    assert shared[["node_a", "node_b"]].values.tolist() == [["A", "B"]]
+    assert sorted(map(tuple, json.loads(shared["path"].iloc[0]))) == [(1.0, 0.0), (1.0, 1.0)]
+    assert set(b.loc[b["node_b"] == "", "node_a"]) == {"A", "B", "C"}        # outside edges of every node

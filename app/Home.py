@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-st.set_page_config(page_title="AP Delimitation", page_icon="🗺️", layout="wide")
+st.set_page_config(page_title="AP Delimitation", page_icon="🗺️", layout="wide", initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
 from common import BADGE, config, data_or_stop, fmt, page_header, scenario_sidebar  # noqa: E402
@@ -74,10 +74,13 @@ if len(alloc):
     show = alloc[[c for c in ("district_name", "population", "seats_ac", "district_deviation", "feasibility")
                   if c in alloc.columns]].sort_values("seats_ac", ascending=False)
     show = show.assign(district_deviation=show["district_deviation"] * 100)      # display only, as %
+    if "feasibility" in show:
+        show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
+                                                       "RED": "Cannot meet ±10%"}).fillna(show["feasibility"])
     st.dataframe(show, hide_index=True, width="stretch", column_config={
-        "district_name": "District", "population": st.column_config.NumberColumn("Population", format="%d"),
+        "district_name": "District", "population": st.column_config.NumberColumn("Population", format="localized"),
         "seats_ac": "Assembly seats",
-        "district_deviation": st.column_config.NumberColumn("Avg seat vs quota", format="%.1f%%"),
+        "district_deviation": st.column_config.NumberColumn("Avg seat vs state average", format="%+.1f%%"),
         "feasibility": "Feasibility"})
     st.caption(f"Avg seat vs quota: how far the district's average seat is from the state quota. "
                f"{BADGE[cfg.rules['tolerance'].status]} tolerance ±{cfg.rule('tolerance'):.0%} · "
@@ -97,6 +100,8 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
         st.markdown("**Rules and assumptions**")
         rs = rule_status_table(cfg)
         rs["status"] = rs["status"].str.title()
+        rs["rule"] = rs["rule"].str.replace("_", " ").str.capitalize()
+        rs["value"] = rs["value"].astype(str).str.replace("_", " ")
         st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360)
         st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
                    "assumption until the Act or Commission says otherwise.")
