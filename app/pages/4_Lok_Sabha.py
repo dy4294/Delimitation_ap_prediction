@@ -197,7 +197,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901  (token: rebuild whe
             "nac": len(seats_), "one_dist": sum(1 for p in pcs if p["nd"] == 1),
             "pc_sc": pc_catc.get("SC", 0), "pc_st": pc_catc.get("ST", 0),
             "ac_sc": ac_cat.get("SC", 0), "ac_st": ac_cat.get("ST", 0),
-            "maxdev": max(abs(p["dev"]) for p in pcs) if pcs else 0,
+            "maxdev": round(max(abs(100 * (p["pop"] / ideal_pc - 1)) for p in pcs), 1) if pcs else 0,
             "two_min": min(two_counts) if two_counts else None, "two_max": max(two_counts) if two_counts else None,
             "two_maps": len(two_counts),
             "always": [" + ".join(_short(dname.get(x, x)) for x in k.split(";")) for k, _ in always]}
@@ -228,25 +228,25 @@ h2,h3{margin:0;line-height:1.15}
 .band{background:var(--band);color:#fff;border-radius:14px;padding:18px 22px 16px}
 .band h2{font-size:24px;font-weight:700;max-width:46ch}
 .band p{color:#d0d5dd;margin:6px 0 0;max-width:95ch;font-size:14px}
-.kpis{display:flex;flex-wrap:wrap;gap:10px 34px;margin-top:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 24px;margin-top:14px}
 .kpis div{font-size:13px;color:#d0d5dd}.kpis b{display:block;font-size:26px;line-height:1.1;color:#fff;font-weight:700}
 .kpis b.a{color:#ff7aa8}
 .ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0 10px}
 .ctl span{font-size:13px;color:var(--mut);margin-right:4px}
-.ctl button{font:600 14px inherit;font-family:inherit;min-height:36px;padding:0 14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;cursor:pointer}
+.ctl button{font-weight:600;font-size:14px;font-family:inherit;min-height:36px;padding:0 14px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;cursor:pointer}
 .ctl button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
 .ctl button:focus-visible{outline:3px solid #9bb0ff;outline-offset:2px}
 .ctl .clear{margin-left:auto;color:var(--mut)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
 .mapbox{background:#fff;border:1px solid var(--line);border-radius:12px;position:relative;min-height:300px;padding:6px}
-#map{width:100%;height:auto;display:block;max-height:640px}
+#map{width:100%;height:auto;display:block;max-height:720px}
 #map path.m{stroke:#fff;stroke-width:.25;cursor:pointer;transition:opacity .12s}
 #map path.m.dim{opacity:.22}
 #map path.m:hover{stroke:#101828;stroke-width:.8}
 .mark{position:absolute;right:10px;bottom:8px;font-size:11px;color:#667085;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:4px}
 #tip{position:absolute;pointer-events:none;background:var(--band);color:#fff;font-size:12.5px;padding:7px 10px;border-radius:8px;display:none;max-width:270px;line-height:1.4;z-index:3}
-aside{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;max-height:660px;overflow:auto}
+aside{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;max-height:740px;overflow:auto}
 aside h2{font-size:22px}
 .tag{display:inline-block;font-weight:700;font-size:12px;padding:1px 7px;border-radius:999px;background:var(--acc);color:#fff;margin-left:6px;vertical-align:middle}
 .tag.ST{background:var(--st)}.tag.GEN{background:#eaecf0;color:#344054}
@@ -266,7 +266,7 @@ aside p{font-size:13.5px;color:var(--mut);margin:8px 0 0}
 .bars{margin-top:6px}.bar{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:3px 0}
 .bar .t{flex:1;height:8px;background:#f2f4f7;border-radius:4px;overflow:hidden}.bar .f{height:100%;background:var(--brand)}
 .bar .l{width:150px;color:var(--mut)}.bar .v{width:46px;text-align:right;font-variant-numeric:tabular-nums}
-.tw{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.tw{border:1px solid var(--line);border-radius:12px;background:#fff;overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13.5px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-weight:600;color:var(--mut);background:#f9fafb;position:sticky;top:0;z-index:1}
@@ -284,7 +284,8 @@ tr.r{cursor:pointer}tr.r:hover,tr.r.on{background:#eef1ff}
 <div class="ctl" role="group" aria-label="Colour map by"><span>Colour by</span>
   <button data-m="pc" aria-pressed="true">Lok Sabha seat</button>
   <button data-m="ac" aria-pressed="false">Assembly seat</button>
-  <button data-m="res" aria-pressed="false">Reservation</button>
+  <button data-m="pcres" aria-pressed="false">Lok Sabha reservation</button>
+  <button data-m="res" aria-pressed="false">Assembly reservation</button>
   <button data-m="dev" aria-pressed="false">Size vs average</button>
   <button class="clear" id="clr" hidden>✕ Clear selection</button>
 </div>
@@ -298,7 +299,7 @@ tr.r{cursor:pointer}tr.r:hover,tr.r.on{background:#eef1ff}
 <div class="sec"><h3>How stable is this layout across the simulated maps</h3><div class="stats" id="stats"></div></div>
 
 <div class="sec"><h3>All Lok Sabha seats and their Assembly seats</h3>
-<div class="tw"><table id="tbl"><thead><tr><th>#</th><th>Lok Sabha seat (our name)</th><th>Reservation</th><th>People (2011)</th><th>vs average</th><th>SC %</th><th>ST %</th><th>Districts (Assembly seats)</th><th>Same districts in</th></tr></thead><tbody></tbody></table></div></div>
+<div class="tw"><table id="tbl"><thead><tr><th>#</th><th>Lok Sabha seat (our name)</th><th>Reservation</th><th>People (2011)</th><th>vs average</th><th>SC %</th><th>ST %</th><th>Districts (Assembly seats)</th><th>Same districts in (maps)</th></tr></thead><tbody></tbody></table></div></div>
 
 <div class="sec notes"><h3>Rules used, and where this could be wrong</h3><ul id="notes"></ul></div>
 <script>
@@ -314,6 +315,7 @@ const resCol={GEN:'#d0d5dd',SC:'#d92d6b',ST:'#0b8f6a'};
 const devCol=d=>{const t=Math.max(-1,Math.min(1,d/10));return t<0?`hsl(215 75% ${92-(-t)*48}%)`:`hsl(345 75% ${92-t*46}%)`};
 function col(f){const p=pcBy[f.pc];if(!p)return '#eee';
   if(mode==='pc')return pcCol(f.pc); if(mode==='ac')return acCol(f.ac);
+  if(mode==='pcres')return resCol[p.res];
   if(mode==='res'){const a=D.acs[f.ac];return resCol[a?a.res:'GEN']} return devCol(p.dev)}
 // header + KPIs
 $('h').textContent=`Andhra Pradesh: ${D.pcs.length} Lok Sabha seats, each made of whole Assembly seats`;
@@ -323,7 +325,7 @@ $('kpis').innerHTML=[
  [`${D.pcs.length} · ${D.nac}`,'Lok Sabha · Assembly seats'],
  [`${D.one_dist} of ${D.pcs.length}`,'Lok Sabha seats inside one district'],
  [`${D.pc_sc} SC · ${D.pc_st} ST`,`Lok Sabha reserved; ${D.ac_sc} SC · ${D.ac_st} ST Assembly`,'a'],
- [`±${D.maxdev}%`,`largest Lok Sabha size gap (limit ${N.pctol})`],
+ [`±${f1(D.maxdev)}%`,`largest Lok Sabha size gap (limit ${N.pctol})`],
  [fmt(D.idealpc),'average Lok Sabha seat (people, 2011)']].map(([b,t,c])=>`<div><b class="${c||''}">${b}</b>${t}</div>`).join('');
 $('mark').textContent='Illustrative simulated map · not official'+(N.quick?' · QUICK run':'');
 // map
@@ -337,13 +339,14 @@ mk(D.db,'stroke:#101828;stroke-width:.9;stroke-dasharray:3 2;opacity:.6');
 mk(D.pcb,'stroke:#101828;stroke-width:1.7;stroke-linejoin:round');
 const hl=document.createElementNS(ns,'g');svg.appendChild(hl);
 D.pcs.forEach(p=>{const t=document.createElementNS(ns,'text');t.setAttribute('x',p.lx);t.setAttribute('y',p.ly);t.textContent=p.no;
-  t.setAttribute('style','font:700 12px system-ui,sans-serif;text-anchor:middle;dominant-baseline:middle;fill:#fff;paint-order:stroke;stroke:#101828;stroke-width:3px;pointer-events:none');svg.appendChild(t)});
+  t.setAttribute('style','font:700 16px system-ui,sans-serif;text-anchor:middle;dominant-baseline:middle;fill:#fff;paint-order:stroke;stroke:#101828;stroke-width:4px;pointer-events:none');svg.appendChild(t)});
 const paths=[...svg.querySelectorAll('path.m')];
 function paint(){
-  paths.forEach(e=>{const f=e._f;e.style.fill=col(f);e.classList.toggle('dim',!!sel&&f.pc!==sel)});
+  paths.forEach(e=>{const f=e._f;e.style.fill=col(f);e.classList.toggle('dim',!!sel&&f.pc!==sel);e.style.strokeWidth=sel&&f.pc===sel?'.6':''});
   lg.innerHTML=(mode==='pc'?'<span>Each colour is one Lok Sabha seat; numbers are our labels.</span>'
    :mode==='ac'?'<span>Each colour is one Assembly seat (mandal coloured by the seat holding most of its people).</span>'
-   :mode==='res'?Object.entries(resCol).map(([k,c])=>`<span><i style="background:${c}"></i>${k==='GEN'?'General':k} Assembly seat</span>`).join('')+'<span>Lok Sabha reservation is in the panel and table.</span>'
+   :mode==='pcres'?Object.entries(resCol).map(([k,c])=>`<span><i style="background:${c}"></i>${k==='GEN'?'General':k} Lok Sabha seat</span>`).join('')
+   :mode==='res'?Object.entries(resCol).map(([k,c])=>`<span><i style="background:${c}"></i>${k==='GEN'?'General':k} Assembly seat</span>`).join('')
    :[-10,-5,0,5,10].map(v=>`<span><i style="background:${devCol(v)}"></i>${v>0?'+':''}${v}%</span>`).join('')+`<span>Lok Sabha seat size vs average ${fmt(D.idealpc)}</span>`)
    +'<span><span class="ln"></span>Lok Sabha border</span><span><span class="ln t"></span>Assembly border</span><span><span class="ln d"></span>district border</span>';
   document.querySelectorAll('.ctl button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
@@ -364,13 +367,14 @@ function show(no,ac){
   <dl><dt>People (2011)</dt><dd>${fmt(p.pop)}</dd><dt>vs average</dt><dd class="dev ${Math.abs(p.dev)>10?'bad':''}">${sg(p.dev)}%</dd>
   <dt>SC / ST</dt><dd>${f1(p.sc)}% / ${f1(p.st)}%</dd><dt>Districts</dt><dd>${esc(p.districts)}</dd><dt>Same districts in</dt><dd>${same}</dd></dl>
   <h3 style="font-size:15px;margin-top:10px">${p.acs.length} Assembly seats</h3><ol class="acl">${p.acs.map(a=>`<li class="${a.id===selAc?'on':''}"><b>${esc(a.name)}</b>${a.res!=='GEN'?` <span class="tag ${a.res}">${a.res}${a.odds?' · '+a.odds:''}</span>`:''}
-   · ${fmt(a.pop)} (${sg(a.dev)}%)<br><small>${a.around?'around '+esc(a.around)+' · ':''}${esc(a.m)}${a.sure!=null?` · this mandal set in ${a.sure}% of maps`:''}</small></li>`).join('')}</ol>
+   · ${fmt(a.pop)} (${sg(a.dev)}%)<br><small>${a.around&&!a.m.startsWith(a.around)?'around '+esc(a.around)+' · ':''}${esc(a.m)}${a.sure!=null?` · same mandals in ${a.sure}% of maps`:''}</small></li>`).join('')}</ol>
   <p>Seat names are our labels (Lok Sabha: today's constituency giving it most people). One simulated map; the table's last column shows how often the same district mix recurs.</p>`;
   tb.querySelectorAll('tr').forEach(r=>r.classList.toggle('on',+r.dataset.no===no));paint();
 }
 function clear(){sel=0;selAc='';tb.querySelectorAll('tr.on').forEach(r=>r.classList.remove('on'));intro();paint()}
 document.querySelectorAll('.ctl button[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;paint()});
 $('clr').onclick=clear;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')clear()});
 svg.addEventListener('mousemove',ev=>{const f=ev.target._f;if(!f){tip.style.display='none';return}
   const p=pcBy[f.pc],a=D.acs[f.ac],b=svg.parentNode.getBoundingClientRect(),acn=(p&&p.acs.find(x=>x.id===f.ac)||{}).name||f.ac;
   tip.innerHTML=`<b>${esc(f.m)}</b> mandal · ${esc(f.dist)}<br>${fmt(f.pop)} people${f.split?' · split between seats':''}<br>Assembly: <b>${esc(acn)}</b>${a&&a.res!=='GEN'?' ('+a.res+')':''}${f.split&&f.share!=null?` (${Math.round(f.share*100)}% of the mandal)`:''}<br>Lok Sabha ${p.no}: <b>${esc(p.name)}</b>${p.res!=='GEN'?' ('+p.res+')':''} · ${sg(p.dev)}%`;
@@ -381,7 +385,7 @@ svg.addEventListener('click',ev=>{const f=ev.target._f;if(f)show(f.pc,f.ac)});
 tb.innerHTML=D.pcs.map(p=>`<tr class="r" data-no="${p.no}" tabindex="0"><td class="n">${p.no}</td><td><span class="dot" style="background:${pcCol(p.no)}"></span><b>${esc(p.name)}</b></td>
  <td class="res ${p.res}">${p.res==='GEN'?'General':p.res}</td><td class="n">${fmt(p.pop)}</td><td class="n dev ${Math.abs(p.dev)>10?'bad':''}">${sg(p.dev)}%</td><td class="n">${f1(p.sc)}</td><td class="n">${f1(p.st)}</td>
  <td>${esc(p.districts)}<br><small style="color:#667085">${p.acs.map(a=>esc(a.name+(a.res!=='GEN'?' ('+a.res+')':''))).join(' · ')}</small></td>
- <td class="n">${p.same?Math.round(100*p.same[0]/p.same[1])+'%':'—'}</td></tr>`).join('');
+ <td class="n">${p.same?p.same[0]+'/'+p.same[1]:'—'}</td></tr>`).join('');
 tb.querySelectorAll('tr').forEach(r=>{const go=()=>{show(+r.dataset.no);svg.scrollIntoView({behavior:'smooth',block:'center'})};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter')go()}});
 // stability stats
 const st=[];
@@ -399,11 +403,13 @@ $('notes').innerHTML=[
  `<b>Lok Sabha seats</b> are ${N.acper} whole Assembly seats, within ${N.pctol} of ${fmt(D.idealpc)} people; a seat may cross a district line only where the grouping needs it.`,
  `<b>Reservation</b>: ${D.pc_sc} SC and ${D.pc_st} ST Lok Sabha seats, ${D.ac_sc} SC and ${D.ac_st} ST Assembly seats on this map, ST first then SC by population share. Which areas are reserved changes between maps; the Assembly tags show on how many maps the same area is reserved.`,
  `<b>Split mandals</b>: a big mandal can be shared by two seats; the map colours a mandal by the seat holding most of its people (hover says when it is split).`,
- `<b>One map of ${D.nmaps||'many'}</b>: this is the statewide map whose Assembly seats are the most common under the Commission's guidelines; it is illustrative, not a forecast. "Same districts in" is the share of all simulated maps that have a Lok Sabha seat with exactly this mix of districts.`,
+ `<b>One map of ${D.nmaps||'many'}</b>: this is the statewide map whose Assembly seats are the most common under this model's rules (from the Delimitation Act and the 2008 guidelines, set in config; not an official map); it is illustrative, not a forecast. "Same districts in" is the share of all simulated maps that have a Lok Sabha seat with exactly this mix of districts.`,
  `<b>Names</b> are our labels: Assembly seats by district and number, Lok Sabha seats by today's constituency that gives them most people. Neutral: the page describes possible maps and recommends none.`
 ].map(x=>`<li>${x}</li>`).join('');
 intro();paint();
+const fit=()=>{try{if(window.frameElement)window.frameElement.style.height=(document.documentElement.scrollHeight+4)+'px'}catch(e){}};
+fit();new ResizeObserver(fit).observe(document.body);
 </script></body></html>"""
 
 html = HTML.replace("__DATA__", json.dumps(data, separators=(",", ":"))).replace("__NOTES__", json.dumps(notes))
-st.components.v1.html(html, height=2150, scrolling=True)
+st.components.v1.html(html, height=2600, scrolling=False)
