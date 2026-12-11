@@ -644,7 +644,7 @@ if seat_pick != "—" and len(scope_rec):
                              labels.get(seat_pick, seat_pick).split(" (")[0])
 elif sel_ac and len(scope_rec) and selected is not None:
     scope_rec, scope_name = (scope_rec[scope_rec["mandal_code"].isin(set(areas.loc[selected, "mandal_code"]))],
-                             ac_text(sel_ac))
+                             ac_text(sel_ac).split(" (")[0])
 
 # ---------------------------------------------------------------- story strip: one line, three beats
 CITY_ACS = D.silver_rows("ac_2008_city") if hasattr(D, "silver_rows") else pd.DataFrame()
@@ -829,10 +829,12 @@ with right:
                         st.caption("Range: the same area across all simulated maps; boundary variation only, not "
                                    "vote uncertainty.")
             if len(my_combos) or p_in:
-                core = sum(1 for v in p_in.values() if v >= 0.9) if p_in else 0
+                mem_ = ({m.rstrip("*") for m in str(shown_set_).split(";")} if shown_set_ and not pd.isna(shown_set_)
+                        else set(p_in))
+                core = sum(1 for m in mem_ if p_in.get(m, 0) >= 0.9) if p_in else 0
                 st.markdown("<div class='ta-label' style='margin-top:12px'>3 · How sure are we</div>"
                             f"<div class='ta-note'>{core} mandal{'s are' if core != 1 else ' is'} in this seat on 9 "
-                            f"in 10 maps" + ("." if p_in and core == len(p_in) else "; the rest change from map to map.") +
+                            f"in 10 maps" + ("." if mem_ and core == len(mem_) else "; the rest change from map to map.") +
                             "</div>", unsafe_allow_html=True)
             opts_box = st.expander("Other possible mandal sets and chances",
                                    expanded=bool(len(shown_row)) and opt != int(shown_row["option"].iloc[0])) \
@@ -928,9 +930,9 @@ with right:
                           float(pop[[c == n for c in ns]].sum())) for n in (3, 2, 1, 0)]
                 parts.append((f"no data · {sum(c is None for c in ns)}", NODATA,
                               float(pop[[c is None for c in ns]].sum())))
-                few = int((scope_rec["years"] < 3).sum())
+                few = int((scope_rec["years"] < MIN_YEARS).sum())
                 head = (f"Mandals in {scope_name} by {plab(party)} majorities ({election} 2014–24); bar = share of "
-                        f"people" + (f"; {few} mandal{'s have' if few != 1 else ' has'} fewer than 3 elections with data"
+                        f"people" + (f"; {few} mandal{'s have' if few != 1 else ' has'} fewer than {MIN_YEARS} elections with data (grey)"
                                      if few else ""))
             else:
                 cls = [freq_class(w, y, MIN_YEARS) for w, y in zip(scope_rec[count_key], scope_rec["years"])]
@@ -1010,7 +1012,7 @@ with tab_m:
                      width="stretch")
         if election == "Assembly":
             st.caption("2024 Assembly: constituency totals spread over their mandals (no booth-level results yet).")
-        st.caption(f"{plab(party)} share of valid votes per year ({election}), coloured like the map; — = not on the "
+        st.caption(f"{plab(party)} share of valid votes per year ({election}), coloured like the Vote share map; — = not on the "
                    f"ballot or too few votes counted. First / Over 50% count only elections with usable data where "
                    f"the party stood. 'estimate': most of the mandal's figure is its constituency's average.")
     elif not party:
