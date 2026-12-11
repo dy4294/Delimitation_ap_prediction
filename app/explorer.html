@@ -146,6 +146,7 @@ tfoot td{font-weight:700;background:#fcfcfd;border-top:1px solid var(--line)}
 /* ---------- responsive ---------- */
 @media (max-width:1100px){.main{grid-template-columns:minmax(0,1fr)}aside{max-height:none}}
 @media (max-width:700px){
+  #app{padding-top:30px}
   .hero{padding:14px}.hero h1{font-size:20px}.hero .actions{position:relative;margin-bottom:8px}#present{display:none}
   .chipbtn,.crumbs button{min-height:40px}
   .kpi b{font-size:18px}#map{height:min(58vh,440px)}.kpi{padding:7px 9px}.toolbar{padding:8px}.search{max-width:none;flex-basis:100%}
@@ -370,7 +371,7 @@ function upSel(){if(S.ac){S.ac="";S.set=0;S.hl=null;render(true)}else clearSel()
 function combined(codes,psh){ // votes-weighted estimate of the party's share on a set of mandals, per year
   return YRS.map((y,i)=>{let num=0,den=0,miss=0,tot=0;
     for(const x of codes){const m=D.mandals[x.c];if(!m)continue;const r=vrow(x.c);const inS=x.part?(psh&&psh[x.c]!=null?psh[x.c]:.5):1;
-      const w=m.pop*inS;tot+=w;if(!r){miss+=w;continue}const v=r[i],cov=r[8+i];
+      const w=m.pop*inS;tot+=w;if(!r||(S.party==="NDA"&&y===2019)){miss+=w;continue}const v=r[i],cov=r[8+i];
       if(v!=null){const ww=w*(cov!=null?cov:1);num+=v*ww;den+=ww}else if(cov!=null&&cov>0){den+=w*cov}else miss+=w}
     return{y,v:den>0&&miss/Math.max(tot,1)<.3?num/den:null,miss:tot?miss/tot:1}})}
 function setVotes(a,s){ // the set on the shown map: the seat's own re-count (booths placed in mandals); others: estimate
@@ -381,7 +382,7 @@ function setVotes(a,s){ // the set on the shown map: the seat's own re-count (bo
 function majSummary(codes){let n=[0,0,0,0],nd=0;codes.forEach(x=>{const k=majClass(x.c);if(k==null)nd++;else n[k]++});return{n,nd}}
 function setPeople(s,codes){ // exact: the seat's people on maps with this set; the shown set = the seat itself
   if(s&&s.pop)return s.pop;if(S.ac&&(!s||s.codes===D.acs[S.ac].set))return D.acs[S.ac].pop;
-  let t=0;for(const x of codes){const m=D.mandals[x.c];if(!m)continue;if(x.part){if(s&&s.ps&&s.ps[x.c]!=null)t+=m.pop*s.ps[x.c];else return null}else t+=m.pop}return t}
+  return null}   // other sets need the data step's exact figure (whole-mandal sums would leave out small parts)
 const devTxt=pp=>pp==null?"—":sgn(pp/D.idealac-1);
 
 const yk=cv=>{const l=cv[cv.length-1];return l&&l.v!=null?pct(l.v):"—"};
@@ -420,7 +421,8 @@ function head(){
 
 /* ---------------- legend ---------------- */
 function legend(){let h="";const sel=!!(S.ac||S.pc);
-  if(S.colour==="seat"){h=sel?`<b>Chance the mandal is in ${esc(S.ac?D.acs[S.ac].n:"Lok Sabha "+S.pc)}</b>`+["0–20%","20–40%","40–60%","60–80%","80–100%"].map((l,i)=>`<span><i style="background:${U.odds[i]}"></i>${l}</span>`).join("")
+  if(S.colour==="seat"&&S.pc&&!S.ac&&!D.has_pc_odds){h=`<b>Each colour is one Assembly seat</b> <span class="muted">(shown map)</span>`}
+  else if(S.colour==="seat"){h=sel?`<b>Chance the mandal is in ${esc(S.ac?D.acs[S.ac].n:"Lok Sabha "+S.pc)}</b>`+["0–20%","20–40%","40–60%","60–80%","80–100%"].map((l,i)=>`<span><i style="background:${U.odds[i]}"></i>${l}</span>`).join("")
       :`<b>${S.view==="pc"?"Each colour is one Lok Sabha seat":"Each colour is one Assembly seat"}</b> <span class="muted">(shown map; numbers are our labels)</span>`}
   else if(S.colour==="maj"){h=`<b>${esc(plab())} majority (over 50% of valid votes), ${ELN[S.el]} ${YRS.join(", ")}</b>`+[[3,"all three"],[2,"two"],[1,"one"],[0,"none"]].map(([k,l])=>`<span><i style="background:${U.maj[k]}"></i>${l}</span>`).join("")+`<span><i style="background:${U.nodata}"></i>fewer than ${U.minyears} elections / no data</span>`}
   else{const P=v=>Math.round(v*100);const lb=[`under ${P(U.breaks[0])}%`].concat(U.breaks.slice(1).map((b,i)=>`${P(U.breaks[i])}–${P(b)}%`)).concat([`${P(U.breaks[U.breaks.length-1])}%+`]);
@@ -524,10 +526,10 @@ function detailAC(){const a=D.acs[S.ac];const all=a.odds.map(o=>o[0]);if(!all.le
 function detailPC(){const p=PC[S.pc];const IN=inSetCodes();
   const tiers=p.mo.length?[[.9,1.01,"In it on 9 in 10 maps or more"],[.5,.9,"In it on most maps"],[0,.5,"Can join (less than half the maps)"]]:[[0,1.01,"On the shown map"]];
   const mo=p.mo.length?p.mo:[...IN].map(c=>[c,1,0,D.nmaps]);
-  const chip=([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`;
+  const chip=([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${D.has_pc_odds?oddsCol(pr):((D.acs[(D.mandals[c]||{}).ac]||{}).col||"#ddd")}"></i>${esc((D.mandals[c]||{}).n||c)}${D.has_pc_odds?` <small>${pct(pr)}</small>`:""}</button>`;
   const tierHtml=tiers.map(([lo,hi,t])=>{const xs=mo.filter(x=>x[1]>=lo&&x[1]<hi);if(!xs.length)return"";
     if(xs.length>24)return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.slice(0,20).map(chip).join("")}</div><details style="margin-top:6px"><summary class="muted" style="cursor:pointer">Show all ${xs.length}</summary><div class="chips" style="margin-top:6px">${xs.slice(20).map(chip).join("")}</div></details></div>`;
-    return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.map(([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`).join("")}</div></div>`}).join("");
+    return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.map(chip).join("")}</div></div>`}).join("");
   const rows=mo.slice(0,S.allRows?9999:30).map(([c,pr,pp,maps])=>{const m=D.mandals[c]||{n:c,pop:0,d:""};const a=D.acs[m.ac];
     return `<tr class="r" data-m="${c}"><td><b>${esc(m.n)}</b></td><td>${esc(m.d)}</td><td class="n">${fmt(m.pop)}</td><td class="n"><span class="cell" style="background:${oddsCol(pr)};color:${textOn(oddsCol(pr))}">${pct(pr)}</span></td><td>${IN.has(c)?`${esc(a?a.n:"")}`:'<span class="muted">other seat</span>'}</td>${YRS.map(y=>`<td class="n">${shareCell(c,y)}</td>`).join("")}<td>${majCells(c)}</td></tr>`}).join("");
   const accards=p.acs.map(id=>{const a=D.acs[id];const cs=codeSet(a.set);const sv=((a.votes[S.party]||{})[S.el]||[]);

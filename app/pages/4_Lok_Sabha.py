@@ -180,6 +180,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
         if b and r.district_code != r.district_b:
             db.append(d)
     pairs_ac = [(a, b) for a, b in zip(lines["seat_a"], lines["seat_b"]) if b and a != b] if len(lines) else []
+    by_pc = seats_.groupby("pc_no")["ac_id"].apply(list)       # seats of one Lok Sabha seat never share a colour
+    pairs_ac += [(x, y) for ids in by_pc for i, x in enumerate(ids) for y in ids[i + 1:]]
     pairs_pc = list({(pc_of.get(a), pc_of.get(b)) for a, b in pairs_ac if pc_of.get(a) != pc_of.get(b)})
     pal = ["#8fa8f5", "#6fcdb2", "#f5b26b", "#eb9cc4", "#b2d47e", "#f4d46e", "#bfa8e3", "#8fd1ec", "#eeb48f"]
     hexc = lambda v: "#%02x%02x%02x" % tuple(v)  # noqa: E731
