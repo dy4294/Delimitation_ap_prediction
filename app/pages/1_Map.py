@@ -132,7 +132,7 @@ if len(ctn):
     for a, dc in sorted(zip(main_d["ac_2008"].astype(str), main_d["district_code"]), key=lambda x: int(x[0])):
         find_opts[f"ac|{a}|{dc}"] = f"{ac_text(a)} · current constituency"
 for sid in sorted(all_seats["ac_id"], key=lambda s: labels.get(s, s)):
-    find_opts[f"seat|{sid}|{sid.rsplit('-', 1)[0]}"] = f"{labels.get(sid, sid)} · new seat"
+    find_opts[f"seat|{sid}|{sid.rsplit('-', 1)[0]}"] = f"{labels.get(sid, sid).split(' (')[0]} · new seat"
 
 
 def on_find():
@@ -483,11 +483,9 @@ if code:
     sv = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
     # labels are placed in screen pixels at the zoom the map opens with (seat labels 14px bold, names 11px)
     fz = areas[selected] if selected is not None else areas
-    if combo_set:
-        fz = pd.concat([fz, areas[areas["mandal_code"].isin(combo_set)]])
     fpts = [p for ring in fz["polygon"] for p in ring]
-    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=540,
-                 pad=1.35 if (selected is not None or combo_set) else 1.12)["zoom"]
+    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=470 if not code else 450,
+                 pad=1.7 if selected is not None else 1.12)["zoom"]
     kx = 512 * 2 ** z / 360
     ky = kx / math.cos(math.radians(sum(p[1] for p in fpts) / len(fpts)))
     boxes, offs = [], []
@@ -557,15 +555,17 @@ else:
                                 get_position="p", get_text="t", get_size=10, get_color=[29, 41, 57, 255],
                                 font_weight=600, background=True, get_pixel_offset="o",
                                 get_background_color=[255, 255, 255, 235], background_padding=[3, 1, 3, 1]))
-if seat_pick != "—" and len(all_lines):
-    own = all_lines[(all_lines["seat_a"] == seat_pick) | (all_lines["seat_b"] == seat_pick)]
-    own = own.assign(p=own["path"].map(json.loads))
-    layers.append(pdk.Layer("PathLayer", id="seat_selected", data=own[["p"]], get_path="p",
-                            get_color=[70, 95, 255, 255], width_min_pixels=4))
-if combo_set and len(ms):
+if combo_set and len(ms):                          # another possible set: thin dark outline of its mandals
     cs = ms[ms["mandal_code"].isin(combo_set)]
     layers.append(pdk.Layer("PathLayer", id="combo_outline", data=cs[["polygon"]], get_path="polygon",
-                            get_color=[217, 119, 6, 255], width_min_pixels=3.2))
+                            get_color=[16, 24, 40, 255], width_min_pixels=2.2))
+if seat_pick != "—" and len(all_lines):               # the selected seat: blue with a white casing, drawn last
+    own = all_lines[(all_lines["seat_a"] == seat_pick) | (all_lines["seat_b"] == seat_pick)]
+    own = own.assign(p=own["path"].map(json.loads))
+    layers.append(pdk.Layer("PathLayer", id="seat_casing", data=own[["p"]], get_path="p",
+                            get_color=[255, 255, 255, 255], width_min_pixels=7))
+    layers.append(pdk.Layer("PathLayer", id="seat_selected", data=own[["p"]], get_path="p",
+                            get_color=[70, 95, 255, 255], width_min_pixels=4))
 if sel_ac and sel_ac.isdigit():
     ashape = D.map_acs([int(sel_ac)])
     if len(ashape):
@@ -574,12 +574,10 @@ if sel_ac and sel_ac.isdigit():
                                 get_color=[105, 65, 198, 255], width_min_pixels=3.5))
 
 focus = areas[selected] if selected is not None else areas
-if combo_set:                                     # fit the seat AND the chosen option's mandals
-    focus = pd.concat([focus, areas[areas["mandal_code"].isin(combo_set)]])
 pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=540,
-                                pad=1.35 if (selected is not None or combo_set) else 1.12))
+view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=470 if not code else 450,
+                                pad=1.7 if selected is not None else 1.12))
 mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
 st.markdown(f"<style>div.st-key-card_map {{--map-mark: \"{mark}\";}}</style>", unsafe_allow_html=True)
@@ -624,7 +622,7 @@ legend += (theme.chip("transparent", "seat border" if code else "district border
                       "border:0;border-top:3px solid #101828;height:0;border-radius:0") +
            (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #465fff;height:0;"
                                                                    "border-radius:0") if seat_pick != "—" else "") +
-           (theme.chip("transparent", f"option {opt} mandals", "border:0;border-top:3px solid #d97706;height:0;"
+           (theme.chip("transparent", "other possible set (dark outline)", "border:0;border-top:2px solid #101828;height:0;"
                                                                "border-radius:0") if combo_set else "") +
            (theme.chip("transparent", "current constituency", "border:0;border-top:3px solid #6941c6;height:0;"
                                                               "border-radius:0") if sel_ac else ""))
@@ -640,25 +638,66 @@ if len(scope_rec):                       # every mandal of the area, also those 
     scope_rec["seat_id"] = scope_rec["mandal_code"].map(pm["predicted_seat"])
 scope_name = SHORT.get(pick, pick)
 if seat_pick != "—" and len(scope_rec):
-    scope_rec, scope_name = scope_rec[scope_rec["seat_id"] == seat_pick], labels.get(seat_pick, seat_pick)
+    members = ({m.rstrip("*") for m in str(shown_set_).split(";")} if shown_set_ and not pd.isna(shown_set_)
+               else set(scope_rec.loc[scope_rec["seat_id"] == seat_pick, "mandal_code"]))
+    scope_rec, scope_name = (scope_rec[scope_rec["mandal_code"].isin(members)],
+                             labels.get(seat_pick, seat_pick).split(" (")[0])
 elif sel_ac and len(scope_rec) and selected is not None:
     scope_rec, scope_name = (scope_rec[scope_rec["mandal_code"].isin(set(areas.loc[selected, "mandal_code"]))],
                              ac_text(sel_ac))
 
 # ---------------------------------------------------------------- story strip: one line, three beats
-def _today_seats(dcode) -> int:
+CITY_ACS = D.silver_rows("ac_2008_city") if hasattr(D, "silver_rows") else pd.DataFrame()
+
+
+def _today_by_district() -> dict:
+    """Today's (2008) Assembly constituencies per current district: each constituency counted once, in the district
+    holding most of its people; constituencies made only of city wards are placed with their city's wards."""
     if not len(ctn):
-        return 0
-    return int((main_d["district_code"] == dcode).sum())
+        return {}
+    out = main_d["district_code"].value_counts().to_dict()
+    if len(CITY_ACS) and "city" in CITY_ACS:
+        wards = ctn[~ctn["ac_2008"].astype(str).str.isdigit()]
+        for city, n in CITY_ACS.groupby("city")["ac_2008_no"].nunique().items():
+            w = wards[wards["ac_2008"].astype(str).str.replace("city wards: ", "", regex=False) == city]
+            if len(w):
+                dc = w.groupby("district_code")["population"].sum().idxmax()
+                out[dc] = out.get(dc, 0) + int(n)
+    return out
+
+
+TODAY_BY_D = _today_by_district()
+
+
+def _today_seats(dcode) -> int:
+    return int(TODAY_BY_D.get(dcode, 0))
+
+
+def _plain(a) -> str:
+    """'Sattenapalle (98)' -> 'Sattenapalle'; city wards -> '<town> town'."""
+    a = str(a)
+    if a.isdigit():
+        return ac_name.get(int(a), a).replace(" (City)", "").split(" (")[0]
+    return a.replace("city wards: ", "").split(" (")[0] + " town"
 
 
 def comes_from(sid, top=3) -> list[tuple[str, float]]:
-    """Today's constituencies whose people make up the new seat, largest first: [(name, share of the seat)]."""
+    """Today's constituencies whose people make up the new seat, largest first: [(name, share of the seat)]. A town's
+    wards are folded into the constituency of the same name when that constituency is also in the seat."""
     if not len(ctn) or sid not in seat_by_id.index:
         return []
-    c = ctn[ctn["predicted_seat"] == sid].groupby("ac_2008")["population"].sum().sort_values(ascending=False)
-    tot = float(seat_by_id.loc[sid, "population"]) or float(c.sum()) or 1.0
-    return [(ac_text(a), float(v) / tot) for a, v in c.head(top).items()]
+    c = ctn[ctn["predicted_seat"] == sid].groupby("ac_2008")["population"].sum()
+    named = {_plain(a): a for a in c.index if str(a).isdigit()}
+    merged: dict = {}
+    for a, v in c.items():
+        key = a
+        if not str(a).isdigit():
+            stem = _plain(a)[:-5]
+            key = named.get(stem, a)
+        merged[key] = merged.get(key, 0.0) + float(v)
+    tot = sum(merged.values()) or 1.0
+    srt = sorted(merged.items(), key=lambda kv: -kv[1])[:top]
+    return [(_plain(a), v / tot) for a, v in srt]
 
 
 def story_line() -> str:
@@ -690,6 +729,20 @@ def story_line() -> str:
 
 foot = " ".join(t_ for t_, _ in notices)
 st.markdown(f"<div class='ta-story'>{story_line()}</div>", unsafe_allow_html=True)
+
+if st.session_state.get("_last_sel") != (seat_pick, sel_ac, code):
+    st.session_state["_last_sel"] = (seat_pick, sel_ac, code)
+    try:
+        import streamlit.components.v1 as components
+    except ImportError:                                   # test stubs
+        components = None
+    if components is not None:
+        components.html("""<script>
+        const d = window.parent.document;
+        d.querySelectorAll('.st-key-card_panel, .st-key-card_panel *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; });
+        const m = d.querySelector('[data-testid="stMain"]') || d.querySelector('section.main');
+        if (m && m.scrollTop > 0 && %s) m.scrollTo({top: 0, behavior: 'smooth'});
+        </script>""" % ("true" if seat_pick == "—" and not sel_ac else "false"), height=0)
 
 # ---------------------------------------------------------------- map + side panel
 main = st.container(key="mainrow")
@@ -733,6 +786,11 @@ with right:
             if party and mode != "New seats" and D.has("predicted_seat_votes"):
                 allv = D.rows("predicted_seat_votes", scenario, ac_id=seat_pick, party=party, election=election)
                 if len(allv):
+                    have = set(allv["year"].astype(int))
+                    gaps = [y_ for y_ in years_by_el.get(election, []) if y_ not in have]
+                    if gaps:
+                        allv = pd.concat([allv, pd.DataFrame({"year": gaps, "share": [float("nan")] * len(gaps)})],
+                                         ignore_index=True)
                     vrows = []
                     for r in allv.sort_values("year").itertuples():
                         if not pd.isna(r.share):
@@ -750,8 +808,9 @@ with right:
                     st.markdown(f"<div class='ta-label' style='margin-top:10px'>2 · Past votes on this area: "
                                 f"{plab(party)} share, {election}</div>" + theme.kv_html(vrows),
                                 unsafe_allow_html=True)
-                    st.caption("Range (full runs only): the same area across all simulated maps; boundary variation "
-                               "only, not vote uncertainty.")
+                    if not quick:
+                        st.caption("Range: the same area across all simulated maps; boundary variation only, not "
+                                   "vote uncertainty.")
             if len(my_combos) or p_in:
                 core = sum(1 for v in p_in.values() if v >= 0.9) if p_in else 0
                 st.markdown("<div class='ta-label' style='margin-top:12px'>3 · How sure are we</div>"
@@ -772,7 +831,7 @@ with right:
                 opts_box.radio("Option", list(optlab), key=COMBO_KEY, format_func=lambda k: optlab[k],
                          label_visibility="collapsed")
                 rest = 1 - float(my_combos["p_sop" if "p_sop" in my_combos else "p"].sum())
-                opts_box.caption("Orange outline on the map = the chosen option. Chances weight each simulated map by how "
+                opts_box.caption(("Dark outline on the map = the chosen set. " if combo_set else "") + "Chances weight each simulated map by how "
                            "well it follows the guidelines (whole mandals, compact, balanced); see the tab." +
                            (f" Other, rarer sets: {rest:.0%} of maps." if rest > 0.005 else ""))
             if p_in:
@@ -788,7 +847,7 @@ with right:
                 if mode != "New seats":
                     opts_box.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
             shown_txt = re.sub(r" H/[Oo][^;(]*", "", str(s["mandals"]))
-            st.caption(f"On the shown map: {shown_txt} (share of a mandal when split)")
+            st.caption(f"On the shown map: {shown_txt}" + (" (share of a mandal when split)" if "%" in shown_txt else ""))
             st.button("Clear selection", on_click=clear_selection, key="clear_seat", width="stretch")
         elif sel_ac:
             st.markdown(f"<div class='ta-eyebrow'>Current constituency (2008)</div><div class='ta-card-title'>"
@@ -870,7 +929,10 @@ with tab_odds:
                 "often each appears." + ("" if D.has("seat_combos") else " (Run the mandals step to build them.)"))
     else:
         rows = []
-        for sid in sorted(combos_d["ac_id"].unique(), key=lambda x: int(x.rsplit("-", 1)[1])):
+        ids_ = [seat_pick] if seat_pick != "—" and seat_pick in set(combos_d["ac_id"]) else combos_d["ac_id"].unique()
+        if seat_pick != "—":
+            st.caption("Showing the selected seat. Clear the selection to list every seat in the district.")
+        for sid in sorted(ids_, key=lambda x: int(x.rsplit("-", 1)[1])):
             for r in combos_d[combos_d["ac_id"] == sid].sort_values("option").itertuples():
                 rows.append({"Seat": f"{labels.get(sid, sid).split(' (')[0]} · {around(sid)}", "Option": int(r.option),
                              "Chance": getattr(r, "p_sop", r.p) * 100, "All maps": r.p * 100,
@@ -984,8 +1046,8 @@ because reservation and Lok Sabha seats are decided per statewide map). Seats st
 within ±10% of the average seat. It is not the Delimitation Commission's map and not a forecast of it. Seat numbers \
 are our labels.
 - **Reservation** depends on the map: "SC, 14/20 maps" means the area of this seat is reserved SC on 14 of the \
-simulated maps. On the map, "7 SC?" marks a seat reserved on fewer than 80% of maps, and "9 GEN?" a seat that is \
-general here but reserved on at least 20% of maps.
+simulated maps. On the map, "7 SC?" marks a seat reserved on fewer than 80% of maps; a general seat's odds of \
+being reserved are in its panel.
 - **Vote share**: each 2014 / 2019 / 2024 polling booth is placed in its 2011 mandal (reported mandal, village name, \
 same polling station in an earlier year); otherwise the constituency's votes are shared out. **Dots** mark mandals \
 where less than {LOC_T:.0%} of votes could be placed in the mandal itself. Mandal-years where valid votes are under \
