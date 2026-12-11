@@ -256,7 +256,7 @@ def cov(m, yr):
     c = f"coverage_{yr}"
     if cov_by is not None and m in cov_by.index and c in cov_by.columns and not pd.isna(cov_by.at[m, c]):
         return float(cov_by.at[m, c])
-    return float("nan")
+    return rv(m, c)                       # older read layer: fall back to the chosen party's own row
 
 
 def rv(m, col):
@@ -479,6 +479,17 @@ else:
                                 get_color=[52, 64, 84, 200], width_min_pixels=1.2))
     if len(ms):
         dl = ms[ms["district"] != ""].groupby("district")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
+        # declutter: bigger districts first; drop a name that would sit on top of one already placed
+        dpop = mand.assign(d=mand["mandal_code"].map(lambda m: dnames.get(str(pm["predicted_seat"].get(m, ""))
+                                                                          .rsplit("-", 1)[0], ""))).groupby("d")[
+            "population"].sum() if "population" in mand else pd.Series(dtype=float)
+        keep_lab = []
+        for n in sorted(dl.index, key=lambda n: -float(dpop.get(n, 0))):
+            x, y = dl[n]
+            w = 0.055 * len(SHORT.get(n, n))                     # rough label width in degrees at state zoom
+            if all(abs(x - x2) > (w + w2) / 2 or abs(y - y2) > 0.22 for _, x2, y2, w2 in keep_lab):
+                keep_lab.append((n, x, y, w))
+        dl = dl[[k[0] for k in keep_lab]]
         layers.append(pdk.Layer("TextLayer", id="district_labels",
                                 data=pd.DataFrame({"p": dl.values, "t": [SHORT.get(n, n) for n in dl.index]}),
                                 get_position="p", get_text="t", get_size=11, get_color=[29, 41, 57, 255],
@@ -505,7 +516,8 @@ if combo_set:                                     # fit the seat AND the chosen 
     focus = pd.concat([focus, areas[areas["mandal_code"].isin(combo_set)]])
 pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=540, pad=1.35))
+view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=540,
+                                pad=1.35 if (selected is not None or combo_set) else 1.12))
 mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
 st.markdown(f"<style>div.st-key-card_map {{--map-mark: \"{mark}\";}}</style>", unsafe_allow_html=True)
@@ -573,18 +585,18 @@ elif sel_ac and len(scope_rec) and selected is not None:
                              ac_text(sel_ac))
 
 # ---------------------------------------------------------------- map + side panel
-main = st.container(key="card_main")
+main = st.container(key="mainrow")
 left, right = main.columns([3.2, 1.1], gap="small")
 with left:
     with st.container(border=True, key="card_map"):
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=560, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=530, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=560)
+            st.pydeck_chart(deck, height=530)
 
 with right:
-    with st.container(border=True, key="card_panel", height=618):
+    with st.container(border=True, key="card_panel", height=596):
         for text, tone in notices:
             theme.alert(text, tone)
         if code:
