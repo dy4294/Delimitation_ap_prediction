@@ -191,6 +191,9 @@ def test_seat_combos_odds_sizes_and_reservation_via_the_core_node():
     tr = M.seat_track(pd.DataFrame({"ac_id": ["D-01"], "map_no": [0]}), assign, nodes)
     c = M.seat_combos(tr, am)
     assert set(c["mandal_codes"]) == {"A;B", "A*;B", "A"}                      # '*' = only part of mandal A
+    cc = c.set_index("mandal_codes")
+    assert cc.loc["A;B", "population"] == 80 and cc.loc["A*;B", "population"] == 70   # the seat's people on those maps
+    assert cc.loc["A*;B", "part_shares"] == "A:0.833"                           # 50 of mandal A's 60 people
     odds, sizes = M.seat_mandal_odds(tr, am)
     assert odds.set_index("mandal_code").loc["A", "p_in_seat"] == 1.0
     assert abs(odds.set_index("mandal_code").loc["B", "p_in_seat"] - 2 / 3) < 1e-9

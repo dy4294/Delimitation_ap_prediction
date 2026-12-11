@@ -413,21 +413,38 @@ def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
     """The possible SETS of mandals that form each seat of the shown map (followed by its core node), with how often
     each set appears across all simulated maps (p) and with maps weighted by the Commission's guidelines (p_sop).
     Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, '*' = part of the mandal), n_mandals, maps,
-    p, p_sop (top options only)."""
+    p, p_sop, population (the seat's mean people on the maps with this set; pop_min / pop_max), part_shares
+    ('code:share;…' mean share of each split mandal inside the seat) (top options only)."""
     mw = _map_weights(track, weights)
     n_maps = mw.groupby("ac_id")["map_no"].nunique()
     wsum = mw.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
     mem = seat_members(track, am)
     sets = (mem.groupby(["ac_id", "map_no"])[["mandal_code", "part"]].apply(set_key).rename("mandal_codes")
             .reset_index().merge(mw, on=["ac_id", "map_no"]))
-    c = sets.groupby(["ac_id", "mandal_codes"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
+    # the seat's people on each map (all its pieces), and the share of each split mandal that is inside it
+    seat_pop = am.groupby(["map_no", "ac_id"])["population"].sum().rename("seat_pop").reset_index()
+    sets = sets.merge(track[["ac_id", "map_no", "seat_m"]], on=["ac_id", "map_no"], how="left").merge(
+        seat_pop.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"], how="left")
+    sh = am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]].rename(columns={"ac_id": "seat_m"})
+    partsh = (mem[mem["part"]].merge(track[["ac_id", "map_no", "seat_m"]], on=["ac_id", "map_no"])
+              .merge(sh, on=["map_no", "seat_m", "mandal_code"]).merge(sets[["ac_id", "map_no", "mandal_codes"]],
+                                                                        on=["ac_id", "map_no"]))
+    psh = (partsh.groupby(["ac_id", "mandal_codes", "mandal_code"])["share_of_mandal"].mean().reset_index()
+           .groupby(["ac_id", "mandal_codes"]).apply(
+               lambda g: ";".join(f"{m}:{v:.3f}" for m, v in zip(g["mandal_code"], g["share_of_mandal"])),
+               include_groups=False).rename("part_shares"))
+    c = sets.groupby(["ac_id", "mandal_codes"]).agg(maps=("map_no", "nunique"), w=("w", "sum"),
+                                                    population=("seat_pop", "mean"), pop_min=("seat_pop", "min"),
+                                                    pop_max=("seat_pop", "max")).reset_index()
+    c = c.merge(psh.reset_index(), on=["ac_id", "mandal_codes"], how="left") if len(psh) else c.assign(part_shares="")
+    c["part_shares"] = c["part_shares"].fillna("")
     c["p"] = c["maps"] / c["ac_id"].map(n_maps)
     c["p_sop"] = (c["w"] / c["ac_id"].map(wsum)).fillna(c["p"])
     c["n_mandals"] = c["mandal_codes"].str.count(";") + 1
     c = c.sort_values(["ac_id", "p_sop", "maps", "mandal_codes"], ascending=[True, False, False, True])
     c["option"] = c.groupby("ac_id").cumcount() + 1
-    return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p", "p_sop"]].reset_index(
-        drop=True)
+    return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p", "p_sop", "population",
+                                  "pop_min", "pop_max", "part_shares"]].reset_index(drop=True)
 
 
 def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None) -> pd.DataFrame:
