@@ -502,12 +502,16 @@ else:
         dpop = mand.assign(d=mand["mandal_code"].map(lambda m: dnames.get(str(pm["predicted_seat"].get(m, ""))
                                                                           .rsplit("-", 1)[0], ""))).groupby("d")[
             "population"].sum() if "population" in mand else pd.Series(dtype=float)
+        apts = [p for ring in areas["polygon"] for p in ring]
+        z0 = view_for([p[0] for p in apts], [p[1] for p in apts], width_px=880, height_px=540, pad=1.12)["zoom"]
+        k0 = 512 * 2 ** z0 / 360
+        ky0 = k0 / math.cos(math.radians(sum(p[1] for p in apts) / len(apts)))
         keep_lab = []
         for n in sorted(dl.index, key=lambda n: -float(dpop.get(n, 0))):
             x, y = dl[n]
-            w = 0.055 * len(SHORT.get(n, n))                     # rough label width in degrees at state zoom
-            if all(abs(x - x2) > (w + w2) / 2 or abs(y - y2) > 0.22 for _, x2, y2, w2 in keep_lab):
-                keep_lab.append((n, x, y, w))
+            cx, cy, hw = x * k0, -y * ky0, len(SHORT.get(n, n)) * 6.6 / 2 + 4
+            if all(abs(cx - bx) > hw + bw or abs(cy - by) > 16 for _, bx, by, bw in keep_lab):
+                keep_lab.append((n, cx, cy, hw))
         dl = dl[[k[0] for k in keep_lab]]
         layers.append(pdk.Layer("TextLayer", id="district_labels",
                                 data=pd.DataFrame({"p": dl.values, "t": [SHORT.get(n, n) for n in dl.index]}),
