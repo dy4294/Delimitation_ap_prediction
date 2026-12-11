@@ -353,7 +353,7 @@ function intro(){
   info.innerHTML=`<div class="eye">State</div><h2>Pick a Lok Sabha seat</h2>
   <p>Hover a mandal to see its seats; click it, or a row in the table, for the seat's story. Thick lines are Lok Sabha borders, thin lines Assembly borders, dashed lines district borders.</p>
   <dl><dt>Lok Sabha seats</dt><dd>${D.pcs.length}</dd><dt>Assembly seats</dt><dd>${D.nac}</dd><dt>Average Lok Sabha seat</dt><dd>${fmt(D.idealpc)}</dd><dt>Average Assembly seat</dt><dd>${fmt(D.idealac)}</dd>
-  <dt>Two-district seats</dt><dd>${D.pcs.length-D.one_dist}</dd></dl>
+  <dt>Seats crossing a district line</dt><dd>${D.pcs.length-D.one_dist}</dd></dl>
   <p>Biggest gaps from the average size:</p><div class="bars">${[...D.pcs].sort((a,b)=>Math.abs(b.dev)-Math.abs(a.dev)).slice(0,6).map(p=>bar(`${p.no}. ${p.name}`,Math.abs(p.dev),10,sg(p.dev)+'%')).join('')}</div>`;
 }
 function bar(l,v,max,txt){return `<div class="bar"><span class="l">${esc(l)}</span><span class="t"><span class="f" style="display:block;width:${Math.min(100,100*v/max)}%"></span></span><span class="v">${txt}</span></div>`}
@@ -385,7 +385,7 @@ tb.innerHTML=D.pcs.map(p=>`<tr class="r" data-no="${p.no}" tabindex="0"><td clas
 tb.querySelectorAll('tr').forEach(r=>{const go=()=>{show(+r.dataset.no);svg.scrollIntoView({behavior:'smooth',block:'center'})};r.onclick=go;r.onkeydown=e=>{if(e.key==='Enter')go()}});
 // stability stats
 const st=[];
-st.push(`<div class="stat"><b>${D.one_dist} of ${D.pcs.length}</b><span>Lok Sabha seats inside one district on this map${D.two_min!=null?`; across ${D.two_maps} maps the two-district seats range ${D.two_min}–${D.two_max}`:''}.</span></div>`);
+st.push(`<div class="stat"><b>${D.one_dist} of ${D.pcs.length}</b><span>Lok Sabha seats inside one district on this map${D.two_min!=null?`; across ${D.two_maps} maps, ${D.two_min}–${D.two_max} seats cross a district line`:''}.</span></div>`);
 const sames=D.pcs.filter(p=>p.same).map(p=>p.same[0]/p.same[1]);
 if(sames.length){const hi=sames.filter(x=>x>=0.9).length;st.push(`<div class="stat"><b>${hi} of ${D.pcs.length}</b><span>Lok Sabha seats whose district mix appears on 9 in 10 simulated maps or more.</span></div>`)}
 if(D.always.length)st.push(`<div class="stat"><b>${D.always.length}</b><span>district pairings on every map: ${D.always.map(esc).join(', ')}.</span></div>`);
