@@ -18,7 +18,7 @@ st.title("District drill-down")
 st.caption("2011 census mandals and how they fall into the new assembly seats across the simulated legal maps. "
            "A mandal's **main seat** is the seat holding most of its people. Describes possible maps; "
            "it does not recommend any.")
-data_warnings(D, scenario, cfg)
+data_warnings(D, scenario, cfg, compact=True)
 
 dist = D.districts(scenario)
 if dist.empty:

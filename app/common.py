@@ -60,15 +60,26 @@ def scenario_sidebar(D: DashboardData, cfg) -> str:
     return scenario
 
 
-def data_warnings(D: DashboardData, scenario: str, cfg) -> None:
+def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -> None:
+    """Data-quality notices. compact=True (pages other than Home): one small line instead of boxes."""
     latest = D.latest(scenario)
     if any(s.synthetic for s in latest.values()):
         st.warning("Some results come from **SYNTHETIC sample data** (clearly labelled test data), not real census "
                    "figures.", icon="⚠️")
-    if D.maps_from_quick_run(scenario):
+    quick = D.maps_from_quick_run(scenario)
+    stale = [s.stage for s in latest.values() if s.config_version != cfg.version]
+    if compact:
+        notes = []
+        if quick:
+            notes.append("⏱️ maps from a QUICK test run: for trying the dashboard, not for conclusions")
+        if stale:
+            notes.append(f"some results made with an older config ({', '.join(stale)})")
+        if notes:
+            st.caption(" · ".join(notes))
+        return
+    if quick:
         st.warning("The simulated maps come from a **QUICK test run** (few maps, chains not converged). Fine for "
                    "trying the dashboard; do not draw conclusions from it.", icon="⏱️")
-    stale = [s.stage for s in latest.values() if s.config_version != cfg.version]
     if stale:
         st.info(f"Config is now v{cfg.version}, but these results were made with an older version: "
                 f"{', '.join(stale)}. Re-run them to bring them up to date.")

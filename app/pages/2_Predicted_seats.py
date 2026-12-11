@@ -26,7 +26,7 @@ st.caption("Built the way the Delimitation Commission works (2008 practice): sea
            "quota; SC/ST seats where their share is highest; Lok Sabha seats from whole assembly seats. "
            "The **predicted map** is the simulated legal map that agrees most with all the others. It describes "
            "a likely shape; it does not recommend one.")
-data_warnings(D, scenario, cfg)
+data_warnings(D, scenario, cfg, compact=True)
 
 dist = D.districts(scenario)
 if dist.empty or not D.has("predicted_seats"):

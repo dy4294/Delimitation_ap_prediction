@@ -208,16 +208,21 @@ class DashboardData:
             return pd.DataFrame()
         return self._q(f"SELECT * FROM silver.{name}" + (f" WHERE {where}" if where else ""), params)
 
-    def map_villages(self, scenario: str, district_code: str) -> pd.DataFrame:
-        """Village outlines of a district with each block's predicted seat and 2008 constituency."""
-        code = int(str(district_code).replace("LGD-", ""))
-        v = self.silver_rows("map_villages", "district_code = ?", (code,))
+    def map_villages(self, scenario: str, district_code: str | None) -> pd.DataFrame:
+        """Village outlines of a district (None = whole state) with each block's predicted seat and 2008 AC."""
+        if district_code is None:
+            v = self.silver_rows("map_villages")
+            ns = self.table("predicted_node_seat", scenario)
+            nodes = self.silver_rows("graph_nodes")
+        else:
+            code = int(str(district_code).replace("LGD-", ""))
+            v = self.silver_rows("map_villages", "district_code = ?", (code,))
+            ns = self.rows("predicted_node_seat", scenario, district_code=district_code)
+            nodes = self.silver_rows("graph_nodes", "district_code = ?", (code,))
         if v.empty:
             return v
-        ns = self.rows("predicted_node_seat", scenario, district_code=district_code)
         if len(ns):
             v = v.merge(ns[["node_id", "predicted_seat"]], on="node_id", how="left")
-        nodes = self.silver_rows("graph_nodes", "district_code = ?", (code,))
         if len(nodes) and "ac_2008_no" in nodes.columns:
             v = v.merge(nodes[["node_id", "ac_2008_no"]], on="node_id", how="left")
         return v
@@ -260,7 +265,9 @@ class DashboardData:
         name = city["city"].iloc[0]
         return self.rows("current_to_new", scenario, ac_2008=f"city wards: {name}"), name
 
-    def mandal_record(self, scenario: str, district_code: str, party: str, election: str) -> pd.DataFrame:
+    def mandal_record(self, scenario: str, district_code: str | None, party: str, election: str) -> pd.DataFrame:
+        if district_code is None:
+            return self.rows("mandal_record", scenario, party=party, election=election)
         return self.rows("mandal_record", scenario, district_code=district_code, party=party, election=election)
 
     def seat_record(self, scenario: str, district_code: str, party: str, election: str) -> pd.DataFrame:
@@ -331,6 +338,36 @@ SEAT_PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948"
 def seat_colour(seat_ids: list[str]) -> dict:
     """Stable categorical colour per seat id (RGB list)."""
     return {s: list(_hex(SEAT_PALETTE[i % len(SEAT_PALETTE)])) for i, s in enumerate(sorted(set(seat_ids)))}
+
+
+def seat_labels(seats: pd.DataFrame, district_names: dict) -> dict:
+    """'LGD-745-02' -> 'Alluri Sitharama Raju 2 (ST)': readable seat names (numbers are labels, not official)."""
+    out = {}
+    for r in seats.itertuples(index=False):
+        d, n = r.ac_id.rsplit("-", 1)
+        cat = getattr(r, "category", None)
+        out[r.ac_id] = f"{district_names.get(d, d)} {int(n)}" + (f" ({cat})" if cat and cat != "GEN" else "")
+    return out
+
+
+def share_colour(share, low: str = "#f7fbff", high: str = "#08306b", top: float = 0.70) -> list:
+    """Vote share -> RGB on one neutral sequential scale (white 0% -> dark `top`+); None -> grey."""
+    if share is None or share != share:
+        return [200, 200, 200]
+    t = max(0.0, min(1.0, float(share) / top)) if top > 0 else 0.0
+    a, b = _hex(low), _hex(high)
+    return [round(x + (y - x) * t) for x, y in zip(a, b)]
+
+
+def view_for(xs: list, ys: list, width_px: int = 900, height_px: int = 680) -> dict:
+    """Centre and zoom that fit the given longitudes / latitudes into a map of this size."""
+    import math
+    lon_span = max(max(xs) - min(xs), 0.02)
+    lat_span = max(max(ys) - min(ys), 0.02)
+    z_lon = math.log2(width_px * 360 / (256 * lon_span * 1.15))
+    z_lat = math.log2(height_px * 360 / (256 * lat_span * 1.15 / math.cos(math.radians((max(ys) + min(ys)) / 2))))
+    return {"longitude": (min(xs) + max(xs)) / 2, "latitude": (min(ys) + max(ys)) / 2,
+            "zoom": max(5.0, min(13.0, min(z_lon, z_lat)))}
 
 
 def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -> list:
