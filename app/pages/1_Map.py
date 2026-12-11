@@ -465,7 +465,7 @@ if code:
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
         xs_ = [p[0] for ring in areas["polygon"] for p in ring]
-        thr = 0.05 * max(max(xs_) - min(xs_), 0.2)          # names closer than ~5% of the width to a seat label go
+        thr = 0.08 * max(max(xs_) - min(xs_), 0.2)          # names closer than ~8% of the width to a seat label go
         ml = ml[[all(abs(x - a) > thr or abs(y - b) > thr * 0.6 for a, b in sv.values) for x, y in ml["p"]]]
         layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
                                 get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
@@ -691,13 +691,15 @@ with right:
             if code and len(seats):
                 rows_ = []
                 for r in seats.sort_values("ac_id").itertuples():
-                    cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "General"
-                    if cat == "General" and getattr(r, "maps_total", 0):
+                    cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "GEN"
+                    if cat == "GEN" and getattr(r, "maps_total", 0):
                         kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0))
-                        cat += f" ({kr}/{int(r.maps_total)} reserved)" if kr else ""
-                    rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0], f"{cat} · {int(r.population):,}"))
+                        cat += f" ({kr}/{int(r.maps_total)} res.)" if kr else ""
+                    rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0],
+                                  f"{cat} · {int(r.population) / 1000:.0f}k"))
                 st.markdown("<div class='ta-label' style='margin-top:10px'>Seats on the shown map (reservation · "
-                            "people)</div>" + theme.kv_html(rows_), unsafe_allow_html=True)
+                            "people; 'res.' = maps where a general seat's area is reserved)</div>" +
+                            theme.kv_html(rows_), unsafe_allow_html=True)
         # distribution of the scope, matching the colour mode, weighted by people
         if len(scope_rec) and mode != "New seats":
             pop = scope_rec["mandal_code"].map(mpop).fillna(0)
