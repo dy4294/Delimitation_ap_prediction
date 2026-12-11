@@ -119,6 +119,13 @@ def pct_table(df, cols: list[str], scale: float, style_fn):
     cols = [c for c in cols if c in df.columns]
     num = df[cols].apply(pd.to_numeric, errors="coerce")
     disp = df.copy()
+    for c in disp.columns:  # any other empty cell: '—' (Styler would print 'None')
+        if c in cols or not disp[c].isna().any():
+            continue
+        if pd.api.types.is_numeric_dtype(disp[c]):
+            disp[c] = disp[c].map(lambda v: "—" if pd.isna(v) else f"{v:,.0f}")
+        else:
+            disp[c] = disp[c].astype(object).where(disp[c].notna(), "—")
     for c in cols:
         disp[c] = num[c].map(lambda v: "—" if pd.isna(v) else f"{v * scale:.0f}%")
     styles = pd.DataFrame("", index=df.index, columns=disp.columns)

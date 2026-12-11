@@ -806,7 +806,7 @@ with tab_odds:
 | SC / ST seats where their share is highest | applied on every map (reservation odds shown per seat) |
 | Physical features (rivers, hills, forests), communication, public convenience; revenue divisions; north-to-south drawing order | **not modelled yet** (needs river / road / revenue-division layers) |
 
-Chance = share of maps with each map weighted as above (config `sop_weighting`, status ASSUMED).""" +
+Chance = share of maps with each map weighted as above (config: SOP weighting, status ASSUMED).""" +
                         (f" In this district the weighting is equivalent to **{eff_maps:.0f} of {n_maps}** maps "
                          f"(the rest count little because they break more mandals or are less compact)."
                          if eff_maps else "") + (" QUICK run: chances are rough." if quick else ""))

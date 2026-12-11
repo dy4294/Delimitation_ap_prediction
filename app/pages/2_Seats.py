@@ -137,7 +137,7 @@ else:
         st.info("Colouring by party needs past votes by mandal: run `delim --ingest-results`, then "
                 "`delim --stage mandals --scenario " + scenario + "`.")
     else:
-        st.caption("Pick a party in the sidebar to add its past vote share on each seat.")
+        st.caption("Pick a party in the toolbar above to add its past vote share on each seat.")
 
 # ---------------------------------------------------------------- mandals
 st.subheader("Mandals")

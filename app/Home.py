@@ -101,8 +101,47 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
         st.markdown("**Rules and assumptions**")
         rs = rule_status_table(cfg)
         rs["status"] = rs["status"].str.title()
-        rs["rule"] = rs["rule"].str.replace("_", " ").str.capitalize()
-        rs["value"] = rs["value"].astype(str).str.replace("_", " ")
-        st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360)
+        nice = {"rounding": "Seat rounding", "census_base": "Census base", "district_map": "Districts",
+                "tolerance": "Seat size tolerance", "ac_per_pc_allowed": "ACs per PC allowed",
+                "mandal_surcharge": "Penalty for splitting a mandal", "booth_to_mandal": "Booth → mandal matching",
+                "results_qa_max_share_diff": "Results QA: max share difference",
+                "results_qa_contested_share": "Results QA: contested share",
+                "results_qa_other_share_for_missing_party": "Results QA: 'other' share for a missing party",
+                "results_qa_ls_segment_max_gap": "Results QA: Lok Sabha segment gap",
+                "seat_vote_weights": "Vote weights on new seats", "pc_tolerance": "PC size tolerance",
+                "min_seats_per_district": "Min. seats per district", "reservation_order": "Reservation order (ACs)",
+                "sc_district_spread": "Spread SC seats across districts", "pc_reservation_order":
+                "Reservation order (PCs)", "pc_sc_district_spread": "Spread SC PCs across districts",
+                "reservation_population_base": "Reservation population base",
+                "khammam_transfer_districts": "Khammam transfer: districts", "adult_18plus_method":
+                "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
+                "expansion_factor": "Seat expansion factor", "women_share": "Women's reservation share",
+                "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
+                "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":
+                "Khammam transfer: old districts"}
+        vals = {"half_up": "Half up (262.5 → 263)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
+                "adults_18plus_est": "Estimated adults (18+)", "census_graph_nodes": "Census villages / towns",
+                "district_share_of_7plus": "District share of 7+ population"}
+        pct_rules = {"tolerance", "pc_tolerance"}
+        share_rules = {"women_share", "results_qa_max_share_diff", "results_qa_contested_share",
+                       "results_qa_other_share_for_missing_party", "results_qa_ls_segment_max_gap"}
+
+        def nice_value(rule, v):
+            if rule in pct_rules:
+                return f"±{float(v):.0%}"
+            if rule in share_rules:
+                return f"{float(v):.0%}" if rule != "women_share" else "One third (33%)"
+            if rule == "ac_per_pc_allowed" and isinstance(v, (list, tuple)):
+                return " or ".join(str(x) for x in v)
+            if rule == "expansion_factor":
+                return f"×{float(v):g}"
+            s = str(v)
+            if s.startswith(("dict (", "list (")):
+                return s.split("(", 1)[1].rstrip(")") + " (see config)"
+            return vals.get(s, s.replace("_", " "))
+        rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
+        rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
+        st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360,
+                     column_config={"rule": "Rule", "value": "Value", "status": "Status"})
         st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
                    "assumption until the Act or Commission says otherwise.")
