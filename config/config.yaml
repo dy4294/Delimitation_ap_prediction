@@ -144,7 +144,6 @@ dashboard:
   located_threshold: 0.5          # below this share of votes placed in the mandal -> 'about the constituency average'
   not_on_ballot_colour: "#e4e7ec"   # party not on the ballot there (alliance seat-sharing) / bloc not allied that year
   min_years_for_pattern: 2          # 'every time / most / some / never' needs at least this many elections with data
-  basemap: none                     # none (nothing fetched from third parties) or carto (street-map tiles)
   party_labels: {OTHER_PARTIES: "Others (combined)", NDA: "NDA (TDP + JSP + BJP)"}
   short_names: {"Dr. B.R. Ambedkar Konaseema": "Konaseema", "Dr B.R. Ambedkar Konaseema": "Konaseema",
                 "Alluri Sitharama Raju": "Alluri S.R.", "Sri Potti Sriramulu Nellore": "Nellore",

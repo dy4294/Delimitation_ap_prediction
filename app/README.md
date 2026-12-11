@@ -14,7 +14,7 @@ scripts/dashboard.sh                                     # opens http://localhos
 ```
 
 The dashboard is internal (`config.decisions.audience`): it listens on localhost only, has no login, and loads no
-web fonts or street-map tiles. Do not expose it on a network without adding authentication first.
+web fonts; the map background tiles come from CARTO / OpenStreetMap. Do not expose it on a network without adding authentication first.
 
 Another data folder: `DELIM_DATA_DIR=/path/to/data streamlit run app/Home.py`.
 

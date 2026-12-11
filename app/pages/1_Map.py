@@ -27,7 +27,7 @@ from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, clas
                                     seat_labels, view_for)
 
 theme.inject()
-STATE = "All of Andhra Pradesh"
+STATE = "Whole state"
 MODES = ["New seats", "Vote share", "Times first", "Majorities"]
 RES = {"SC": "Scheduled Castes (SC)", "ST": "Scheduled Tribes (ST)", "GEN": "General"}
 RES_TONE = {"SC": "info", "ST": "success", "GEN": "light"}
@@ -148,7 +148,7 @@ if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
 
 with st.container(border=True, key="card_toolbar"):
-    t = st.columns([2.3, 1.5, 2.7, 1.8, 1.4], vertical_alignment="bottom")
+    t = st.columns([2.0, 1.4, 3.1, 1.6, 1.2], vertical_alignment="bottom")
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
                    placeholder="Type a name, e.g. Gurazala")
@@ -165,7 +165,9 @@ with st.container(border=True, key="card_toolbar"):
     if st.session_state.get("map_year") not in yrs:
         st.session_state["map_year"] = max(yrs)
     year = st.session_state["map_year"] if mode == "Vote share" else None
-    with t[4].popover(f"{election} {year or '2014–24'}", width="stretch", disabled=mode == "New seats"):
+    short = {"Lok Sabha": "LS", "Assembly": "Assembly"}.get(election, election)
+    with t[4].popover(f"{short} {year or '14–24'}", width="stretch", disabled=mode == "New seats",
+                      help="Election and year"):
         election = st.segmented_control("Election", ["Lok Sabha", "Assembly"], key="map_election",
                                         default=dash.get("default_election", "Lok Sabha")) or election
         yrs = years_by_el.get(election) or yrs
@@ -325,7 +327,7 @@ def centre(pts) -> list:
 
 
 # ---------------------------------------------------------------- layers
-SANS = "Helvetica Neue, Helvetica, Arial, sans-serif"
+# no font_family on TextLayers: any custom font makes Streamlit 1.68's deck.gl draw empty label boxes
 layers = []
 if code and len(ms):                    # mandal fill underneath: covers places without a village outline
     base = ms.copy()
@@ -369,12 +371,12 @@ if code:
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
         layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
-                                get_size=11, get_color=[52, 64, 84, 255], font_family=SANS, font_weight=500,
+                                get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
                                 get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
                                 background_padding=[2, 1, 2, 1]))
     lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index]})
     layers.append(pdk.Layer("TextLayer", id="seat_labels", data=lab, get_position="p", get_text="t", get_size=14,
-                            get_color=[16, 24, 40, 255], font_family=SANS, font_weight=700, background=True,
+                            get_color=[16, 24, 40, 255], font_weight=700, background=True,
                             get_background_color=[255, 255, 255, 235], background_padding=[4, 2, 4, 2]))
 else:
     if len(all_lines):
@@ -387,7 +389,7 @@ else:
         layers.append(pdk.Layer("TextLayer", id="district_labels",
                                 data=pd.DataFrame({"p": dl.values, "t": [SHORT.get(n, n) for n in dl.index]}),
                                 get_position="p", get_text="t", get_size=11, get_color=[29, 41, 57, 255],
-                                font_family=SANS, font_weight=600, background=True,
+                                font_weight=600, background=True,
                                 get_background_color=[255, 255, 255, 235], background_padding=[3, 1, 3, 1]))
 if seat_pick != "—" and len(all_lines):
     own = all_lines[(all_lines["seat_a"] == seat_pick) | (all_lines["seat_b"] == seat_pick)]
@@ -405,19 +407,20 @@ focus = areas[selected] if selected is not None else areas
 pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
 # label inside the canvas, bottom-left of the first view: a screenshot keeps it
-mark = ("Illustrative simulated map · not official" + (" · QUICK test run" if quick else "") +
-        f" · scenario {scenario}")
+mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
+        f" - scenario {scenario}")                         # ASCII only: the label font has no '·'
+
 layers.append(pdk.Layer("TextLayer", id="watermark", data=pd.DataFrame({"p": [[min(xs), min(ys)]], "t": [mark]}),
-                        get_position="p", get_text="t", get_size=11, get_color=[71, 84, 103, 255], font_family=SANS,
+                        get_position="p", get_text="t", get_size=11, get_color=[71, 84, 103, 255],
                         get_text_anchor="'start'", get_alignment_baseline="'bottom'", background=True,
                         get_background_color=[255, 255, 255, 210], background_padding=[4, 2, 4, 2]))
 view = pdk.ViewState(**view_for(xs, ys, width_px=1000, height_px=600))
 tooltip = {"html": "<b>{title}</b><br/>{sub}<br/>New seat: <b>{seat}</b><br/>{line1}<br/>{line2}<br/><i>{quality}</i>",
            "style": {"fontSize": "12px", "backgroundColor": "#1d2939", "color": "white", "borderRadius": "10px",
                      "padding": "8px 10px", "maxWidth": "380px"}}
-basemap = None
-if str(dash.get("basemap", "none")).lower() == "carto":
-    basemap = getattr(pdk.map_styles, "CARTO_LIGHT_NO_LABELS", None) or pdk.map_styles.CARTO_LIGHT
+# Street-map tiles (CARTO): Streamlit draws its default street map even when none is asked for, so the tiles always
+# load; we pick the version without labels so district and seat labels stay readable.
+basemap = getattr(pdk.map_styles, "CARTO_LIGHT_NO_LABELS", None) or pdk.map_styles.CARTO_LIGHT
 deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap)
 
 # ---------------------------------------------------------------- legend
@@ -459,12 +462,12 @@ with left:
     with st.container(border=True, key="card_map"):
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=600, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=560, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=600)
+            st.pydeck_chart(deck, height=560)
 
 with right:
-    with st.container(border=True, key="card_panel", height=660):
+    with st.container(border=True, key="card_panel", height=618):
         for text, tone in notices:
             theme.alert(text, tone)
         if code:
@@ -619,7 +622,7 @@ constituency totals only.
 - **Times first / Majorities**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
 every time / most / some / never. "First" = most votes among the named parties and more than all other parties \
 combined. **NDA** = TDP + JSP + BJP in years they fought together (2014, 2024).
-- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. No street map is loaded, so nothing is fetched \
-from third parties.
+- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. The street map underneath comes from CARTO / \
+OpenStreetMap (the browser fetches its tiles).
 - No party is pre-selected, and every party uses the same colours. The tool describes possible maps; it does not \
 recommend any.""")

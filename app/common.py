@@ -93,14 +93,14 @@ def status_badges(D: DashboardData, scenario: str, cfg) -> tuple[str, list[str]]
 
 
 def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str = "") -> None:
-    """Standard page header: title (+ one-line subtitle) left, status badges and a 'Data notes' popover right."""
+    """Standard page header (one compact block): eyebrow, title, subtitle + status badges; 'Data notes' on the right."""
     import theme
-    left, right = st.columns([4, 1.6], vertical_alignment="center")
-    with left:
-        theme.header(title, subtitle, eyebrow=f"AP delimitation · scenario {scenario}")
     html, notes = status_badges(D, scenario, cfg)
+    left, right = st.columns([5, 1], vertical_alignment="bottom")
+    with left:
+        theme.header(title, f"{subtitle} &nbsp;{html}" if subtitle else html,
+                     eyebrow=f"AP delimitation · scenario {scenario}")
     with right:
-        st.markdown(f"<div style='text-align:right;line-height:2'>{html}</div>", unsafe_allow_html=True)
         with st.popover("Data notes", width="stretch"):
             for n in notes:
                 st.markdown(f"- {n}")
