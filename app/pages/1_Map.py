@@ -130,7 +130,7 @@ if len(ctn):
     main_d = (ctn[ctn["ac_2008"].astype(str).str.isdigit()].sort_values("population", ascending=False)
               .drop_duplicates("ac_2008"))
     for a, dc in sorted(zip(main_d["ac_2008"].astype(str), main_d["district_code"]), key=lambda x: int(x[0])):
-        find_opts[f"ac|{a}|{dc}"] = f"{ac_text(a)} · current constituency"
+        find_opts[f"ac|{a}|{dc}"] = f"{ac_text(a).split(' (')[0]} · current constituency (no. {a})"
 for sid in sorted(all_seats["ac_id"], key=lambda s: labels.get(s, s)):
     find_opts[f"seat|{sid}|{sid.rsplit('-', 1)[0]}"] = f"{labels.get(sid, sid).split(' (')[0]} · new seat"
 
@@ -378,7 +378,7 @@ elif mode == "Majorities":
 
     def maj_class(m):
         n, y = rv(m, "majorities"), rv(m, "years")
-        if pd.isna(n):
+        if pd.isna(n) or pd.isna(y) or int(y) < MIN_YEARS:     # e.g. a party that stood once: no pattern to show
             return None
         if BLOC:                                        # all its elections -> blue, one -> yellow, none -> red
             return 3 if int(n) >= int(y) and n > 0 else (1 if n > 0 else 0)
@@ -484,7 +484,7 @@ if code:
     # labels are placed in screen pixels at the zoom the map opens with (seat labels 14px bold, names 11px)
     fz = areas[selected] if selected is not None else areas
     fpts = [p for ring in fz["polygon"] for p in ring]
-    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=470 if not code else 450,
+    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=440 if not code else 430,
                  pad=1.7 if selected is not None else 1.12)["zoom"]
     kx = 512 * 2 ** z / 360
     ky = kx / math.cos(math.radians(sum(p[1] for p in fpts) / len(fpts)))
@@ -576,7 +576,7 @@ if sel_ac and sel_ac.isdigit():
 focus = areas[selected] if selected is not None else areas
 pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=470 if not code else 450,
+view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=440 if not code else 430,
                                 pad=1.7 if selected is not None else 1.12))
 mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
@@ -700,6 +700,16 @@ def comes_from(sid, top=3) -> list[tuple[str, float]]:
     return [(_plain(a), v / tot) for a, v in srt]
 
 
+def goes_to(ac) -> list[tuple[str, float]]:
+    """Where a 2008 constituency's people go: [(new seat, share of the constituency)], largest first."""
+    mv_, _city = D.moves_of(scenario, ac)
+    if not len(mv_):
+        return []
+    g = mv_.groupby("predicted_seat")["population"].sum().sort_values(ascending=False)
+    tot = float(g.sum()) or 1.0
+    return [(labels.get(k, k).split(" (")[0], float(v) / tot) for k, v in g.items()]
+
+
 def story_line() -> str:
     illu = f"illustrative map, 1 of {n_maps} simulated" if n_maps else "illustrative map"
     if seat_pick != "—" and seat_pick in seat_by_id.index:
@@ -709,6 +719,13 @@ def story_line() -> str:
         sure = f"This set of mandals forms the seat in <b>{sure_text(seat_pick)}</b>."
         return (f"<b>{labels.get(seat_pick, seat_pick).split(' (')[0]}</b> · {int(s_['population']) / 1000:,.0f}k "
                 f"people" + (f", mostly from today's {frm}" if frm else "") + f". {sure}")
+    if sel_ac:
+        gt = goes_to(sel_ac)
+        if gt:
+            parts_ = " · ".join(f"<b>{n}</b> {sh:.0%}" for n, sh in gt[:3])
+            more = f" and {len(gt) - 3} more" if len(gt) > 3 else ""
+            return (f"Today's <b>{ac_text(sel_ac).split(' (')[0]}</b> is split across <b>{len(gt)}</b> new "
+                    f"seat{'s' if len(gt) != 1 else ''}: {parts_}{more}.")
     if code:
         today = _today_seats(code)
         dr = dist[dist["district_code"] == code]
@@ -753,9 +770,9 @@ with left:
         if foot:
             st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=470 if not code else 450, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=440 if not code else 430, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=470 if not code else 450)
+            st.pydeck_chart(deck, height=440 if not code else 430)
 
 with right:
     with st.container(border=True, key="card_panel", height=540):
@@ -815,8 +832,10 @@ with right:
                 core = sum(1 for v in p_in.values() if v >= 0.9) if p_in else 0
                 st.markdown("<div class='ta-label' style='margin-top:12px'>3 · How sure are we</div>"
                             f"<div class='ta-note'>{core} mandal{'s are' if core != 1 else ' is'} in this seat on 9 "
-                            f"in 10 maps; the rest change from map to map.</div>", unsafe_allow_html=True)
-            opts_box = st.expander("Other possible mandal sets and chances", expanded=False) \
+                            f"in 10 maps" + ("." if p_in and core == len(p_in) else "; the rest change from map to map.") +
+                            "</div>", unsafe_allow_html=True)
+            opts_box = st.expander("Other possible mandal sets and chances",
+                                   expanded=bool(len(shown_row)) and opt != int(shown_row["option"].iloc[0])) \
                 if (len(my_combos) or p_in) else st.container()
             if len(my_combos):
                 opts_box.markdown(f"<div class='ta-label'>Possible sets of mandals for the "
@@ -850,9 +869,14 @@ with right:
             st.caption(f"On the shown map: {shown_txt}" + (" (share of a mandal when split)" if "%" in shown_txt else ""))
             st.button("Clear selection", on_click=clear_selection, key="clear_seat", width="stretch")
         elif sel_ac:
-            st.markdown(f"<div class='ta-eyebrow'>Current constituency (2008)</div><div class='ta-card-title'>"
-                        f"{ac_text(sel_ac)}</div>", unsafe_allow_html=True)
-            st.caption("Purple outline. Where its people go: tab *Today → new seats* below.")
+            st.markdown(f"<div class='ta-eyebrow'>Today's constituency (2008)</div><div class='ta-card-title'>"
+                        f"{ac_text(sel_ac).split(' (')[0]}</div>", unsafe_allow_html=True)
+            gt = goes_to(sel_ac)
+            if gt:
+                st.markdown("<div class='ta-label' style='margin-top:6px'>Where its people go (new seats)</div>" +
+                            "".join(theme.bar_html(n, round(100 * sh), 100, "#6941c6", "%") for n, sh in gt[:8]),
+                            unsafe_allow_html=True)
+            st.caption("Purple outline on the map. Full table: tab *Today → new seats*.")
             st.button("Clear selection", on_click=clear_selection, key="clear_ac", width="stretch")
         else:
             st.markdown(f"<div class='ta-eyebrow'>{'District' if code else 'State'}</div>"
@@ -969,7 +993,8 @@ Chance = share of maps with each map weighted as above (config: SOP weighting, s
 with tab_m:
     if len(scope_rec):
         t = scope_rec.copy()
-        t["new seat"] = t["seat_id"].map(lambda s: labels.get(s, "—") if isinstance(s, str) else "—")
+        t["mandal_name"] = t["mandal_code"].map(lambda m: mnames.get(m, m)).astype(str).str.title()
+        t["new seat"] = t["seat_id"].map(lambda s: labels.get(s, "—").split(" (")[0] if isinstance(s, str) else "—")
         t["data"] = t["mandal_code"].map(lambda m: "estimate" if est.get(m) else "mandal counts")
         t["First"] = [f"{int(w)} of {int(y)}" if not pd.isna(w) else "—" for w, y in zip(t["wins"], t["years"])]
         t["Over 50%"] = [f"{int(w)} of {int(y)}" if not pd.isna(w) else "—" for w, y in zip(t["majorities"], t["years"])]
@@ -1045,7 +1070,7 @@ maps, the one whose seats' mandal sets are the most common under the Commission'
 because reservation and Lok Sabha seats are decided per statewide map). Seats stay inside a district, use whole mandals where population allows, and are \
 within ±10% of the average seat. It is not the Delimitation Commission's map and not a forecast of it. Seat numbers \
 are our labels.
-- **Reservation** depends on the map: "SC, 14/20 maps" means the area of this seat is reserved SC on 14 of the \
+- **Reservation** depends on the map: "SC, 35/50 maps" means the area of this seat is reserved SC on 35 of the \
 simulated maps. On the map, "7 SC?" marks a seat reserved on fewer than 80% of maps; a general seat's odds of \
 being reserved are in its panel.
 - **Vote share**: each 2014 / 2019 / 2024 polling booth is placed in its 2011 mandal (reported mandal, village name, \
@@ -1054,7 +1079,7 @@ where less than {LOC_T:.0%} of votes could be placed in the mandal itself. Manda
 {float(VQ.get('min_mandal_coverage', 0.3)):.0%} of estimated adults are left out. A party with no votes in a mandal \
 was **not on the ballot** there (alliance seat-sharing), shown in light grey, never as 0%. 2024 Assembly comes from \
 constituency totals only.
-- **Majorities** (opening view, owner's choice): in how many of the elections 2014, 2019 and 2024 the party had \
+- **Majorities**: in how many of the elections 2014, 2019 and 2024 the party had \
 more than half of valid votes in the mandal: all three blue, two orange, one yellow, none red. Mandals with fewer \
 than three elections of usable data are counted over those (the tooltip says "of 2"). 2024 Assembly is the \
 constituency result spread over its mandals (dotted).
