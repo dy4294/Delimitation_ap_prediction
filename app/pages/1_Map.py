@@ -160,7 +160,7 @@ with st.container(border=True, key="card_toolbar"):
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
                    placeholder="Type a name, e.g. Gurazala")
-    pick = t[1].selectbox("Area", [STATE] + list(names), key="map_area")
+    pick = t[1].selectbox("Area", [STATE] + list(names), key="map_area", format_func=lambda d: SHORT.get(d, d))
     remember_district(pick if pick != STATE else None, "map_area")
     code = None if pick == STATE else names[pick]
     mode = t[2].segmented_control("Colour by", MODES if parties else MODES[:1], key="map_mode",
@@ -461,19 +461,30 @@ if code:
             return f"{n} GEN?" if tot_ and res >= 0.2 * tot_ else n   # general here, reserved on >=20% of maps
         return f"{n} {cat}" + ("" if k is None or k >= 0.8 * tot else "?")
     sv = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
+    # labels are placed in screen pixels at the zoom the map opens with (seat labels 14px bold, names 11px)
+    fz = areas[selected] if selected is not None else areas
+    if combo_set:
+        fz = pd.concat([fz, areas[areas["mandal_code"].isin(combo_set)]])
+    fpts = [p for ring in fz["polygon"] for p in ring]
+    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=540,
+                 pad=1.35 if (selected is not None or combo_set) else 1.12)["zoom"]
+    kx = 512 * 2 ** z / 360
+    ky = kx / math.cos(math.radians(sum(p[1] for p in fpts) / len(fpts)))
+    boxes, offs = [], []
+    for sid, (a, b) in sorted(sv.items(), key=lambda kv: -kv[1][1]):       # north to south
+        cx, cy, hw, hh = a * kx, -b * ky, len(seat_tag(sid)) * 8.6 / 2 + 6, 12
+        dy = 0
+        for step in (0, 26, -26, 52, -52, 78, -78):                      # nudge a colliding label up or down
+            if all(abs(cx - bx) > hw + bw or abs(cy + step - by) > hh + bh for bx, by, bw, bh in boxes):
+                dy = step
+                break
+        boxes.append((cx, cy + dy, hw, hh))
+        offs.append((sid, dy))
+    off = dict(offs)
     if st.session_state.get("mandal_names", True) and len(ms):
         big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
-        # declutter in screen pixels at the zoom the map opens with (labels: seat 14px bold, names 11px, 14px below)
-        fz = areas[selected] if selected is not None else areas
-        fpts = [p for ring in fz["polygon"] for p in ring]
-        z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=540,
-                     pad=1.35 if selected is not None else 1.12)["zoom"]
-        ppd = 512 * 2 ** z / 360
-        lat0 = sum(p[1] for p in fpts) / len(fpts)
-        kx, ky = ppd, ppd / math.cos(math.radians(lat0))
-        boxes = [(a * kx, -b * ky, (len(seat_tag(sid)) * 8.6) / 2 + 6, 12) for sid, (a, b) in sv.items()]
         keep_rows = []
         for (x, y), t in zip(ml["p"], ml["t"]):
             cx, cy, hw, hh = x * kx, -y * ky + 14, len(t) * 6.6 / 2 + 3, 8
@@ -486,9 +497,9 @@ if code:
                                 get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
                                 get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
                                 background_padding=[2, 1, 2, 1]))
-    lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index]})
+    lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index], "o": [[0, off.get(s, 0)] for s in sv.index]})
     layers.append(pdk.Layer("TextLayer", id="seat_labels", data=lab, get_position="p", get_text="t", get_size=14,
-                            get_color=[16, 24, 40, 255], font_weight=700, background=True,
+                            get_color=[16, 24, 40, 255], font_weight=700, background=True, get_pixel_offset="o",
                             get_background_color=[255, 255, 255, 235], background_padding=[4, 2, 4, 2]))
 else:
     if len(all_lines):
@@ -684,7 +695,7 @@ with right:
                            (f" Other, rarer sets: {rest:.0%} of maps." if rest > 0.005 else ""))
             if p_in:
                 srt_ = sorted(p_in.items(), key=lambda kv: -kv[1])
-                bars = "".join(theme.bar_html(mnames.get(m, m).title()[:14], round(100 * p), 100, OPAL[odds_class(p)],
+                bars = "".join(theme.bar_html(mnames.get(m, m).title(), round(100 * p), 100, OPAL[odds_class(p)],
                                               "%") for m, p in srt_[:12])
                 sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
                 sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {getattr(r, 'p_sop', r.p):.0%}" for r in sz.itertuples())

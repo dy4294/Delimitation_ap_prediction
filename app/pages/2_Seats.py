@@ -114,16 +114,17 @@ order = ["seat_name"] + ([share_col, "range (5–95%)", "votes usable"] if share
 t = t[[c for c in order if c in t.columns]]
 cfg_cols = {"seat_name": st.column_config.TextColumn("Seat (reservation: maps where the area is reserved)",
                                                     pinned=True),
-            "votes usable": st.column_config.NumberColumn("People with usable votes", format="%.0f%%"),
+            "votes usable": st.column_config.Column("People with usable votes"),
             "pc_no": "Lok Sabha seat (simulated)",
             "population": st.column_config.NumberColumn("People (2011)", format="localized"),
             "deviation": st.column_config.NumberColumn("vs average seat", format="%+.1f%%"),
             "mandals": st.column_config.TextColumn("Mandals (share of a mandal if split)", width="medium"),
             "p_grouping": st.column_config.TextColumn("This mandal set forms a seat in")}
 if share_col:
-    cfg_cols[share_col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.0f%%")
+    cfg_cols[share_col] = st.column_config.Column(f"{plab} vote share {label}")
     styled = (t.style.map(lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[share_col])
-              .format(na_rep="—", subset=[c for c in (share_col, "votes usable") if c in t.columns]))
+              .format(lambda v: f"{v:.0f}%", na_rep="—", subset=[c for c in (share_col, "votes usable")
+                                                                  if c in t.columns]))
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{plab} share of valid votes, {label}, re-counted on the seat from its mandals; empty where under "
                f"{float(VQ.get('min_seat_coverage', 0.8)):.0%} of the seat's people have usable votes or the party "
@@ -158,7 +159,7 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
     col = f"{plab} {label}"
     mt[col] = mt["mandal_code"].map(rec[f"share_{year}"]) * 100          # guarded: not on ballot / thin data = empty
     mt["valid votes"] = mt["mandal_code"].map(mv["valid_votes"])
-    mcols[col] = st.column_config.NumberColumn(f"{plab} vote share {label}", format="%.0f%%")
+    mcols[col] = st.column_config.Column(f"{plab} vote share {label}")
     mcols["valid votes"] = st.column_config.NumberColumn("Valid votes (placed + shared out)", format="localized")
     if "share_placed_by_name" in mv.columns:
         mt["located"] = mt["mandal_code"].map(mv["share_placed_by_name"]) * 100
@@ -169,7 +170,7 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
     mt = mt.sort_values(["new seat", "population"], ascending=[True, False])
     styled = mt.drop(columns=["mandal_code"]).style.map(
         lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[col]).format(
-        na_rep="—", subset=[col])
+        lambda v: f"{v:.0f}%", na_rep="—", subset=[col])
     st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "

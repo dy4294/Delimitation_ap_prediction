@@ -179,7 +179,7 @@ def chip(colour: str, label: str = "", style: str = "") -> str:
 
 def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str:
     w = 0 if not total else round(100 * n / total)
-    return (f'<div class="ta-bar"><span style="width:92px">{escape(label)}</span><div class="t"><div class="f" '
+    return (f'<div class="ta-bar"><span style="width:108px;line-height:1.15;overflow-wrap:anywhere">{escape(label)}</span><div class="t"><div class="f" '
             f'style="width:{w}%;background:{colour}"></div></div><span style="width:110px;text-align:right">'
             f'<b>{n}</b>{note}</span></div>')
 
