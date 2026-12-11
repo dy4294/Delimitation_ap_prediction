@@ -85,6 +85,9 @@ step "Reservation" --stage reservation --scenario base
 step "Mandals + predicted seats" --stage mandals --scenario base
 say "All steps done."
 if [ $DASH -eq 1 ]; then
-  echo "Opening the dashboard on http://localhost:$PORT"
-  "$PYB" -m streamlit run app/Home.py --server.port "$PORT"
+  echo "Opening the dashboard on http://localhost:$PORT  (Ctrl+C to stop)"
+  # headless: no first-run e-mail prompt; open the browser ourselves once the server is up
+  ( sleep 4; command -v open >/dev/null && open "http://localhost:$PORT" || true ) &
+  "$PYB" -m streamlit run app/Home.py --server.port "$PORT" --server.headless true \
+    --browser.gatherUsageStats false
 fi
