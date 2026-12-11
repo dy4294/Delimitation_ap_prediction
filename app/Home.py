@@ -131,8 +131,9 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
                 return f"±{float(v):.0%}"
             if rule in share_rules:
                 return f"{float(v):.0%}" if rule != "women_share" else "One third (33%)"
-            if rule == "ac_per_pc_allowed" and isinstance(v, (list, tuple)):
-                return "–".join(str(x) for x in v) if len(v) == 2 else ", ".join(str(x) for x in v)
+            if rule == "ac_per_pc_allowed":  # arrives as text, e.g. "[6, 7]"
+                nums = [x for x in str(v).replace("[", " ").replace("]", " ").replace(",", " ").split() if x.isdigit()]
+                return "–".join(nums) if len(nums) == 2 else ", ".join(nums)
             if rule == "expansion_factor":
                 return f"×{float(v):g}"
             s = str(v)
