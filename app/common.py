@@ -112,6 +112,21 @@ def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -
     st.caption(" · ".join(notes[:-1]))
 
 
+def pct_table(df, cols: list[str], scale: float, style_fn):
+    """Styler for st.dataframe where % columns are TEXT ('47%' or '—'), so empty cells never show 'None', coloured
+    from the numbers. scale: 100 when the column holds shares (0-1), 1 when it already holds percents."""
+    import pandas as pd
+    cols = [c for c in cols if c in df.columns]
+    num = df[cols].apply(pd.to_numeric, errors="coerce")
+    disp = df.copy()
+    for c in cols:
+        disp[c] = num[c].map(lambda v: "—" if pd.isna(v) else f"{v * scale:.0f}%")
+    styles = pd.DataFrame("", index=df.index, columns=disp.columns)
+    for c in cols:
+        styles[c] = num[c].map(style_fn)
+    return disp.style.apply(lambda _: styles, axis=None)
+
+
 def label_odds(labels: dict, seats) -> dict:
     """Add reservation odds to GENERAL seat names that are reserved on >= 20% of maps:
     'Palnadu 2' -> 'Palnadu 2 (GEN, reserved on 12/50 maps)'. SC/ST names already carry their odds."""

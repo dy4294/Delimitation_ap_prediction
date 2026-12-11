@@ -12,8 +12,8 @@ import streamlit as st
 st.set_page_config(page_title="Seats · AP Delimitation", page_icon="🗺️", layout="wide", initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import (BADGE, config, data_or_stop, label_odds, page_header, remember_district,  # noqa: E402
-                    scenario_sidebar, shared_district)
+from common import (BADGE, config, data_or_stop, label_odds, page_header, pct_table,  # noqa: E402
+                    remember_district, scenario_sidebar, shared_district)
 from delimitation.dashboard import class_style, party_label, seat_labels  # noqa: E402
 
 theme.inject()
@@ -40,11 +40,11 @@ names = dict(zip(dist["district_name"], dist["district_code"]))
 parties, elections = D.vote_options(scenario)
 PLAB = dash.get("party_labels", {})
 VQ = cfg.raw.get("vote_quality", {})
-shared_district("district", list(names))
+shared_district("seats_district", list(names))
 with st.container(border=True, key="card_toolbar"):
     f = st.columns([1.6, 1.6, 1.4, 3], vertical_alignment="bottom")
-    pick = f[0].selectbox("District", list(names), key="district")
-    remember_district(pick, "district")
+    pick = f[0].selectbox("District", list(names), key="seats_district")
+    remember_district(pick, "seats_district")
     party = year = election = None
     if parties:
         default = dash.get("default_party")
@@ -122,9 +122,8 @@ cfg_cols = {"seat_name": st.column_config.TextColumn("Seat (reservation: maps wh
             "p_grouping": st.column_config.TextColumn("This mandal set forms a seat in")}
 if share_col:
     cfg_cols[share_col] = st.column_config.Column(f"{plab} vote share {label}")
-    styled = (t.style.map(lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[share_col])
-              .format(lambda v: f"{v:.0f}%", na_rep="—", subset=[c for c in (share_col, "votes usable")
-                                                                  if c in t.columns]))
+    styled = pct_table(t, [share_col, "votes usable"], 1,
+                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL))
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{plab} share of valid votes, {label}, re-counted on the seat from its mandals; empty where under "
                f"{float(VQ.get('min_seat_coverage', 0.8)):.0%} of the seat's people have usable votes or the party "
@@ -148,7 +147,7 @@ mt = m[["mandal_code", "mandal_name", "population", "p_kept_whole"]].copy()
 mt["new seat"] = mt["mandal_code"].map(pm["predicted_seat"]).map(lambda x: labels.get(x, x))
 mt["share in it"] = mt["mandal_code"].map(pm["share_in_predicted_seat"]) * 100
 mt["p_kept_whole"] = mt["p_kept_whole"] * 100
-mcols = {"mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="localized"),
+mcols = {"new seat": "New seat", "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="localized"),
          "p_kept_whole": st.column_config.NumberColumn("Kept whole", format="%.0f%% of maps"),
          "share in it": st.column_config.NumberColumn("Share of the mandal in that seat", format="%.0f%%")}
 mv = D.mandal_votes(code, year, election) if party else None
@@ -158,7 +157,7 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
     rec = rec.set_index("mandal_code")
     col = f"{plab} {label}"
     mt[col] = mt["mandal_code"].map(rec[f"share_{year}"]) * 100          # guarded: not on ballot / thin data = empty
-    mt["valid votes"] = mt["mandal_code"].map(mv["valid_votes"])
+    mt["valid votes"] = mt["mandal_code"].map(mv["valid_votes"]).round().astype("Int64")
     mcols[col] = st.column_config.Column(f"{plab} vote share {label}")
     mcols["valid votes"] = st.column_config.NumberColumn("Valid votes (placed + shared out)", format="localized")
     if "share_placed_by_name" in mv.columns:
@@ -168,13 +167,12 @@ if mv is not None and len(mv) and len(rec) and f"share_{year}" in rec.columns:
             help="Share of these votes from booths placed in this mandal by name or polling-station number; the "
                  "rest is the constituency's votes shared out by adults, so it shows the constituency average")
     mt = mt.sort_values(["new seat", "population"], ascending=[True, False])
-    styled = mt.drop(columns=["mandal_code"]).style.map(
-        lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL), subset=[col]).format(
-        lambda v: f"{v:.0f}%", na_rep="—", subset=[col])
+    styled = pct_table(mt.drop(columns=["mandal_code"]), [col], 1,
+                       lambda x: class_style(None if pd.isna(x) else x / 100, BREAKS, PAL))
     st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "
-               f"`docs/FORMULAS.md`). Colours as on the Map page (green below 50%, blue from 50%), the same for "
+               f"docs/FORMULAS.md). Colours as on the Map page (green below 50%, blue from 50%), the same for "
                f"every party.")
 else:
     st.dataframe(mt.drop(columns=["mandal_code"]).sort_values(["new seat", "population"],

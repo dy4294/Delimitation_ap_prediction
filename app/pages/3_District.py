@@ -31,13 +31,13 @@ if dist.empty:
 
 src = D.latest(scenario).get("mandals")
 names = dict(zip(dist["district_name"], dist["district_code"]))
-shared_district("district", list(names))
+shared_district("district_page", list(names))
 with st.container(border=True, key="card_toolbar"):
     f = st.columns([1.6, 5], vertical_alignment="bottom")
-    pick = f[0].selectbox("District", list(names), key="district")
+    pick = f[0].selectbox("District", list(names), key="district_page")
     f[1].caption("A mandal's **main seat** is the seat holding most of its people. Ranges: 5th–95th percentile "
                  "across the simulated maps.")
-remember_district(pick, "district")
+remember_district(pick, "district_page")
 code = names[pick]
 d = dist[dist["district_code"] == code].iloc[0]
 

@@ -23,7 +23,7 @@ st.set_page_config(page_title="Map · AP Delimitation", page_icon="🗺️", lay
                    initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import (config, data_or_stop, label_odds, page_header, remember_district,  # noqa: E402
+from common import (config, data_or_stop, label_odds, page_header, pct_table, remember_district,  # noqa: E402
                     scenario_sidebar, shared_district)
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
@@ -566,7 +566,7 @@ deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_sty
 # ---------------------------------------------------------------- legend
 if mode == "Vote share":
     legend = (f"<b>{plab(party)} share of valid votes · {year} {election}</b>" +
-              "".join(theme.chip(c, lab) for c, lab in zip(PAL, class_labels(BREAKS))) +
+              "".join(theme.chip(c, lab.replace("-", "–")) for c, lab in zip(PAL, class_labels(BREAKS))) +
               theme.chip(NOSTAND, "not on the ballot") + theme.chip(NODATA, "no usable data"))
 elif show_odds:
     legend = (f"<b>Chance each mandal is in {labels.get(seat_pick, seat_pick).split(' (')[0]}</b> (share of the "
@@ -818,7 +818,7 @@ with tab_m:
         t["data"] = t["mandal_code"].map(lambda m: "estimate" if est.get(m) else "mandal counts")
         t["First"] = [f"{int(w)} of {int(y)}" if not pd.isna(w) else "—" for w, y in zip(t["wins"], t["years"])]
         t["Over 50%"] = [f"{int(w)} of {int(y)}" if not pd.isna(w) else "—" for w, y in zip(t["majorities"], t["years"])]
-        t["Close"] = t["years_close"] if "years_close" in t else ""
+        t["Close"] = t["years_close"].replace("", "—").fillna("—") if "years_close" in t else "—"
         show = t.sort_values(["wins", "majorities"], ascending=False)[
             ["mandal_name", "new seat", "First", "Over 50%", "Close"] + share_cols + ["data"]].rename(
             columns={"mandal_name": "Mandal", "new seat": "New seat", "data": "Data",
@@ -826,8 +826,8 @@ with tab_m:
         if election == "Assembly" and "2024" in show.columns:
             show = show.rename(columns={"2024": "2024 (constituency)"})
         yrs_c = [c for c in show.columns if c[:4].isdigit()]
-        st.dataframe(show.style.map(lambda x: class_style(x, BREAKS, PAL), subset=yrs_c)
-                     .format({y: "{:.0%}" for y in yrs_c}, na_rep="—"), hide_index=True, width="stretch")
+        st.dataframe(pct_table(show, yrs_c, 100, lambda x: class_style(x, BREAKS, PAL)), hide_index=True,
+                     width="stretch")
         if election == "Assembly":
             st.caption("2024 Assembly: constituency totals spread over their mandals (no booth-level results yet).")
         st.caption(f"{plab(party)} share of valid votes per year ({election}), coloured like the map; — = not on the "
