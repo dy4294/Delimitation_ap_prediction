@@ -12,7 +12,8 @@ import streamlit as st
 st.set_page_config(page_title="Seats · AP Delimitation", page_icon="🗺️", layout="wide", initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import BADGE, config, data_or_stop, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402,E501
+from common import (BADGE, config, data_or_stop, label_odds, page_header, remember_district,  # noqa: E402
+                    scenario_sidebar, shared_district)
 from delimitation.dashboard import class_style, party_label, seat_labels  # noqa: E402
 
 theme.inject()
@@ -87,7 +88,7 @@ theme.stats([
      else f"{seats['p_grouping'].median():.0%}", "icon": "map",
      "note": "Median over seats: how often the exact mandal grouping recurs"},
 ])
-labels = seat_labels(seats, {c: n for n, c in names.items()})
+labels = label_odds(seat_labels(seats, {c: n for n, c in names.items()}), seats)
 
 # ---------------------------------------------------------------- seats
 st.subheader("Seats")

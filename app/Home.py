@@ -74,6 +74,7 @@ if len(alloc):
     show = alloc[[c for c in ("district_name", "population", "seats_ac", "district_deviation", "feasibility")
                   if c in alloc.columns]].sort_values("seats_ac", ascending=False)
     show = show.assign(district_deviation=show["district_deviation"] * 100)      # display only, as %
+    show["district_name"] = show["district_name"].replace({"Ntr": "NTR", "Y.s.r. Kadapa": "Y.S.R. Kadapa"})
     if "feasibility" in show:
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
                                                        "RED": "Cannot meet ±10%"}).fillna(show["feasibility"])

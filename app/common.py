@@ -112,13 +112,29 @@ def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -
     st.caption(" · ".join(notes[:-1]))
 
 
+def label_odds(labels: dict, seats) -> dict:
+    """Add reservation odds to GENERAL seat names that are reserved on >= 20% of maps:
+    'Palnadu 2' -> 'Palnadu 2 (GEN, reserved on 12/50 maps)'. SC/ST names already carry their odds."""
+    import pandas as pd
+    out = dict(labels)
+    if not {"maps_sc", "maps_st", "maps_total"} <= set(seats.columns):
+        return out
+    for r in seats.itertuples(index=False):
+        if getattr(r, "category", None) in ("SC", "ST") or pd.isna(r.maps_total) or not r.maps_total:
+            continue
+        k = int((r.maps_sc or 0) + (r.maps_st or 0))
+        if k >= 0.2 * r.maps_total and r.ac_id in out:
+            out[r.ac_id] = f"{out[r.ac_id]} (GEN, reserved on {k}/{int(r.maps_total)} maps)"
+    return out
+
+
 def shared_district(key: str, options: list[str]) -> None:
     """Call before a district widget with session key `key`: a district chosen on ANOTHER page carries over.
     Only a change of the shared choice is applied, so a pick made here is never undone."""
     want = st.session_state.get("sel_district")
     seen = f"_{key}_applied"
-    if want in options and want != st.session_state.get(seen):
-        st.session_state[key] = want
+    if want in options and (key not in st.session_state or want != st.session_state.get(seen)):
+        st.session_state[key] = want              # also when Streamlit dropped the widget state on a page change
     st.session_state[seen] = want
 
 

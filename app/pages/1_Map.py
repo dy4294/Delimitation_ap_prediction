@@ -12,6 +12,7 @@ Design rules on this page (team review 2026-12-11):
 from __future__ import annotations
 
 import json
+import re
 
 import pandas as pd
 import pydeck as pdk
@@ -21,8 +22,8 @@ st.set_page_config(page_title="Map · AP Delimitation", page_icon="🗺️", lay
                    initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import (config, data_or_stop, page_header, remember_district, scenario_sidebar,  # noqa: E402
-                    shared_district)
+from common import (config, data_or_stop, label_odds, page_header, remember_district,  # noqa: E402
+                    scenario_sidebar, shared_district)
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
                                     seat_labels, view_for)
@@ -72,7 +73,7 @@ parties = sorted(parties, key=lambda p: (p in ("NDA", "OTHER_PARTIES"), p == "OT
 years_by_el = {e: sorted({y for y, x in elections if x == e}) for e in ("Assembly", "Lok Sabha")}
 all_seats = D.table("predicted_seats", scenario)
 seat_by_id = all_seats.set_index("ac_id")
-labels = seat_labels(all_seats, dnames)
+labels = label_odds(seat_labels(all_seats, dnames), all_seats)
 ac_name = D.ac_names()
 all_lines = D.seat_lines(scenario, None)
 seat_rgb = seat_colour_graph(list(all_seats["ac_id"]),
@@ -446,7 +447,6 @@ if code:
         lines = lines.assign(p=lines["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="seat_lines", data=lines[["p"]], get_path="p",
                                 get_color=[16, 24, 40, 210], width_min_pixels=2))
-    sv = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
 
     def seat_tag(s):
         if s not in seat_by_id.index:
@@ -459,10 +459,14 @@ if code:
             tot_ = r.get("maps_total", 0) or 0
             return f"{n} GEN?" if tot_ and res >= 0.2 * tot_ else n   # general here, reserved on >=20% of maps
         return f"{n} {cat}" + ("" if k is None or k >= 0.8 * tot else "?")
+    sv = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
     if st.session_state.get("mandal_names", True) and len(ms):
         big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
+        xs_ = [p[0] for ring in areas["polygon"] for p in ring]
+        thr = 0.05 * max(max(xs_) - min(xs_), 0.2)          # names closer than ~5% of the width to a seat label go
+        ml = ml[[all(abs(x - a) > thr or abs(y - b) > thr * 0.6 for a, b in sv.values) for x, y in ml["p"]]]
         layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
                                 get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
                                 get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
@@ -557,8 +561,7 @@ if mode != "New seats" and not show_odds:
     legend += ("<span><span class='ta-chip' style='background:radial-gradient(#1d2939 30%,transparent 32%) 0 0/6px "
                "6px,#e4e7ec'></span>dots = estimate</span>")
 if code:
-    legend += ("<span><b>12</b> seat label · <b>SC/ST</b> reserved here · <b>?</b> uncertain (SC?: under 80% of "
-               "maps; GEN?: reserved on 20%+)</span>")
+    legend += "<span><b>12 SC</b> seat label, reserved here · <b>?</b> reservation uncertain</span>"
 legend += (theme.chip("transparent", "seat border" if code else "district border",
                       "border:0;border-top:3px solid #101828;height:0;border-radius:0") +
            (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #465fff;height:0;"
@@ -591,9 +594,9 @@ with left:
     with st.container(border=True, key="card_map"):
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=530, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=530 if not code else 505, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=530)
+            st.pydeck_chart(deck, height=530 if not code else 505)
 
 with right:
     with st.container(border=True, key="card_panel", height=596):
@@ -621,6 +624,9 @@ with right:
                                                                 if not pd.isna(s.get("p_grouping_sop")) else ""))]
             if cat in ("SC", "ST"):
                 rows.insert(1, (f"Area reserved {cat} in", odds))
+            elif s.get("maps_total"):
+                kr = int((s.get("maps_sc") or 0) + (s.get("maps_st") or 0))
+                rows.insert(1, ("Area reserved (SC/ST) in", f"{kr} of {int(s['maps_total'])} maps"))
             st.markdown(theme.kv_html(rows), unsafe_allow_html=True)
             if party and D.has("predicted_seat_votes"):
                 allv = D.rows("predicted_seat_votes", scenario, ac_id=seat_pick, party=party, election=election)
@@ -668,7 +674,8 @@ with right:
                             unsafe_allow_html=True)
                 if mode != "New seats":
                     st.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
-            st.caption(f"On the shown map: {s['mandals']} (share of a mandal when split)")
+            shown_txt = re.sub(r" H/[Oo][^;(]*", "", str(s["mandals"]))
+            st.caption(f"On the shown map: {shown_txt} (share of a mandal when split)")
             st.button("Clear selection", on_click=clear_selection, key="clear_seat", width="stretch")
         elif sel_ac:
             st.markdown(f"<div class='ta-eyebrow'>Current constituency (2008)</div><div class='ta-card-title'>"
@@ -685,6 +692,9 @@ with right:
                 rows_ = []
                 for r in seats.sort_values("ac_id").itertuples():
                     cat = r.category if getattr(r, "category", None) in ("SC", "ST") else "General"
+                    if cat == "General" and getattr(r, "maps_total", 0):
+                        kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0))
+                        cat += f" ({kr}/{int(r.maps_total)} reserved)" if kr else ""
                     rows_.append((labels.get(r.ac_id, r.ac_id).split(" (")[0], f"{cat} · {int(r.population):,}"))
                 st.markdown("<div class='ta-label' style='margin-top:10px'>Seats on the shown map (reservation · "
                             "people)</div>" + theme.kv_html(rows_), unsafe_allow_html=True)
