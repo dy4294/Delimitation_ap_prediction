@@ -364,6 +364,14 @@ if code:
         if cat not in ("SC", "ST"):
             return n
         return f"{n} {cat}" + ("" if k is None or k >= 0.8 * tot else "?")
+    if st.session_state.get("mandal_names", True) and len(ms):
+        big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
+        ml = pd.DataFrame({"p": big["polygon"].map(centre),
+                           "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
+        layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
+                                get_size=11, get_color=[52, 64, 84, 255], font_family=SANS, font_weight=500,
+                                get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
+                                background_padding=[2, 1, 2, 1]))
     lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index]})
     layers.append(pdk.Layer("TextLayer", id="seat_labels", data=lab, get_position="p", get_text="t", get_size=14,
                             get_color=[16, 24, 40, 255], font_family=SANS, font_weight=700, background=True,
@@ -460,6 +468,7 @@ with right:
         for text, tone in notices:
             theme.alert(text, tone)
         if code:
+            st.toggle("Mandal names on the map", value=True, key="mandal_names")
             st.selectbox("Current constituency (2008)", ["—"] + ac_opts, key="ac_2008_pick",
                          format_func=lambda a: "All" if a == "—" else ac_text(a))
             st.selectbox("New seat", ["—"] + seat_ids, key="seat_pick",
