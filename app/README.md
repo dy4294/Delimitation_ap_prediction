@@ -25,10 +25,13 @@ Real-data walkthrough (Windows): `docs/QUICKRUN.md`.
 | Page | Task | State |
 |---|---|---|
 | Home: headline seats, reserved seats, seats per district, what has been run, rules status | T6.1 | built |
-| District: mandals, kept whole / split, mandals that share a seat, SC/ST ranges, browse one map | T6.2 (part) | built |
-| Predicted seats: most typical map, mandals per seat, past vote share per seat and mandal (party selector, YSRCP default) | T6.2 (part) | built |
+| Map (page 1): whole state by mandal or one district by village; colour by new seat, vote share, times first or majorities (every / most / some / never); search, click-to-select, seat labels, dotted estimates, today's constituency → new seats | T6.3 | built (`delim --map-shapes`) |
+| Seats (page 2): most typical map, mandals per seat, past vote share per seat and mandal (party optional, none pre-selected) | T6.2 (part) | built |
+| District (page 3): mandals, kept whole / split, mandals that share a seat, SC/ST ranges, browse one map | T6.2 (part) | built |
 | Rules status, Seat calculator, Reservation, Party projections, Incumbent impact | T6.2 | next |
-| Map: villages coloured by predicted new seat, mandal outlines, today's (2008) constituency outline + where its people move, mandals coloured by a party's record (elections led / majorities, 2014-2024) | T6.3 | built (`delim --map-shapes`) |
+
+Look: `app/theme.py`, a TailAdmin-style design system for Streamlit (cards, stat tiles, badges, alerts; Outfit
+font, brand blue #465fff). Map and table colours stay in `config.yaml` → `dashboard` and are the same for every party.
 
 All data access goes through `src/delimitation/dashboard.py` (tested in `tests/test_dashboard.py`); pages only
 display. While a pipeline stage is writing, refresh the page after `delim` finishes (it rebuilds the views).

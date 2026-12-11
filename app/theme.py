@@ -1,0 +1,161 @@
+"""Dashboard look: a TailAdmin-style design system (white rounded cards on a grey-50 page, Outfit type, brand blue
+#465fff, soft badges and alerts) rebuilt for Streamlit, which cannot run Tailwind components directly.
+Display only: no numbers are computed here.
+
+Use:   theme.inject()                                  once per page, right after st.set_page_config
+       theme.header(title, subtitle, eyebrow)          page title block
+       theme.stats([...])                              row of stat cards (TailAdmin "metric" cards)
+       theme.badge(text, tone) / theme.alert(...)      inline badge / alert box (HTML)
+       with st.container(border=True, key="card_x"):  any key starting with "card" renders as a card
+"""
+from __future__ import annotations
+
+from html import escape
+
+import streamlit as st
+
+BRAND = "#465fff"
+TONES = {  # (background, text, border) - TailAdmin success / error / warning / info / light
+    "success": ("#ecfdf3", "#027a48", "#a6f4c5"),
+    "error": ("#fef3f2", "#b42318", "#fecdca"),
+    "warning": ("#fffaeb", "#b54708", "#fedf89"),
+    "info": ("#ecf3ff", "#3641f5", "#c2d6ff"),
+    "light": ("#f2f4f7", "#344054", "#e4e7ec"),
+}
+
+ICONS = {  # simple 24-px line icons drawn for this project
+    "seats": '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>'
+             '<rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    "people": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/>'
+              '<circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>',
+    "map": '<path d="M3 6.5 8.5 4l7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z"/><path d="M8.5 4v13.5M15.5 6.5V20"/>',
+    "layers": '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    "check": '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16.5 9.5"/>',
+    "alert": '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+    "district": '<path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    "shield": '<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/>',
+}
+
+CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
+html, body, [class*="st-"], .stMarkdown, .stDataFrame, button, input, textarea, select {
+  font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.stApp { background: #f9fafb; color: #1d2939; }
+.block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1480px; }
+header[data-testid="stHeader"] { background: transparent; }
+section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e4e7ec; }
+section[data-testid="stSidebar"] .block-container { padding-top: 1rem; }
+h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }
+
+/* cards: any st.container(border=True, key="card...") */
+div[class*="st-key-card"] { background: #fff; border: 1px solid #e4e7ec !important; border-radius: 16px;
+  padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+div[data-testid="stMetric"] { background: #fff; border: 1px solid #e4e7ec; border-radius: 16px; padding: 14px 18px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+div[data-testid="stMetricLabel"] p { color: #667085; font-size: .85rem; }
+div[data-testid="stMetricValue"] { color: #1d2939; font-weight: 600; font-size: 1.5rem; }
+
+/* tabs (TailAdmin underline tabs) */
+.stTabs [data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid #e4e7ec; }
+.stTabs [data-baseweb="tab"] { padding: 8px 14px; color: #667085; font-weight: 500; }
+.stTabs [aria-selected="true"] { color: #465fff; }
+.stTabs [data-baseweb="tab-highlight"] { background: #465fff; }
+.stDataFrame { border: 1px solid #e4e7ec; border-radius: 12px; overflow: hidden; }
+div[data-testid="stCaptionContainer"] { color: #667085; }
+
+/* project components */
+.ta-eyebrow { font-size: .78rem; font-weight: 600; color: #465fff; text-transform: uppercase; letter-spacing: .06em; }
+.ta-title { font-size: 1.65rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
+.ta-sub { color: #667085; font-size: .95rem; margin-bottom: 10px; max-width: 980px; }
+.ta-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 6px 0 14px; }
+.ta-stat { background: #fff; border: 1px solid #e4e7ec; border-radius: 16px; padding: 18px 18px 16px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+.ta-icon { width: 44px; height: 44px; border-radius: 12px; background: #f2f4f7; display: flex; align-items: center;
+  justify-content: center; margin-bottom: 14px; color: #344054; }
+.ta-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+  stroke-linejoin: round; }
+.ta-label { color: #667085; font-size: .85rem; }
+.ta-value { color: #1d2939; font-size: 1.55rem; font-weight: 600; line-height: 1.2; margin-top: 2px; }
+.ta-row { display: flex; align-items: end; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ta-note { color: #667085; font-size: .8rem; margin-top: 6px; }
+.ta-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 10px;
+  font-size: .78rem; font-weight: 500; white-space: nowrap; }
+.ta-alert { display: flex; gap: 10px; border-radius: 12px; padding: 10px 14px; border: 1px solid; font-size: .9rem;
+  margin: 4px 0 12px; align-items: flex-start; }
+.ta-alert svg { width: 18px; height: 18px; flex: none; margin-top: 2px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ta-kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f2f4f7;
+  font-size: .9rem; }
+.ta-kv span:first-child { color: #667085; }
+.ta-kv span:last-child { color: #1d2939; font-weight: 500; text-align: right; }
+.ta-card-title { font-size: 1.05rem; font-weight: 600; color: #1d2939; margin-bottom: 2px; }
+.ta-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: .82rem; color: #344054; }
+.ta-legend b { font-weight: 600; color: #1d2939; margin-right: 4px; }
+.ta-chip { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle;
+  margin-right: 5px; border: 1px solid rgba(16,24,40,.15); }
+.ta-bar { display: flex; align-items: center; gap: 8px; font-size: .88rem; padding: 3px 0; }
+.ta-bar .t { flex: 1; height: 8px; background: #f2f4f7; border-radius: 99px; overflow: hidden; }
+.ta-bar .f { height: 8px; border-radius: 99px; }
+"""
+
+
+def inject() -> None:
+    """Add the theme CSS to the page (call once, right after st.set_page_config)."""
+    st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
+
+
+def icon(name: str) -> str:
+    return f'<svg viewBox="0 0 24 24">{ICONS.get(name, ICONS["layers"])}</svg>'
+
+
+def badge(text: str, tone: str = "light") -> str:
+    bg, fg, _ = TONES.get(tone, TONES["light"])
+    return f'<span class="ta-badge" style="background:{bg};color:{fg}">{escape(str(text))}</span>'
+
+
+def header(title: str, subtitle: str = "", eyebrow: str = "") -> None:
+    st.markdown((f'<div class="ta-eyebrow">{escape(eyebrow)}</div>' if eyebrow else "") +
+                f'<div class="ta-title">{escape(title)}</div>' +
+                (f'<div class="ta-sub">{subtitle}</div>' if subtitle else ""), unsafe_allow_html=True)
+
+
+def alert_html(text: str, tone: str = "info", title: str = "") -> str:
+    bg, fg, bd = TONES.get(tone, TONES["info"])
+    head = f"<b>{escape(title)}</b> " if title else ""
+    return (f'<div class="ta-alert" style="background:{bg};color:{fg};border-color:{bd}">'
+            f'{icon("alert" if tone in ("warning", "error") else "check")}<div>{head}{text}</div></div>')
+
+
+def alert(text: str, tone: str = "info", title: str = "") -> None:
+    st.markdown(alert_html(text, tone, title), unsafe_allow_html=True)
+
+
+def stat_html(label: str, value, note: str = "", icon_name: str = "layers", tag: str = "", tag_tone: str = "light") -> str:
+    return (f'<div class="ta-stat"><div class="ta-icon">{icon(icon_name)}</div>'
+            f'<div class="ta-label">{escape(label)}</div>'
+            f'<div class="ta-row"><div class="ta-value">{escape(str(value))}</div>'
+            f'{badge(tag, tag_tone) if tag else ""}</div>'
+            f'{f"<div class=ta-note>{note}</div>" if note else ""}</div>')
+
+
+def stats(cards: list[dict]) -> None:
+    """cards: [{label, value, note?, icon?, tag?, tone?}] -> one responsive row of TailAdmin stat cards."""
+    st.markdown('<div class="ta-grid">' + "".join(
+        stat_html(c["label"], c["value"], c.get("note", ""), c.get("icon", "layers"), c.get("tag", ""),
+                  c.get("tone", "light")) for c in cards) + "</div>", unsafe_allow_html=True)
+
+
+def kv_html(rows: list[tuple[str, str]]) -> str:
+    """Label / value rows for side panels (values may contain badge HTML)."""
+    return "".join(f'<div class="ta-kv"><span>{escape(k)}</span><span>{v}</span></div>' for k, v in rows)
+
+
+def chip(colour: str, label: str = "", style: str = "") -> str:
+    return f'<span><span class="ta-chip" style="background:{colour};{style}"></span>{escape(label)}</span>'
+
+
+def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str:
+    w = 0 if not total else round(100 * n / total)
+    return (f'<div class="ta-bar"><span style="width:92px">{escape(label)}</span><div class="t"><div class="f" '
+            f'style="width:{w}%;background:{colour}"></div></div><span style="width:110px;text-align:right">'
+            f'<b>{n}</b>{note}</span></div>')

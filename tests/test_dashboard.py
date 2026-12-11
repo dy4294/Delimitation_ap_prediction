@@ -167,3 +167,21 @@ def test_map_classes_zoom_and_seat_names():
     seats = pd.DataFrame({"ac_id": ["LGD-745-02", "LGD-506-10"], "category": ["ST", "GEN"]})
     assert seat_labels(seats, {"LGD-745": "Alluri Sitharama Raju", "LGD-506": "Guntur"}) == {
         "LGD-745-02": "Alluri Sitharama Raju 2 (ST)", "LGD-506-10": "Guntur 10"}
+
+
+def test_freq_class_counts_against_elections_with_data():
+    from delimitation.dashboard import freq_class
+    assert [freq_class(n, 3) for n in (0, 1, 2, 3)] == [0, 1, 2, 3]       # never / some / most / every time
+    assert freq_class(2, 2) == 3 and freq_class(1, 2) == 1                 # 2 of 2 is 'every time', not 'most'
+    assert freq_class(1, 1) == 3 and freq_class(None, 3) is None and freq_class(1, 0) is None
+
+
+def test_seat_colour_graph_touching_seats_differ():
+    from delimitation.dashboard import DISTINCT_PALETTE, seat_colour_graph
+    seats = [f"S{i}" for i in range(12)]
+    pairs = [(f"S{i}", f"S{i + 1}") for i in range(11)] + [("S0", "S5"), ("S2", "S7"), ("S3", "S11")]
+    col = seat_colour_graph(seats, pairs)
+    assert all(col[a] != col[b] for a, b in pairs)
+    assert col == seat_colour_graph(seats, pairs)                         # deterministic
+    assert len({tuple(c) for c in col.values()}) > 3                       # an even mix, not 2-3 colours
+    assert {tuple(c) for c in col.values()} <= {tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in DISTINCT_PALETTE}

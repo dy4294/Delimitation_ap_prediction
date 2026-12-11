@@ -418,6 +418,41 @@ def class_style(share, breaks: list, palette: list) -> str:
 
 
 COUNT_WORDS = ["Never", "Once", "Twice", "All three"]
+FREQ_WORDS = ["Never", "Some", "Most", "Every time"]
+
+
+def freq_class(n, years) -> int | None:
+    """How often, out of the elections a mandal has data for: 0 never, 1 some, 2 most (more than half),
+    3 every time. 2 of 2 and 3 of 3 are both 'every time'; 1 of 2 is 'some'. Missing -> None."""
+    if n is None or years is None or pd.isna(n) or pd.isna(years) or int(years) <= 0:
+        return None
+    n, years = int(n), int(years)
+    if n >= years:
+        return 3
+    return 2 if 2 * n > years else (1 if n > 0 else 0)
+
+
+DISTINCT_PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7",
+                    "#9c755f", "#bab0ac"]          # Tableau 10: no two colours share hue and lightness
+
+
+def seat_colour_graph(seat_ids: list[str], pairs: list[tuple[str, str]], palette: list[str] | None = None) -> dict:
+    """Categorical colour per seat such that touching seats differ (greedy colouring, most-connected first).
+    pairs: (seat_a, seat_b) that share a border. Deterministic for the same input."""
+    palette = palette or DISTINCT_PALETTE
+    nb: dict[str, set] = {s: set() for s in seat_ids}
+    for a, b in pairs:
+        if a in nb and b in nb and a != b:
+            nb[a].add(b)
+            nb[b].add(a)
+    out: dict[str, int] = {}
+    count = [0] * len(palette)
+    for s in sorted(nb, key=lambda x: (-len(nb[x]), x)):
+        used = {out[t] for t in nb[s] if t in out}
+        free = [i for i in range(len(palette)) if i not in used] or [len(out) % len(palette)]
+        out[s] = min(free, key=lambda i: (count[i], i))        # least-used free colour: a varied, even mix
+        count[out[s]] += 1
+    return {s: list(_hex(palette[i % len(palette)])) for s, i in out.items()}
 
 
 def count_colour_pal(n, palette: list, no_data: str = "#bdbdbd") -> list:

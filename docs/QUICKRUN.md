@@ -71,11 +71,13 @@ If `delim` is not found, use `python -m delimitation.pipeline` with the same arg
 
 - **Home:** 263 / 38 seats, seats per district from real census figures, reserved seats (45 SC, 15 ST, 203 GEN),
   every step ✅ in "What has been run", a ⏱️ QUICK warning.
-- **District** (left sidebar): pick a district → mandals, how often each is kept whole, which mandals tend to share
-  a seat, SC/ST seat ranges, and a slider to browse individual simulated maps seat by seat.
-- **Predicted seats:** pick a district, party (YSRCP by default) and election → the most typical simulated map's
-  seats with their mandals, reservation, Lok Sabha seat number, and the party's past vote share per seat and per
-  mandal, coloured on one neutral scale (white → dark blue).
+- **Map** (first in the left menu): opens on the new seats for the whole state. Search a constituency or new seat at
+  the top (e.g. Gurazala), or click the map; pick **Vote share / Times first / Majorities** and a party to colour
+  mandals by past votes. Dotted mandals are estimates (mostly the constituency average).
+- **Seats:** pick a district, and optionally a party and election → the most typical simulated map's seats with their
+  mandals, reservation, Lok Sabha seat number and past vote share.
+- **District:** mandals, how often each is kept whole, which mandals tend to share a seat, SC/ST seat ranges, and
+  (under *Advanced*) one simulated map at a time.
 
 ## 3. If something fails
 

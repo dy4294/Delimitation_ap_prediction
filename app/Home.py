@@ -10,15 +10,17 @@ import streamlit as st
 
 st.set_page_config(page_title="AP Delimitation", page_icon="🗺️", layout="wide")
 
+import theme  # noqa: E402
 from common import BADGE, config, data_or_stop, data_warnings, fmt, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import rule_status_table  # noqa: E402
 
+theme.inject()
 cfg = config()
-st.title("Andhra Pradesh: 175 → 263 assembly seats, 25 → 38 Lok Sabha seats")
-st.page_link("pages/3_Map.py", label="Open the map: new seats, current constituencies and vote share by mandal",
+theme.header("Andhra Pradesh: 175 → 263 assembly seats, 25 → 38 Lok Sabha seats",
+             "Describes and measures possible maps under the 132nd Amendment. It does not recommend boundaries. "
+             "Every number shows its scenario, config version and run.", eyebrow="AP delimitation dashboard")
+st.page_link("pages/1_Map.py", label="Open the map: new seats, today's constituencies and past votes by mandal",
              icon="🗺️")
-st.caption("Describes and measures possible maps under the 132nd Amendment. It does not recommend boundaries. "
-           "Every number shows its scenario, config version and run.")
 
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
@@ -28,14 +30,14 @@ data_warnings(D, scenario, cfg)
 
 # ---------------------------------------------------------------- headline
 h = D.headline(scenario)
-st.subheader("Headline")
-k = st.columns(5)
-k[0].metric("Assembly seats", fmt(h["seats_ac"]), help="175 today; F1 (expansion factor, rounding)")
-k[1].metric("Lok Sabha seats", fmt(h["seats_pc"]), help="25 today; F1")
-k[2].metric("Districts", fmt(h["districts"]))
-k[3].metric("Districts that can't meet tolerance", fmt(h["districts_red"]),
-            help="RED in the feasibility check; AMBER = within the margin")
-k[4].metric("Simulated maps", fmt(h["maps"]), help="Legal maps from the ensemble (ReCom)")
+red = h["districts_red"]
+theme.stats([
+    {"label": "Assembly seats", "value": fmt(h["seats_ac"]), "icon": "seats", "note": "175 today"},
+    {"label": "Lok Sabha seats", "value": fmt(h["seats_pc"]), "icon": "layers", "note": "25 today"},
+    {"label": "Districts", "value": fmt(h["districts"]), "icon": "district",
+     "tag": f"{red} can't meet tolerance" if red else "all can meet tolerance", "tone": "error" if red else "success"},
+    {"label": "Simulated maps", "value": fmt(h["maps"]), "icon": "map", "note": "legal maps from the ensemble"},
+])
 if src:
     st.caption(src.label())
 

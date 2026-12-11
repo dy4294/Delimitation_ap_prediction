@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.16.0"
+version: "0.17.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -127,17 +127,20 @@ regions:   # for regional swing; map each district to one region in silver data
 party_columns: [TDP, YSRCP, JSP, BJP, INC]
 
 # Dashboard display (no effect on any result). Vote-share colours: one neutral sequential scale for whichever party
-# is selected (white = 0%, darkest = top_share or more); the Predicted seats page opens on default_party.
+# is selected (white = 0%, darkest = top_share or more).
+# Neutrality (golden rule 8): no party is pre-selected; pages open on the new seats and the user picks a party.
 dashboard:
-  default_party: YSRCP
+  default_party: null
+  default_mode: New seats         # map opens on the new seats, not on one party's votes
+  default_election: Lok Sabha     # best-placed recent results (2024 Assembly has constituency totals only)
   vote_share_colours: {low: "#f7fbff", high: "#08306b", top_share: 0.70}
   # Map / table classes (one scale for every party; ColorBrewer sequential, colour-blind safe, never white).
   # Shares: 7 classes with a hue change at 50% (green below, blue from 50% up) so majorities stand out.
   share_breaks: [0.30, 0.40, 0.45, 0.50, 0.55, 0.60]
   share_palette: ["#ffffcc", "#d9f0a3", "#addd8e", "#78c679", "#41b6c4", "#2c7fb8", "#253494"]
-  count_palette: ["#efedf5", "#bcbddc", "#807dba", "#4a1486"]        # never / once / twice / all three
+  count_palette: ["#cfd0e6", "#9e9ac8", "#6a51a3", "#3f007d"]        # never / some / most / every time
   no_data_colour: "#bdbdbd"
-  faded_alpha: 90                 # mandals whose votes are mostly a constituency average
+  estimate_dot_colour: "#1d2939"  # dots over mandals whose votes are mostly a constituency average (full colour kept)
   located_threshold: 0.5          # below this share of votes placed in the mandal -> 'about the constituency average'
 
 blocs:     # last bloc is the log-ratio reference

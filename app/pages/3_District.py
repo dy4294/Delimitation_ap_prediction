@@ -9,16 +9,18 @@ import streamlit as st
 
 st.set_page_config(page_title="District · AP Delimitation", page_icon="🗺️", layout="wide")
 
+import theme  # noqa: E402
 from common import BADGE, config, data_or_stop, data_warnings, rng, scenario_sidebar  # noqa: E402,F401
-from delimitation.dashboard import seat_labels  # noqa: E402
+
+theme.inject()
 
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
-st.title("District overview")
-st.caption("2011 census mandals and how they fall into the new assembly seats across the simulated legal maps. "
-           "A mandal's **main seat** is the seat holding most of its people. Describes possible maps; "
-           "it does not recommend any.")
+theme.header("District overview",
+             "2011 census mandals and how they fall into the new assembly seats across all simulated legal maps. "
+             "A mandal's <b>main seat</b> is the seat holding most of its people. Describes possible maps; it does "
+             "not recommend any.", eyebrow=f"AP delimitation · scenario {scenario}")
 data_warnings(D, scenario, cfg, compact=True)
 
 dist = D.districts(scenario)
@@ -37,23 +39,21 @@ code = names[pick]
 d = dist[dist["district_code"] == code].iloc[0]
 
 # ---------------------------------------------------------------- overview
-st.subheader(pick)
-k = st.columns(6)
-k[0].metric("Population (2011)", f"{int(d['population']):,}")
-k[1].metric("Assembly seats", int(d["seats"]))
-k[2].metric("Mandals", int(d["mandals"]))
-k[3].metric("Mandals per seat", f"{d['mandals_per_seat']:.1f}")
-k[4].metric("Mandals kept in one seat", f"{d['kept_whole_mean']:.0f}",
-            help=f"Average across maps; range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} (5th–95th pct)")
-k[5].metric("SC / ST seats", f"{d['sc_seats_mean']:.0f} / {d['st_seats_mean']:.0f}",
-            help="Average across maps (5th–95th percentile in the line below)")
-st.caption(f"Across {int(d['maps'])} simulated maps: mandals kept in one seat "
-           f"{d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f}; SC seats {d['sc_seats_p05']:.0f}–"
-           f"{d['sc_seats_p95']:.0f}; ST seats {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} (5th–95th percentile)")
-st.caption(f"The simulator keeps mandals whole where population allows (2008 Commission practice; rule "
-           f"`mandal_surcharge` {BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). "
-           f"Mandals bigger than one seat, or cities, are split by necessity. Predicted seats with past votes: "
-           f"see the **Predicted seats** page.")
+theme.stats([
+    {"label": "People (2011)", "value": f"{int(d['population']):,}", "icon": "people", "note": pick},
+    {"label": "Assembly seats", "value": int(d["seats"]), "icon": "seats",
+     "note": f"{d['mandals_per_seat']:.1f} mandals per seat"},
+    {"label": "Mandals kept in one seat", "value": f"{d['kept_whole_mean']:.0f} of {int(d['mandals'])}",
+     "icon": "district", "note": f"range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} across maps"},
+    {"label": "Reserved seats", "value": f"{d['sc_seats_mean']:.0f} SC · {d['st_seats_mean']:.0f} ST",
+     "icon": "shield", "note": f"SC {d['sc_seats_p05']:.0f}–{d['sc_seats_p95']:.0f} · "
+                               f"ST {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} across maps"},
+])
+st.caption(f"Ranges: 5th–95th percentile across {int(d['maps'])} simulated maps. The simulator keeps mandals whole "
+           f"where population allows (2008 Commission practice; rule `mandal_surcharge` "
+           f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). Mandals "
+           f"bigger than one seat, or cities, are split by necessity. Seats with past votes: **Seats** page; "
+           f"everything on a map: **Map** page.")
 
 # ---------------------------------------------------------------- mandals
 st.subheader("Mandals")

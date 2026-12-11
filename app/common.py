@@ -71,13 +71,15 @@ def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -
     quick = D.maps_from_quick_run(scenario)
     stale = [s.stage for s in latest.values() if s.config_version != cfg.version]
     if compact:
-        notes = []
+        import theme
         if quick:
-            notes.append("⏱️ maps from a QUICK test run: for trying the dashboard, not for conclusions")
+            n = D.districts(scenario)
+            n = int(n["maps"].max()) if len(n) and "maps" in n else None
+            theme.alert(f"The maps come from a QUICK test run{f' ({n} maps per district)' if n else ''}. Fine for "
+                        f"trying the dashboard; do not draw conclusions from it.", "warning", "Test data.")
         if stale:
-            notes.append(f"some results made with an older config ({', '.join(stale)})")
-        if notes:
-            st.caption(" · ".join(notes))
+            theme.alert(f"Some results were made with an older config ({', '.join(stale)}). Re-run them to update.",
+                        "light")
         return
     if quick:
         st.warning("The simulated maps come from a **QUICK test run** (few maps, chains not converged). Fine for "

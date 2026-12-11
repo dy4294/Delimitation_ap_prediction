@@ -1,6 +1,10 @@
-# Dashboard theme: neutral blue (no party colour), no usage statistics, no first-run e-mail prompt.
+# Dashboard theme: TailAdmin-style neutral look (brand blue, no party colour), no usage statistics, no e-mail prompt.
 [theme]
-primaryColor = "#2c5d8f"
+primaryColor = "#465fff"
+backgroundColor = "#f9fafb"
+secondaryBackgroundColor = "#f2f4f7"
+textColor = "#1d2939"
+borderColor = "#e4e7ec"
 
 [browser]
 gatherUsageStats = false
