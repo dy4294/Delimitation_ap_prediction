@@ -130,9 +130,14 @@ party_columns: [TDP, YSRCP, JSP, BJP, INC]
 # is selected (white = 0%, darkest = top_share or more).
 # Neutrality (golden rule 8): no party is pre-selected; pages open on the new seats and the user picks a party.
 dashboard:
-  default_party: null
-  default_mode: New seats         # map opens on the new seats, not on one party's votes
-  default_election: Lok Sabha     # best-placed recent results (2024 Assembly has constituency totals only)
+  # Owner's decision (Ram, 2026-12-11): the map opens on YSRCP's mandal-level majority record in the Assembly
+  # elections (2014, 2019, 2024). Any party can be picked; every party uses the same colours.
+  default_party: YSRCP
+  default_mode: Majorities
+  default_election: Assembly
+  # Majorities colours: majority (over 50% of valid votes) in how many of the elections 2014 / 2019 / 2024
+  majority_palette: {3: "#1f5fbf", 2: "#f28c28", 1: "#f2c94c", 0: "#d63a3a"}   # all three blue, two orange, one yellow, none red
+  odds_palette: ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"]       # chance a mandal is in the selected seat
   vote_share_colours: {low: "#f7fbff", high: "#08306b", top_share: 0.70}
   # Map / table classes (one scale for every party; ColorBrewer sequential, colour-blind safe, never white).
   # Shares: 7 classes with a hue change at 50% (green below, blue from 50% up) so majorities stand out.

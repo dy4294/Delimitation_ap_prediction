@@ -157,3 +157,13 @@ def test_party_record_survives_a_row_where_no_named_party_has_votes():
                       "OTHER_PARTIES": [100, 10]})
     rec = M.party_record(v, ["mandal_code"], ["TDP", "YSRCP"]).set_index("party")
     assert rec.loc["YSRCP", "wins"] == 1 and rec.loc["YSRCP", "years"] == 1
+
+
+def test_seat_mandal_odds_and_sizes():
+    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["A"]})
+    ms = pd.DataFrame({"map_no": [0, 0, 0, 1, 1, 1], "mandal_code": ["A", "B", "C"] * 2,
+                       "ac_id": ["D-01", "D-01", "D-02", "D-05", "D-06", "D-05"]})
+    odds, sizes = M.seat_mandal_odds(pred, ms)
+    o = odds.set_index("mandal_code")["p_in_seat"]
+    assert o["A"] == 1.0 and o["B"] == 0.5 and o["C"] == 0.5
+    assert sizes.set_index("n_mandals")["p"].to_dict() == {2: 1.0}

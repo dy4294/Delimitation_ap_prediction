@@ -47,6 +47,11 @@ MIN_YEARS = int(dash.get("min_years_for_pattern", 2))
 PLAB = dash.get("party_labels", {})
 SHORT = dash.get("short_names", {})
 VQ = cfg.raw.get("vote_quality", {})
+MAJ = {int(k): v for k, v in dash.get("majority_palette", {3: "#1f5fbf", 2: "#f28c28", 1: "#f2c94c",
+                                                           0: "#d63a3a"}).items()}
+MAJ_WORDS = {3: "All three", 2: "Two", 1: "One", 0: "None"}
+OPAL = dash.get("odds_palette", ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"])
+ODDS_LABELS = ["under 20%", "20–40%", "40–60%", "60–80%", "80–100%"]
 rgb = lambda h: list(bytes.fromhex(h[1:]))  # noqa: E731
 ALPHA, DIM = 225, 55
 
@@ -262,11 +267,28 @@ def vote_state(m) -> str:
 
 
 count_key = "majorities" if mode == "Majorities" else "wins"
+odds_d = D.rows("seat_mandal_odds", scenario, district_code=code) if code and D.has("seat_mandal_odds") \
+    else pd.DataFrame()
+sizes_d = D.rows("seat_size_odds", scenario, district_code=code) if code and D.has("seat_size_odds") \
+    else pd.DataFrame()
+p_in = {}
+if seat_pick != "—" and len(odds_d):
+    p_in = dict(zip(odds_d.loc[odds_d["ac_id"] == seat_pick, "mandal_code"],
+                    odds_d.loc[odds_d["ac_id"] == seat_pick, "p_in_seat"]))
+show_odds = mode == "New seats" and bool(p_in)
+
+
+def odds_class(p) -> int:
+    return min(4, int(p * 5)) if p < 1 else 4
 codes = list(areas["mandal_code"].unique())
 est = {m: estimated(m, year if mode == "Vote share" else None) for m in codes} if rec_by is not None else {}
 
 # ---------------------------------------------------------------- colours
-if mode == "New seats":
+if show_odds:
+    def fill(r):
+        p = p_in.get(r.mandal_code, 0.0)
+        return rgb(OPAL[odds_class(p)]) if p > 0 else rgb("#f2f4f7")
+elif mode == "New seats":
     def fill(r):
         return seat_rgb.get(r.seat_id, rgb(NODATA))
 elif mode == "Vote share":
@@ -275,6 +297,10 @@ elif mode == "Vote share":
         if st_ == "ok":
             return class_colour(rv(r.mandal_code, f"share_{year}"), BREAKS, PAL, NODATA)
         return rgb(NOSTAND) if st_ == "not_on_ballot" else rgb(NODATA)
+elif mode == "Majorities":
+    def fill(r):
+        n = rv(r.mandal_code, "majorities")
+        return rgb(NODATA) if pd.isna(n) else rgb(MAJ[max(0, min(3, int(n)))])
 else:
     def fill(r):
         return count_colour_pal(freq_class(rv(r.mandal_code, count_key), rv(r.mandal_code, "years"), MIN_YEARS),
@@ -288,7 +314,7 @@ else:
     selected = None
 if selected is not None and not bool(selected.any()):
     selected = None                                       # e.g. a city-only constituency: nothing to highlight
-keep = selected if selected is not None else pd.Series(True, index=areas.index)
+keep = selected if (selected is not None and not show_odds) else pd.Series(True, index=areas.index)
 areas["fill"] = [fill(r) + [ALPHA if k else DIM] for r, k in zip(areas.itertuples(), keep)]
 
 
@@ -331,7 +357,7 @@ def centre(pts) -> list:
 layers = []
 if code and len(ms):                    # mandal fill underneath: covers places without a village outline
     base = ms.copy()
-    base["fill"] = [fill(r) + [ALPHA if (selected is None or r.seat_id == seat_pick) else DIM]
+    base["fill"] = [fill(r) + [ALPHA if (selected is None or show_odds or r.seat_id == seat_pick) else DIM]
                     for r in base.itertuples()]
     layers.append(pdk.Layer("PolygonLayer", id="mandal_base", data=base[["polygon", "fill"]], get_polygon="polygon",
                             get_fill_color="fill", stroked=False, filled=True, pickable=False))
@@ -428,14 +454,22 @@ if mode == "Vote share":
     legend = (f"<b>{plab(party)} share of valid votes · {year} {election}</b>" +
               "".join(theme.chip(c, lab) for c, lab in zip(PAL, class_labels(BREAKS))) +
               theme.chip(NOSTAND, "not on the ballot") + theme.chip(NODATA, "no usable data"))
-elif mode in ("Times first", "Majorities"):
-    what = "came first" if mode == "Times first" else "won over 50%"
+elif show_odds:
+    legend = (f"<b>Chance each mandal is in {labels.get(seat_pick, seat_pick).split(' (')[0]}</b> (across "
+              f"{n_maps} simulated maps)" + "".join(theme.chip(c, lab) for c, lab in zip(OPAL[::-1], ODDS_LABELS[::-1]))
+              + theme.chip("#f2f4f7", "never"))
+elif mode == "Majorities":
+    legend = (f"<b>{plab(party)} majority (over 50% of valid votes) in the mandal · {election} 2014, 2019, 2024</b>" +
+              "".join(theme.chip(MAJ[n], MAJ_WORDS[n].lower() if n else "none") for n in (3, 2, 1, 0)) +
+              theme.chip(NODATA, "no usable data"))
+elif mode == "Times first":
+    what = "came first"
     legend = (f"<b>How often {plab(party)} {what} · {election}</b>" +
               "".join(theme.chip(c, w) for c, w in zip(CPAL, FREQ_WORDS)) +
               theme.chip(NODATA, f"under {MIN_YEARS} elections / no data"))
 else:
     legend = "<b>Each colour is one new seat</b> (touching seats never share a colour)"
-if mode != "New seats":
+if mode != "New seats" and not show_odds:
     legend += ("<span><span class='ta-chip' style='background:radial-gradient(#1d2939 30%,transparent 32%) 0 0/6px "
                "6px,#e4e7ec'></span>dots = estimate</span>")
 legend += (theme.chip("transparent", "seat border" if code else "district border",
@@ -510,7 +544,19 @@ with right:
                                 f"on this seat's area</div>" + theme.kv_html(vrows), unsafe_allow_html=True)
                     st.caption("Range (full runs only): the same area across all simulated maps; boundary variation "
                                "only, not vote uncertainty.")
-            st.caption(f"Mandals: {s['mandals']}")
+            if p_in:
+                srt_ = sorted(p_in.items(), key=lambda kv: -kv[1])
+                bars = "".join(theme.bar_html(mnames.get(m, m).title()[:14], round(100 * p), 100, OPAL[odds_class(p)],
+                                              "%") for m, p in srt_[:12])
+                sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
+                sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {r.p:.0%}" for r in sz.itertuples())
+                st.markdown(f"<div class='ta-label' style='margin-top:12px'>Mandals that can make up this seat "
+                            f"(chance, {n_maps} maps)</div>{bars}" +
+                            (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
+                            unsafe_allow_html=True)
+                if mode != "New seats":
+                    st.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
+            st.caption(f"Mandals on the shown map: {s['mandals']}")
             st.button("Clear selection", on_click=clear_selection, key="clear_seat", width="stretch")
         elif sel_ac:
             st.markdown(f"<div class='ta-eyebrow'>Current constituency (2008)</div><div class='ta-card-title'>"
@@ -534,6 +580,16 @@ with right:
                 parts += [("not on the ballot", NOSTAND, float(pop[[c == "not_on_ballot" for c in cls]].sum())),
                           ("no usable data", NODATA, float(pop[[c == "no_data" for c in cls]].sum()))]
                 head = f"People in {scope_name} by {plab(party)} share · {year} {election}"
+            elif mode == "Majorities":
+                ns = [None if pd.isna(x) else max(0, min(3, int(x))) for x in scope_rec["majorities"]]
+                parts = [(f"{MAJ_WORDS[n]} · {sum(c == n for c in ns)} mandals", MAJ[n],
+                          float(pop[[c == n for c in ns]].sum())) for n in (3, 2, 1, 0)]
+                parts.append((f"no data · {sum(c is None for c in ns)}", NODATA,
+                              float(pop[[c is None for c in ns]].sum())))
+                few = int((scope_rec["years"] < 3).sum())
+                head = (f"Mandals in {scope_name} by {plab(party)} majorities ({election} 2014–24); bar = share of "
+                        f"people" + (f"; {few} mandal{'s have' if few != 1 else ' has'} fewer than 3 elections with data"
+                                     if few else ""))
             else:
                 cls = [freq_class(w, y, MIN_YEARS) for w, y in zip(scope_rec[count_key], scope_rec["years"])]
                 parts = [(FREQ_WORDS[n], CPAL[n], float(pop[[c == n for c in cls]].sum())) for n in (3, 2, 1, 0)]
@@ -547,7 +603,32 @@ with right:
                                          f"estimates (dotted)."), unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- details below the map
-tab_m, tab_ac, tab_about = st.tabs(["Mandals", "Current constituency → new seats", "About this map"])
+tab_m, tab_odds, tab_ac, tab_about = st.tabs(["Mandals", "Seat odds: possible mandals per seat",
+                                               "Current constituency → new seats", "About this map"])
+with tab_odds:
+    if not code or odds_d.empty:
+        st.info("Pick a district under **Area** to see, for each new seat, which mandals can make it up and how "
+                "likely each is." + ("" if D.has("seat_mandal_odds") else " (Run the mandals step to build them.)"))
+    else:
+        rows = []
+        for sid in sorted(odds_d["ac_id"].unique(), key=lambda x: int(x.rsplit("-", 1)[1])):
+            o = odds_d[odds_d["ac_id"] == sid].sort_values("p_in_seat", ascending=False)
+            sz = sizes_d[sizes_d["ac_id"] == sid] if len(sizes_d) else sizes_d
+            usual = sz.sort_values("p", ascending=False).iloc[0] if len(sz) else None
+            rows.append({"New seat": labels.get(sid, sid),
+                         "Mandals (usual)": f"{int(usual.n_mandals)} ({usual.p:.0%} of maps)" if usual is not None
+                         else "—",
+                         "Always in it": ", ".join(mnames.get(m, m).title() for m, p in zip(o["mandal_code"],
+                                                                                         o["p_in_seat"]) if p >= 0.999),
+                         "Possible (chance)": ", ".join(f"{mnames.get(m, m).title()} {p:.0%}" for m, p in
+                                                        zip(o["mandal_code"], o["p_in_seat"]) if p < 0.999)})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+            "Always in it": st.column_config.TextColumn(width="medium"),
+            "Possible (chance)": st.column_config.TextColumn(width="large")})
+        st.caption(f"Across {n_maps} simulated legal maps (contiguous, whole mandals where population allows, within "
+                   f"±10% of the average seat). Each seat is followed by its largest mandal; a mandal counts where most "
+                   f"of its people are. Select a seat to see these chances on the map." +
+                   (" QUICK run: chances are rough." if quick else ""))
 with tab_m:
     if len(scope_rec):
         t = scope_rec.copy()
@@ -619,7 +700,13 @@ where less than {LOC_T:.0%} of votes could be placed in the mandal itself. Manda
 {float(VQ.get('min_mandal_coverage', 0.3)):.0%} of estimated adults are left out. A party with no votes in a mandal \
 was **not on the ballot** there (alliance seat-sharing), shown in light grey, never as 0%. 2024 Assembly comes from \
 constituency totals only.
-- **Times first / Majorities**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
+- **Majorities** (opening view, owner's choice): in how many of the elections 2014, 2019 and 2024 the party had \
+more than half of valid votes in the mandal: all three blue, two orange, one yellow, none red. Mandals with fewer \
+than three elections of usable data are counted over those (the tooltip says "of 2"). 2024 Assembly is the \
+constituency result spread over its mandals (dotted).
+- **Seat odds**: select a seat (with *New seats*) to colour each mandal by its chance of being in that seat across \
+the simulated maps; the tab *Seat odds* lists, per seat, the mandals always in it and the possible ones.
+- **Times first**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
 every time / most / some / never. "First" = most votes among the named parties and more than all other parties \
 combined. **NDA** = TDP + JSP + BJP in years they fought together (2014, 2024).
 - **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. The street map underneath comes from CARTO / \

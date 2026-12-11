@@ -235,6 +235,25 @@ def reservation_odds(pred: pd.DataFrame, ms: pd.DataFrame, category: pd.DataFram
                                   maps_st=("category", lambda c: int((c == "ST").sum()))).reset_index()
 
 
+def seat_mandal_odds(pred: pd.DataFrame, ms: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Which mandals can make up each new seat, and how many, across all simulated maps (geography + population).
+    The seat is followed by its anchor (largest) mandal: on every map, take the seat that is the anchor's main seat
+    and list the mandals whose main seat it is.
+    Returns (odds: ac_id, mandal_code, maps, p_in_seat) and (sizes: ac_id, n_mandals, maps, p)."""
+    a = pred[["ac_id", "anchor"]].merge(
+        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
+    n_maps = a.groupby("ac_id")["map_no"].nunique()
+    members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
+    j = a[["ac_id", "map_no", "seat_m"]].merge(members, on=["map_no", "seat_m"])
+    odds = j.groupby(["ac_id", "mandal_code"])["map_no"].nunique().rename("maps").reset_index()
+    odds["p_in_seat"] = odds["maps"] / odds["ac_id"].map(n_maps)
+    size = j.groupby(["ac_id", "map_no"])["mandal_code"].nunique().rename("n_mandals").reset_index()
+    sizes = size.groupby(["ac_id", "n_mandals"])["map_no"].nunique().rename("maps").reset_index()
+    sizes["p"] = sizes["maps"] / sizes["ac_id"].map(n_maps)
+    return (odds.sort_values(["ac_id", "p_in_seat"], ascending=[True, False]).reset_index(drop=True),
+            sizes.sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
+
+
 def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
     """Long table: per predicted seat, year and party, the share on the predicted map plus a 5-95% range across all
     maps (share of the seat that holds the predicted seat's largest mandal on each map)."""
