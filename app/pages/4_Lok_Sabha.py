@@ -24,7 +24,8 @@ st.set_page_config(page_title="Seat explorer Â· AP Delimitation", page_icon="ðŸ—
 
 import theme  # noqa: E402
 from common import config, data_or_stop, page_header, scenario_sidebar  # noqa: E402
-from delimitation.dashboard import party_label, reserved_odds, seat_colour_graph, seat_labels  # noqa: E402
+from delimitation.dashboard import (party_label, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
+                                    seat_place_names)
 
 theme.inject()
 cfg = config()
@@ -82,6 +83,32 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
     mdist = dict(zip(mand["mandal_code"], mand["district_code"]))
     pm = D.table("predicted_mandals", scenario).set_index("mandal_code")
     pc_of = dict(zip(seats_["ac_id"], seats_["pc_no"].astype(int)))
+    nodes = D.silver_rows("graph_nodes")
+    nseat = D.table("predicted_node_seat", scenario) if D.has("predicted_node_seat") else pd.DataFrame()
+    place = {}
+    if len(nodes) and len(nseat) and {"x", "y"} <= set(nodes.columns) and "anchor" in seats_:
+        place = seat_place_names(seats_, nodes, nseat, mname)
+    if place:                                     # same place name in two districts (e.g. Atmakur): add the district
+        cnt_ = Counter(place.values())
+        place = {k: (f"{v} ({dshort.get(k.rsplit('-', 1)[0], '')})" if cnt_[v] > 1 else v) for k, v in place.items()}
+    # villages of each split mandal that lie in each seat on the shown map (as the Delimitation Order lists them)
+    vname = {}
+    if "silver.map_villages" in D.tables:
+        mv_ = D.silver_rows("map_villages")
+        if "name" in mv_:
+            vname = dict(zip(mv_["node_id"], mv_["name"]))
+    split_v: dict = {}
+    if len(nodes) and len(nseat):
+        nn = nodes[["node_id", "mandal_2011_code", "kind", "total_population"]].merge(nseat[["node_id", "predicted_seat"]],
+                                                                                     on="node_id")
+        nn = nn[nn["total_population"] > 0]
+        for (mc, seat_id), g in nn.groupby(["mandal_2011_code", "predicted_seat"]):
+            tot = int((nn["mandal_2011_code"] == mc).sum())
+            if len(g) < tot:
+                names_ = sorted(str(vname.get(x) or ("ward " + str(x)[-3:] if k == "WARD" else x)).title()
+                                for x, k in zip(g["node_id"], g["kind"]))
+                split_v.setdefault(seat_id, {})[str(mc).zfill(5)] = [len(g), tot, int(g["total_population"].sum()),
+                                                                     names_[:60]]
 
     # ---- names: Lok Sabha seat = today's constituency giving it most people (unique); Assembly = district + number
     ac_names = D.ac_names()
@@ -148,6 +175,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
             continue
         m = mandals.setdefault(r.mandal_code, {"n": mname.get(r.mandal_code, str(r.mandal_name).title()),
                                                "d": dshort.get(mdist.get(r.mandal_code, ""), ""),
+                                               "dc": mdist.get(r.mandal_code, ""),
                                                "pop": int(mpop.get(r.mandal_code, 0) or 0),
                                                "ac": str(pm["predicted_seat"].get(r.mandal_code, "")
                                                          if r.mandal_code in pm.index else ""),
@@ -200,7 +228,9 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
         mt = getattr(r, "maps_total", None)
         kr = int((getattr(r, "maps_sc", 0) or 0) + (getattr(r, "maps_st", 0) or 0)) if _f(mt) else None
         a = getattr(r, "anchor", None)
-        acs[r.ac_id] = {"n": labels.get(r.ac_id, r.ac_id).split(" (")[0], "pc": int(r.pc_no), "res": res,
+        acs[r.ac_id] = {"n": place.get(r.ac_id) or labels.get(r.ac_id, r.ac_id).split(" (")[0],
+                        "code": labels.get(r.ac_id, r.ac_id).split(" (")[0], "dc": r.district_code,
+                        "split": split_v.get(r.ac_id, {}), "pc": int(r.pc_no), "res": res,
                         "k": k, "tot": tot if tot is not None else _f(mt, 0), "kr": kr,
                         "pop": int(r.population), "dev": _f(r.deviation),
                         "sc": _f(getattr(r, "sc_share", None)), "st": _f(getattr(r, "st_share", None)),
@@ -269,12 +299,39 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
             p["lx"] = round(sum(m["cx"] * max(m["pop"], 1) for m in ms_) / wsum, 1)
             p["ly"] = round(sum(m["cy"] * max(m["pop"], 1) for m in ms_) / wsum, 1)
 
+    em = D.table("ensemble_maps", scenario) if D.has("ensemble_maps") else pd.DataFrame()
+    dists = []
+    for r in dist_.itertuples():
+        dc = r.district_code
+        sd = seats_[seats_["district_code"] == dc]
+        pcs_here = Counter(sd["pc_no"].astype(int))
+        inside = [pc for pc, k in pcs_here.items() if k == int((seats_["pc_no"] == pc).sum())]
+        across = {}
+        if len(em) and "pc_no" in em:
+            e = em.assign(dcode=em["ac_id"].str.rsplit("-", n=1).str[0])
+            ed = e[e["dcode"] == dc]
+            per_pc = e.groupby(["map_no", "pc_no"])["ac_id"].count()
+            here = ed.groupby(["map_no", "pc_no"])["ac_id"].count()
+            touch = here.groupby("map_no").size()
+            whole = (here == per_pc.reindex(here.index)).groupby("map_no").sum()
+            across = {"touch": Counter(int(x) for x in touch), "whole": Counter(int(x) for x in whole),
+                      "segs": Counter(int(x) for x in here)}
+            across = {k: sorted([[a, b] for a, b in v.items()]) for k, v in across.items()}
+        pop = float(sd["population"].sum())
+        dists.append({"c": dc, "n": dshort.get(dc, dc), "full": dname.get(dc, dc), "acs": sorted(sd["ac_id"]),
+                      "pop": int(pop), "worth": _f(pop / ideal_pc, 2), "ac_worth": _f(pop / ideal_ac, 2),
+                      "pcs": [[pc, k] for pc, k in sorted(pcs_here.items())], "inside": sorted(inside),
+                      "mps": _f(getattr(r, "mandals_per_seat", None), 2), "mandals": _f(getattr(r, "mandals", None), 0),
+                      "kw": [_f(getattr(r, "kept_whole_mean", None), 1), _f(getattr(r, "kept_whole_p05", None), 0),
+                             _f(getattr(r, "kept_whole_p95", None), 0)],
+                      "across": across})
+    dists.sort(key=lambda d: d["n"])
     ac_cat = Counter(a["res"] for a in acs.values())
     pc_catc = Counter(p["res"] for p in pcs)
     always = sorted(k for k, (v, n) in combo_maps.items() if n and v == n and ";" in k)
     dp = dash.get("default_party", "YSRCP")
     party_order = sorted(votes, key=lambda p: (p != dp, p in ("NDA", "OTHER_PARTIES"), p))
-    return {"W": W, "H": H, "mandals": mandals, "acb": acb, "pcb": pcb, "db": db, "acs": acs, "pcs": pcs,
+    return {"dists": dists, "W": W, "H": H, "mandals": mandals, "acb": acb, "pcb": pcb, "db": db, "acs": acs, "pcs": pcs,
             "votes": votes, "parties": [[p, party_label(p, PLAB)] for p in party_order],
             "els": sorted({e for _, e in elections}, key=lambda e: e != dash.get("default_election", "Assembly")),
             "years": years, "idealpc": int(ideal_pc), "idealac": int(ideal_ac), "nmaps": n_maps,

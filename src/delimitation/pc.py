@@ -49,8 +49,12 @@ def _below(T: nx.Graph, root, weight: dict) -> tuple[dict, dict, dict]:
 
 
 def group_pcs(A: nx.Graph, ac_pop: dict, sizes: dict, pc_quota: float, tolerance: float, rng: random.Random,
-              max_attempts: int = 300, trees_per_cut: int = 50) -> dict:
-    """Return {AC: PC number 1..n}. sizes = F6 composition, e.g. {7: 35, 6: 3}."""
+              max_attempts: int = 300, trees_per_cut: int = 50, district: dict | None = None,
+              district_surcharge: float = 0.0) -> dict:
+    """Return {AC: PC number 1..n}. sizes = F6 composition, e.g. {7: 35, 6: 3}.
+    district (AC -> district) with district_surcharge > 0 follows the 2008 practice of keeping a PC inside one district
+    where practicable: spanning trees link a district's ACs first (links across a district line cost the surcharge),
+    and among the legal cuts, those whose PC lies in the fewest districts are taken."""
     lo, hi = pc_quota * (1 - tolerance), pc_quota * (1 + tolerance)
     n_pc = sum(sizes.values())
     if sum(k * v for k, v in sizes.items()) != A.number_of_nodes():
@@ -65,11 +69,19 @@ def group_pcs(A: nx.Graph, ac_pop: dict, sizes: dict, pc_quota: float, tolerance
             r_lo, r_hi = (k_left - 1) * lo, (k_left - 1) * hi
             part = None
             for _t in range(trees_per_cut):
-                T = random_spanning_tree(rest, rng)
+                T = random_spanning_tree(rest, rng, district, district_surcharge)
                 root = rng.choice(list(rest.nodes))
                 pop, cnt, parent = _below(T, root, ac_pop)
                 ok = [n for n in pop if parent[n] is not None and left.get(cnt[n], 0) > 0
                       and lo <= pop[n] <= hi and r_lo <= total - pop[n] <= r_hi]
+                if ok and district and district_surcharge:
+                    def n_dist(c):
+                        T2 = T.copy()
+                        T2.remove_edge(c, parent[c])
+                        return len({district.get(a) for a in nx.node_connected_component(T2, c)})
+                    nd = {c: n_dist(c) for c in ok}
+                    best = min(nd.values())
+                    ok = [c for c in ok if nd[c] == best]
                 if ok:
                     c = rng.choice(ok)
                     T.remove_edge(c, parent[c])

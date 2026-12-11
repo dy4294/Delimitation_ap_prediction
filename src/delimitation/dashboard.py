@@ -521,3 +521,55 @@ def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -
     t = max(0.0, min(1.0, float(n) / top)) if top else 0.0
     a, b = _hex(low), _hex(high)
     return [round(x + (y - x) * (0.12 + 0.88 * t if n else 0.0)) for x, y in zip(a, b)]
+
+
+_COMPASS = ["East", "North-East", "North", "North-West", "West", "South-West", "South", "South-East"]
+
+
+def seat_place_names(seats: pd.DataFrame, nodes: pd.DataFrame, node_seat: pd.DataFrame,
+                     mandal_names: dict) -> dict:
+    """Readable names for the new Assembly seats, in the way the 2008 Delimitation Order names constituencies: after
+    the place they are built around (their largest mandal, 'anchor'). Where several seats share one anchor (a city or a
+    big mandal), each gets a direction from the anchor's centre: 'Visakhapatnam North', 'Guntur East'; 'Central' when it
+    sits on the centre. seats: ac_id, district_code, anchor. nodes: node_id, mandal_2011_code, total_population, x, y.
+    node_seat: node_id, predicted_seat. Returns ac_id -> name (labels only, not official)."""
+    import math
+    n = nodes[["node_id", "mandal_2011_code", "total_population", "x", "y"]].merge(
+        node_seat[["node_id", "predicted_seat"]], on="node_id", how="inner")
+    n = n[n["total_population"] > 0]
+    w = n["total_population"]
+    cen = (n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("predicted_seat")[["wx", "wy", "total_population"]].sum())
+    seat_xy = {s: (r.wx / r.total_population, r.wy / r.total_population) for s, r in cen.iterrows()}
+    mc = (n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("mandal_2011_code")[["wx", "wy", "total_population"]].sum())
+    m_xy = {m: (r.wx / r.total_population, r.wy / r.total_population) for m, r in mc.iterrows()}
+    base = {r.ac_id: str(mandal_names.get(str(r.anchor), r.anchor) or r.ac_id) for r in seats.itertuples()}
+    base = {k: v.replace("(Urban)", "Urban").replace("(Rural)", "Rural").replace("  ", " ").strip() for k, v in base.items()}
+    out = {}
+    groups: dict = {}
+    for r in seats.itertuples():
+        groups.setdefault((r.district_code, base[r.ac_id]), []).append(r)
+    for (_, nm), rs in groups.items():
+        if len(rs) == 1:
+            out[rs[0].ac_id] = nm
+            continue
+        c = m_xy.get(str(rs[0].anchor))
+        pts = {r.ac_id: seat_xy.get(r.ac_id) for r in rs}
+        if c is None or any(p is None for p in pts.values()):
+            for i, r in enumerate(sorted(rs, key=lambda r: r.ac_id), 1):
+                out[r.ac_id] = f"{nm} {i}"
+            continue
+        kx = math.cos(math.radians(c[1]))
+        d = {k: ((p[0] - c[0]) * kx, p[1] - c[1]) for k, p in pts.items()}
+        far = max(math.hypot(*v) for v in d.values()) or 1.0
+        used: dict = {}
+        for k in sorted(d, key=lambda k: math.hypot(*d[k])):
+            dx, dy = d[k]
+            if math.hypot(dx, dy) < 0.15 * far and "Central" not in used:
+                lab = "Central"
+            elif len(rs) == 2:
+                lab = ("East" if dx > 0 else "West") if abs(dx) >= abs(dy) else ("North" if dy > 0 else "South")
+            else:
+                lab = _COMPASS[int(((math.degrees(math.atan2(dy, dx)) + 360 + 22.5) % 360) // 45)]
+            used[lab] = used.get(lab, 0) + 1
+            out[k] = f"{nm} {lab}" + (f" {used[lab]}" if used[lab] > 1 else "")
+    return out

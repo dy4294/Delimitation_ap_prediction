@@ -197,3 +197,14 @@ def test_is_stale_ignores_display_only_config_changes():
     assert is_stale("mandals", "0.17.0", raw) and not is_stale("mandals", "0.18.0", raw)
     assert is_stale("allocation", "0.9.1", raw)
     assert is_stale("x", "0.1.0", {"version": "0.2.0"}) and not is_stale("x", "0.2.0", {"version": "0.2.0"})
+
+
+def test_seat_place_names_use_the_anchor_and_directions_for_shared_cities():
+    from delimitation.dashboard import seat_place_names
+    seats = pd.DataFrame({"ac_id": ["D-01", "D-02", "D-03"], "district_code": "D", "anchor": ["M1", "M2", "M2"]})
+    nodes = pd.DataFrame({"node_id": ["a", "b", "c", "d"], "mandal_2011_code": ["M1", "M2", "M2", "M2"],
+                          "total_population": [10, 10, 10, 10], "x": [80.0, 81.0, 81.0, 81.2], "y": [16.0, 17.2, 16.8, 17.0]})
+    ns = pd.DataFrame({"node_id": ["a", "b", "c", "d"], "predicted_seat": ["D-01", "D-02", "D-03", "D-03"]})
+    n = seat_place_names(seats, nodes, ns, {"M1": "Vempalle", "M2": "Guntur (Urban)"})
+    assert n["D-01"] == "Vempalle"
+    assert n["D-02"] == "Guntur Urban North" and n["D-03"] == "Guntur Urban South"

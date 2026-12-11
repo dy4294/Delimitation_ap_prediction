@@ -265,7 +265,9 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
         district_of.update(dict(zip(ac_id, mm["district_code"])))
         A, ac_pop = ac_graph(g["G"], plan, g["pop"])
         pcs = group_pcs(A, ac_pop, sizes, pc_quota, tol, random.Random(base_seed + int(m)),
-                        int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)))
+                        int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)),
+                        district=district_of, district_surcharge=float(cfg.rule("pc_district_preference")
+                                                                       if "pc_district_preference" in cfg.rules else 0))
         for r in check_pcs(A, ac_pop, pcs, pc_quota, tol, sizes):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Map {m}: PC {r['pc']} is not legal: {r}")

@@ -41,3 +41,17 @@ def test_equal_acs_cannot_make_legal_six_ac_pcs_when_average_is_near_seven():
     A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(6, 5)).subgraph(range(27)).copy()
     with pytest.raises(RuntimeError, match="no legal PC grouping"):
         group_pcs(A, {a: 100 for a in A}, pc_composition(27, 4), 675, 0.10, random.Random(1), max_attempts=5)
+
+
+def test_group_pcs_keeps_pcs_inside_districts_when_asked():
+    # a 4 x 7 grid of equal ACs; each row of 7 is one district -> 4 PCs of 7, one district each, are possible
+    A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(4, 7), label_attribute="rc")
+    district = {a: A.nodes[a]["rc"][0] for a in A}
+    pop = {a: 100 for a in A}
+    sizes, q = {7: 4}, 700
+    one = []
+    for seed in range(5):
+        plan = group_pcs(A, pop, sizes, q, 0.10, random.Random(seed), district=district, district_surcharge=1.0)
+        assert all(r["legal"] and r["contiguous"] for r in check_pcs(A, pop, plan, q, 0.10, sizes))
+        one.append(sum(len({district[a] for a in A if plan[a] == p}) == 1 for p in set(plan.values())))
+    assert sum(one) >= 15                                   # mostly whole-district PCs (4 of 4 is ideal)
