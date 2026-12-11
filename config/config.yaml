@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.14.0"
+version: "0.15.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -106,6 +106,7 @@ model:
   seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
     max_attempts: 300          # restarts per district before giving up
     trees_per_cut: 20          # new random spanning trees tried for each seat before restarting the district
+  map_shapes: {village_tolerance_deg: 0.0003, area_tolerance_deg: 0.0008, decimals: 5}   # outline simplification for the Map page (display only)
   pc_grouping:                 # T3.3 grouping each map's ACs into PCs
     max_attempts: 300
     trees_per_cut: 50

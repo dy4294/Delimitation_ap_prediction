@@ -199,3 +199,62 @@ def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame,
     out = long.merge(rng.reset_index(), on=["ac_id", "year", "election", "party"], how="left")
     out["party"] = out["party"].str.replace("share_", "", regex=False)
     return out.drop(columns=["anchor"])
+
+
+# ---------------------------------------------------------------------- map page: records and moves
+def party_record(votes: pd.DataFrame, key: list[str], parties: list[str]) -> pd.DataFrame:
+    """Per key (e.g. mandal_code) x election type x party: in how many years the party WON (most votes among the
+    named parties) and had a MAJORITY (over half of valid votes), which years, and its share each year.
+    `votes` has key columns, year, election, valid_votes and <party> vote columns."""
+    v = votes.copy()
+    if "election" not in v.columns:
+        v["election"] = "Assembly"
+    named = [p for p in parties if p in v.columns]
+    v = v[v["valid_votes"] > 0]
+    v["winner"] = v[named].idxmax(axis=1).where(v[named].max(axis=1) > 0)
+    rows = []
+    for p in named:
+        x = v[key + ["year", "election", "winner", "valid_votes", p]].copy()
+        x["won"] = x["winner"] == p
+        x["majority"] = x[p] / x["valid_votes"] > 0.5
+        x["share"] = x[p] / x["valid_votes"]
+        g = x.groupby(key + ["election"])
+        r = g.agg(years=("year", "nunique"), wins=("won", "sum"), majorities=("majority", "sum")).reset_index()
+        r["years_won"] = g.apply(lambda d: ", ".join(str(y) for y in sorted(d.loc[d["won"], "year"])),
+                                 include_groups=False).to_numpy()
+        r["years_majority"] = g.apply(lambda d: ", ".join(str(y) for y in sorted(d.loc[d["majority"], "year"])),
+                                      include_groups=False).to_numpy()
+        wide = x.pivot_table(index=key + ["election"], columns="year", values="share", aggfunc="first")
+        wide.columns = [f"share_{c}" for c in wide.columns]
+        r = r.merge(wide.reset_index(), on=key + ["election"], how="left")
+        r.insert(len(key), "party", p)
+        rows.append(r)
+    out = pd.concat(rows, ignore_index=True)
+    out["wins"] = out["wins"].astype(int)
+    out["majorities"] = out["majorities"].astype(int)
+    return out
+
+
+def node_seats(assign: pd.DataFrame, rep: pd.DataFrame) -> pd.DataFrame:
+    """node_id -> seat of the predicted (statewide representative) map."""
+    a = assign.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
+    return a.assign(predicted_seat=seat_ids(a))[["node_id", "district_code", "predicted_seat"]]
+
+
+def current_to_new(ns: pd.DataFrame, nodes: pd.DataFrame, names: dict, ac_names: dict,
+                   city_of: dict | None = None) -> pd.DataFrame:
+    """Per 2008 assembly constituency: which predicted seats its people move to (population, share, mandals).
+    City ward blocks have no 2008 constituency in the census (no ward -> constituency link); they are listed per city
+    as 'city wards: <town>' (city_of: node_id -> town name)."""
+    city_of = city_of or {}
+    n = nodes[["node_id", "ac_2008_no", "mandal_2011_code", "total_population"]].merge(ns, on="node_id")
+    n["mandal_code"] = n["mandal_2011_code"].astype(str).str.zfill(5)
+    n["ac_2008"] = [f"{int(a)}" if pd.notna(a) else f"city wards: {city_of.get(nid, 'unknown')}"
+                    for a, nid in zip(n["ac_2008_no"], n["node_id"])]
+    g = n.groupby(["ac_2008", "district_code", "predicted_seat"])
+    out = g.agg(population=("total_population", "sum"), blocks=("node_id", "size"),
+                mandal_codes=("mandal_code", lambda s: ";".join(sorted(set(s))))).reset_index()
+    out["mandals"] = out["mandal_codes"].map(lambda s: ", ".join(names.get(m, m) for m in s.split(";")))
+    out["share_of_2008_ac"] = out["population"] / out.groupby("ac_2008")["population"].transform("sum")
+    out["ac_2008_name"] = out["ac_2008"].map(lambda a: ac_names.get(int(a), a) if a.isdigit() else a)
+    return out.sort_values(["ac_2008", "population"], ascending=[True, False]).reset_index(drop=True)

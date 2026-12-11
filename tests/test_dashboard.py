@@ -112,3 +112,41 @@ def test_share_style_scale():
     assert share_style(0.0, "#ffffff", "#000000", 0.5).startswith("background-color: #ffffff; color: #111111")
     assert share_style(0.9, "#ffffff", "#000000", 0.5).startswith("background-color: #000000; color: #ffffff")
     assert "#808080" in share_style(0.25, "#ffffff", "#000000", 0.5)
+
+
+def test_map_reads_and_city_constituency():
+    con = sqlite3.connect(":memory:")
+    con.execute("ATTACH ':memory:' AS gold")
+    con.execute("ATTACH ':memory:' AS silver")
+
+    def put(df, schema, name):
+        df.to_sql(f"tmp_{schema}_{name}", con, index=False)
+        con.execute(f"CREATE TABLE {schema}.{name} AS SELECT * FROM tmp_{schema}_{name}")
+    s = {"scenario_id": "base"}
+    put(pd.DataFrame({"poly_index": [0, 1], "part": 0, "node_id": ["C1", "C2"], "district_code": 7,
+                      "mandal_2011_code": ["00001", "00002"], "name": ["A", "B"], "ring": "[[0,0],[1,0],[1,1],[0,0]]"}),
+        "silver", "map_villages")
+    put(pd.DataFrame({"node_id": ["C1", "C2"], "district_code": 7, "ac_2008_no": [5.0, None]}), "silver",
+        "graph_nodes")
+    put(pd.DataFrame({"ac_2008_no": [95], "ac_name": ["Guntur East"], "city": ["Big City"], "km_to_city_point": 2.0}),
+        "silver", "ac_2008_city")
+    put(pd.DataFrame([{**s, "node_id": "C1", "district_code": "LGD-7", "predicted_seat": "LGD-7-01"},
+                      {**s, "node_id": "C2", "district_code": "LGD-7", "predicted_seat": "LGD-7-02"}]),
+        "gold", "predicted_node_seat")
+    put(pd.DataFrame([{**s, "ac_2008": "5", "ac_2008_name": "Rampur", "district_code": "LGD-7",
+                       "predicted_seat": "LGD-7-01", "population": 10, "share_of_2008_ac": 1.0, "mandals": "A"},
+                      {**s, "ac_2008": "city wards: Big City", "ac_2008_name": "city wards: Big City",
+                       "district_code": "LGD-7", "predicted_seat": "LGD-7-02", "population": 5,
+                       "share_of_2008_ac": 1.0, "mandals": "B"}]), "gold", "current_to_new")
+    tables = {f"{sc}.{t}" for sc in ("gold", "silver")
+              for (t,) in con.execute(f"SELECT name FROM {sc}.sqlite_master WHERE type='table'")}
+    d = DashboardData(lambda sql, p=(): pd.read_sql_query(sql, con, params=p), tables)
+    v = d.map_villages("base", "LGD-7")
+    assert v.set_index("node_id")["predicted_seat"].to_dict() == {"C1": "LGD-7-01", "C2": "LGD-7-02"}
+    assert v["ac_2008_no"].isna().tolist() == [False, True]
+    acs = d.current_acs("base", "LGD-7")
+    assert set(acs["ac_2008"]) == {"5", "city wards: Big City", "95"}
+    moves, city = d.moves_of("base", "95")                         # city-only constituency -> its city's wards
+    assert city == "Big City" and moves["predicted_seat"].tolist() == ["LGD-7-02"]
+    moves, city = d.moves_of("base", "5")
+    assert city is None and moves["predicted_seat"].tolist() == ["LGD-7-01"]

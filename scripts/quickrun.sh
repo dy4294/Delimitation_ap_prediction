@@ -72,6 +72,9 @@ if [ $SKIP -eq 0 ]; then
   step "Census villages" --ingest-census-village "$KIT"
   step "Boundaries + graph" --ingest-boundaries "$BOUNDARIES"
 fi
+if [ $SKIP -eq 0 ] || [ ! -f data/silver/map_villages.parquet ]; then
+  step "Map shapes" --map-shapes
+fi
 if [ -n "$RESULTS" ]; then
   [ -f "$RESULTS" ] || { echo "Results workbook not found: $RESULTS"; exit 1; }
   step "Poll results -> 2011 mandals" --ingest-results "$RESULTS"

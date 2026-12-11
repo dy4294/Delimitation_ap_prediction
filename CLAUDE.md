@@ -84,6 +84,7 @@ delim --stage ensemble --scenario base                 # thousands of legal maps
 delim --stage pc_grouping --scenario base              # group each map's 263 ACs into 38 PCs (T3.3; needs an ensemble run)
 delim --stage reservation --scenario base              # SC/ST + women's reservation on every map, ACs and PCs (T3.5; needs pc_grouping)
 delim --ingest-results path/to/Total_Results.xlsx      # poll results workbook -> votes by 2011 mandal, with QA (preferred)
+delim --map-shapes                                     # simplified village / mandal / 2008 AC outlines for the Map page (after --ingest-boundaries)
 delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)

@@ -202,6 +202,71 @@ class DashboardData:
         return self._q("SELECT * FROM silver.mandal_votes WHERE district_code = ? AND year = ? AND election = ?",
                        (code, int(year), election))
 
+    # ------------------------------------------------------------------ map page
+    def silver_rows(self, name: str, where: str = "", params: tuple = ()) -> pd.DataFrame:
+        if f"silver.{name}" not in self.tables:
+            return pd.DataFrame()
+        return self._q(f"SELECT * FROM silver.{name}" + (f" WHERE {where}" if where else ""), params)
+
+    def map_villages(self, scenario: str, district_code: str) -> pd.DataFrame:
+        """Village outlines of a district with each block's predicted seat and 2008 constituency."""
+        code = int(str(district_code).replace("LGD-", ""))
+        v = self.silver_rows("map_villages", "district_code = ?", (code,))
+        if v.empty:
+            return v
+        ns = self.rows("predicted_node_seat", scenario, district_code=district_code)
+        if len(ns):
+            v = v.merge(ns[["node_id", "predicted_seat"]], on="node_id", how="left")
+        nodes = self.silver_rows("graph_nodes", "district_code = ?", (code,))
+        if len(nodes) and "ac_2008_no" in nodes.columns:
+            v = v.merge(nodes[["node_id", "ac_2008_no"]], on="node_id", how="left")
+        return v
+
+    def map_mandals(self, mandal_codes: list[str]) -> pd.DataFrame:
+        if not mandal_codes:
+            return pd.DataFrame()
+        marks = ",".join("?" * len(mandal_codes))
+        return self.silver_rows("map_mandals", f"mandal_2011_code IN ({marks})", tuple(mandal_codes))
+
+    def map_acs(self, ac_nos: list[int]) -> pd.DataFrame:
+        if not ac_nos:
+            return pd.DataFrame()
+        marks = ",".join("?" * len(ac_nos))
+        return self.silver_rows("map_acs_2008", f"ac_2008_no IN ({marks})", tuple(int(a) for a in ac_nos))
+
+    def current_acs(self, scenario: str, district_code: str) -> pd.DataFrame:
+        """2008 constituencies with people in this district (+ city-only ones of its cities)."""
+        c = self.rows("current_to_new", scenario, district_code=district_code)
+        if c.empty:
+            return c
+        out = c.groupby(["ac_2008", "ac_2008_name"], as_index=False)["population"].sum()
+        cities = [a.replace("city wards: ", "") for a in out["ac_2008"] if a.startswith("city wards")]
+        extra = self.silver_rows("ac_2008_city")
+        if len(extra) and cities:
+            extra = extra[extra["city"].isin(cities)]
+            out = pd.concat([out, pd.DataFrame({"ac_2008": extra["ac_2008_no"].astype(int).astype(str),
+                                                "ac_2008_name": extra["ac_name"] + " (city)", "population": 0})])
+        return out.drop_duplicates("ac_2008").reset_index(drop=True)
+
+    def moves_of(self, scenario: str, ac_2008: str) -> tuple[pd.DataFrame, str | None]:
+        """Where a 2008 constituency's people go. City-only constituencies return their city's ward rows + city."""
+        c = self.rows("current_to_new", scenario, ac_2008=str(ac_2008))
+        if len(c):
+            return c.sort_values("population", ascending=False), None
+        city = self.silver_rows("ac_2008_city", "ac_2008_no = ?", (int(ac_2008),)) if str(ac_2008).isdigit() \
+            else pd.DataFrame()
+        if city.empty:
+            return c, None
+        name = city["city"].iloc[0]
+        return self.rows("current_to_new", scenario, ac_2008=f"city wards: {name}"), name
+
+    def mandal_record(self, scenario: str, district_code: str, party: str, election: str) -> pd.DataFrame:
+        return self.rows("mandal_record", scenario, district_code=district_code, party=party, election=election)
+
+    def seat_record(self, scenario: str, district_code: str, party: str, election: str) -> pd.DataFrame:
+        return self.rows("predicted_seat_record", scenario, district_code=district_code, party=party,
+                         election=election)
+
     def headline(self, scenario: str) -> dict:
         """The few numbers on the home page. Missing pieces are None, never guessed."""
         h: dict = {"seats_ac": None, "seats_pc": None, "population": None, "districts": None,
@@ -256,3 +321,22 @@ def share_style(share, low: str = "#f7fbff", high: str = "#08306b", top: float =
     r, g, bl = (round(x + (y - x) * t) for x, y in zip(a, b))
     text = "#ffffff" if t > 0.55 else "#111111"
     return f"background-color: #{r:02x}{g:02x}{bl:02x}; color: {text}"
+
+
+# ---------------------------------------------------------------------- map colours (display only)
+SEAT_PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#ff9da7",
+                "#9c755f", "#86bcb6", "#d37295", "#a0cbe8", "#8cd17d", "#f1ce63", "#bab0ac", "#499894"]
+
+
+def seat_colour(seat_ids: list[str]) -> dict:
+    """Stable categorical colour per seat id (RGB list)."""
+    return {s: list(_hex(SEAT_PALETTE[i % len(SEAT_PALETTE)])) for i, s in enumerate(sorted(set(seat_ids)))}
+
+
+def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -> list:
+    """0..top on one neutral sequential scale (same for every party); None -> grey."""
+    if n is None or n != n:
+        return [200, 200, 200]
+    t = max(0.0, min(1.0, float(n) / top)) if top else 0.0
+    a, b = _hex(low), _hex(high)
+    return [round(x + (y - x) * (0.12 + 0.88 * t if n else 0.0)) for x, y in zip(a, b)]

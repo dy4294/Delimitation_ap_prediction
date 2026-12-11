@@ -57,6 +57,11 @@ Result on the real graph (short run): mandals kept whole went from 183 to 594 of
   Booths are then placed: reported mandal → village name → same polling-station number in an earlier year (validated: 92–97% same mandal) → spread by adults. Check: adding up all mandals reproduces the official statewide shares within about 0.5 points.
 - **Votes on a predicted seat:** the votes of its mandals; a mandal split between seats is shared by estimated adults (18+), the closest census figure to electors (rule `seat_vote_weights`, ASSUMED). The range (5–95%) is the same seat area across all simulated maps. These are past results on new lines, not a forecast (T4.5).
 
+## Map page in plain words
+- **Outlines** (`delim --map-shapes`): village, mandal and 2008 constituency boundaries, simplified (Douglas-Peucker, `model.map_shapes`) so a district draws quickly. Display only.
+- **Where today's constituency goes:** every village block carries its 2008 constituency and its seat on the predicted map; the table adds up people per new seat. City wards have no 2008 constituency in the census, so constituencies lying wholly in a city (Guntur East/West, Visakhapatnam East/South/West, Rajahmundry Urban, Nellore Urban, Kurnool) show how the whole city is shared.
+- **Party record by mandal:** for each of 2014, 2019, 2024 (Assembly or Lok Sabha), the party **led** a mandal if it had the most votes among the named parties there, and had a **majority** if it had over half of valid votes. Counts of 3, 2, 1 or 0 colour the mandals on one scale used for every party. Where a mandal's votes come from constituency totals, it shows the constituency average.
+
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
 2. Boundaries use **population**; votes use **electors**.

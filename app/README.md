@@ -28,7 +28,7 @@ Real-data walkthrough (Windows): `docs/QUICKRUN.md`.
 | District: mandals, kept whole / split, mandals that share a seat, SC/ST ranges, browse one map | T6.2 (part) | built |
 | Predicted seats: most typical map, mandals per seat, past vote share per seat and mandal (party selector, YSRCP default) | T6.2 (part) | built |
 | Rules status, Seat calculator, Reservation, Party projections, Incumbent impact | T6.2 | next |
-| Map with ensemble slider | T6.3 | needs seat outlines (batch step) |
+| Map: villages coloured by predicted new seat, mandal outlines, today's (2008) constituency outline + where its people move, mandals coloured by a party's record (elections led / majorities, 2014-2024) | T6.3 | built (`delim --map-shapes`) |
 
 All data access goes through `src/delimitation/dashboard.py` (tested in `tests/test_dashboard.py`); pages only
 display. While a pipeline stage is writing, refresh the page after `delim` finishes (it rebuilds the views).

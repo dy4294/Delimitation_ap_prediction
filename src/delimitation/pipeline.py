@@ -426,6 +426,22 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
                     .rename(columns={"ac_id": "predicted_seat", "seats": "seats_touched",
                                      "share_of_mandal": "share_in_predicted_seat"}).assign(scenario_id=sid))
+    # map page: each block's predicted seat, and where each 2008 constituency's people move
+    ns = M.node_seats(assign, rep)
+    run.write_table("predicted_node_seat", ns.assign(scenario_id=sid))
+    ac_path = silver / "ac_2008.parquet"
+    ac_names = {}
+    if ac_path.exists():
+        acs = pd.read_parquet(ac_path)
+        ac_names = dict(zip(acs["ac_2008_no"].astype(int), acs["ac_name"].astype(str)))
+    city_of = {}
+    wpath = silver / "census_ward_node.parquet"
+    if wpath.exists() and names_path.exists():
+        wn = pd.read_parquet(wpath, columns=["node_id", "parent_unit_id"])
+        towns = pd.read_parquet(names_path, columns=["unit_id", "village_town_name"]).set_index("unit_id")
+        city_of = dict(zip(wn["node_id"], wn["parent_unit_id"].map(towns["village_town_name"])))
+    run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+
     mv_path = silver / "mandal_votes.parquet"
     if mv_path.exists():
         run.add_input(mv_path)
@@ -434,6 +450,14 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
         sv = M.seat_votes(am, mv, parties)
         run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, parties).assign(scenario_id=sid))
+        mrec = M.party_record(mv, ["mandal_code"], parties)
+        mrec = mrec.merge(info[["mandal_code", "mandal_name"]], on="mandal_code", how="left")
+        dcode = nodes.groupby("mandal_2011_code")["district_code"].first()
+        mrec["district_code"] = mrec["mandal_code"].map(dcode).map(lambda c: f"LGD-{c}" if pd.notna(c) else None)
+        run.write_table("mandal_record", mrec.assign(scenario_id=sid))
+        on_rep = sv.merge(pred[["map_no", "ac_id", "district_code"]], on=["map_no", "ac_id"])
+        run.write_table("predicted_seat_record",
+                        M.party_record(on_rep, ["district_code", "ac_id"], parties).assign(scenario_id=sid))
     ov = M.district_overview(am, ms, category)
     dn = nodes.groupby("district_code").agg(district_name=("district_current", "first"),
                                             population=("total_population", "sum")).reset_index()
@@ -501,6 +525,8 @@ def main(argv: list[str] | None = None) -> int:
                          "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
     ap.add_argument("--benchmark-ensemble", type=int, nargs="?", const=200, metavar="STEPS",
                     help="T3.2 benchmark: short ReCom chains in every district, then the estimated full-run time")
+    ap.add_argument("--map-shapes", action="store_true",
+                    help="simplified village / mandal / 2008 constituency outlines for the Map page (after --ingest-boundaries)")
     ap.add_argument("--ingest-results", nargs="?", const="", metavar="XLSX",
                     help="poll results workbook (Total_Results.xlsx: booth votes + party totals) -> votes by 2011 "
                          "mandal for 2014/2019 Assembly + Lok Sabha and 2024 Lok Sabha")
@@ -548,6 +574,14 @@ def main(argv: list[str] | None = None) -> int:
                   f"acceptance {r['acceptance']:.2f}")
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
+        return 0
+    if a.map_shapes:
+        from .map_shapes import build_map_shapes
+        r = build_map_shapes(a.data_dir, a.config)
+        print(f"Map shapes: {r['village_parts']:,} village outlines ({r['points']:,} points), "
+              f"{r['mandal_parts']} mandal and {r['ac_parts']} constituency outlines")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
         return 0
     if a.ingest_results is not None:
         from .ingest_results import ingest_results

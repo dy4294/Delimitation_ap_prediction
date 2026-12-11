@@ -68,3 +68,29 @@ def test_predicted_map_is_one_statewide_map_and_votes_add_up():
     r = pv[(pv.ac_id == "LGD-1-01") & (pv.party == "YSRCP")].iloc[0]
     assert r["share"] == pytest.approx(0.4)                                 # predicted map: (60 + 20) / 200
     assert r["share_p05"] <= r["share_p95"] and r["share_p05"] < 0.41 and r["share_p95"] > 0.46  # map 1: 70 / 150
+
+
+def test_party_record_wins_majorities_and_years():
+    votes = pd.DataFrame({"mandal_code": ["A"] * 3 + ["B"] * 3, "year": [2014, 2019, 2024] * 2,
+                          "election": "Assembly", "valid_votes": 100,
+                          "YSRCP": [45, 55, 30, 40, 40, 20], "TDP": [40, 35, 60, 50, 45, 70]})
+    r = M.party_record(votes, ["mandal_code"], ["TDP", "YSRCP"]).set_index(["mandal_code", "party"])
+    a = r.loc[("A", "YSRCP")]
+    assert (a.wins, a.majorities, a.years_won, a.years_majority, a.years) == (2, 1, "2014, 2019", "2019", 3)
+    b = r.loc[("B", "YSRCP")]
+    assert (b.wins, b.majorities, b.years_won) == (0, 0, "")
+    assert r.loc[("B", "TDP")].wins == 3 and r.loc[("A", "YSRCP")]["share_2019"] == pytest.approx(0.55)
+
+
+def test_current_to_new_shares_and_city_wards():
+    ns = pd.DataFrame({"node_id": ["n1", "n2", "w1", "w2"], "district_code": "LGD-1",
+                       "predicted_seat": ["LGD-1-01", "LGD-1-02", "LGD-1-02", "LGD-1-03"]})
+    nodes = pd.DataFrame({"node_id": ["n1", "n2", "w1", "w2"], "ac_2008_no": [5, 5, None, None],
+                          "mandal_2011_code": ["00001", "00002", "00009", "00009"],
+                          "total_population": [300, 100, 50, 150]})
+    c = M.current_to_new(ns, nodes, {"00001": "Ay"}, {5: "Rampur"}, {"w1": "Big City", "w2": "Big City"})
+    five = c[c.ac_2008 == "5"].set_index("predicted_seat")
+    assert five["share_of_2008_ac"].to_dict() == {"LGD-1-01": 0.75, "LGD-1-02": 0.25}
+    assert five.loc["LGD-1-01", "mandals"] == "Ay" and five["ac_2008_name"].iloc[0] == "Rampur"
+    city = c[c.ac_2008 == "city wards: Big City"].set_index("predicted_seat")["share_of_2008_ac"]
+    assert city.to_dict() == {"LGD-1-03": 0.75, "LGD-1-02": 0.25}

@@ -73,3 +73,29 @@ def representative_point(polys):
             if in_polygons(p[0], p[1], [poly]):
                 return p
     return ring[0][0], ring[0][1]
+
+
+def simplify(ring, tol: float):
+    """Douglas-Peucker line simplification (iterative), keeps the first and last point. tol in degrees."""
+    pts = [tuple(p[:2]) for p in ring]
+    if len(pts) < 4 or tol <= 0:
+        return pts
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (x1, y1), (x2, y2) = pts[a], pts[b]
+        dx, dy = x2 - x1, y2 - y1
+        norm = math.hypot(dx, dy)
+        best, idx = -1.0, -1
+        for i in range(a + 1, b):
+            x0, y0 = pts[i]
+            d = (abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / norm) if norm else math.hypot(x0 - x1, y0 - y1)
+            if d > best:
+                best, idx = d, i
+        if best > tol and idx > 0:
+            keep[idx] = True
+            stack.extend([(a, idx), (idx, b)])
+    out = [p for p, k in zip(pts, keep) if k]
+    return out if len(out) >= 4 else pts[:1] + pts[len(pts) // 3:len(pts) // 3 + 1] + pts[2 * len(pts) // 3:2 * len(pts) // 3 + 1] + pts[-1:]

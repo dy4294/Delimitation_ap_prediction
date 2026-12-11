@@ -103,6 +103,9 @@ if (-not $SkipImports) {
         Write-Host "`n!!! No poll results (use -Results <Total_Results.xlsx>): maps and seats will be built, but no vote colours." -ForegroundColor Yellow
     }
 }
+if ((-not $SkipImports) -or -not (Test-Path (Join-Path $Root "data\silver\map_villages.parquet"))) {
+    Step "Map shapes" @("--map-shapes")
+}
 if ($Results) {                                           # runs with -SkipImports too (needs census + boundaries)
     if (-not (Test-Path $Results)) { throw "Results workbook not found: '$Results'" }
     Step "Poll results -> 2011 mandals" @("--ingest-results", $Results)
