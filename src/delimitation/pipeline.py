@@ -453,10 +453,14 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     run.write_table("seat_mandal_odds", odds.assign(scenario_id=sid))
     run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
     if "pc_no" in cat_full.columns and "pc_no" in pred.columns:       # possible mandals / Assembly seats per Lok Sabha seat
-        pmo, pao = M.pc_mandal_odds(pred, track, am, cat_full[["map_no", "ac_id", "pc_no"]], weights)
+        pmo, pao = M.pc_mandal_odds(pred, track, am, cat_full[["map_no", "ac_id", "pc_no"]], weights,
+                                    assign=assign, nodes=nodes)
         run.write_table("pc_mandal_odds", pmo.assign(scenario_id=sid))
         run.write_table("pc_ac_odds", pao.assign(scenario_id=sid))
-    combos = combos_all[combos_all["option"] <= 10].copy()
+    shown_opt = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
+                                 on=["ac_id", "mandal_codes"])
+    combos = pd.concat([combos_all[combos_all["option"] <= 10], shown_opt[shown_opt["option"] > 10]],
+                       ignore_index=True).drop_duplicates(["ac_id", "option"])
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])

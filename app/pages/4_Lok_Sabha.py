@@ -24,8 +24,8 @@ st.set_page_config(page_title="Seat explorer Â· AP Delimitation", page_icon="ðŸ—
 
 import theme  # noqa: E402
 from common import config, data_or_stop, page_header, scenario_sidebar  # noqa: E402
-from delimitation.dashboard import (party_label, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
-                                    seat_place_names)
+from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
+                                    seat_labels, seat_place_names)
 
 theme.inject()
 cfg = config()
@@ -88,6 +88,11 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
     place = {}
     if len(nodes) and len(nseat) and {"x", "y"} <= set(nodes.columns) and "anchor" in seats_:
         place = seat_place_names(seats_, nodes, nseat, mname)
+    pc_2008 = D.silver_rows("pc_2008") if "silver.pc_2008" in D.tables else pd.DataFrame()
+    if len(nodes) and len(nseat) and len(pc_2008) and {"pc_2008_source_no", "ac_2008_no"} <= set(nodes.columns):
+        pc_new = pc_place_names(pc_of, nodes, nseat, pc_2008, D.ac_names())
+    else:
+        pc_new = {}
     if place:                                     # same place name in two districts (e.g. Atmakur): add the district
         cnt_ = Counter(place.values())
         place = {k: (f"{v} ({dshort.get(k.rsplit('-', 1)[0], '')})" if cnt_[v] > 1 else v) for k, v in place.items()}
@@ -126,6 +131,9 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
                     pc_name[int(pc)] = nm
                     used.add(nm)
                     break
+
+    if pc_new:
+        pc_name = {pc: pc_new.get(pc) or pc_name.get(pc) for pc in set(pc_of.values())}
 
     # ---- projection lon/lat -> SVG units (1000 wide)
     shapes = D.silver_rows("map_mandals")

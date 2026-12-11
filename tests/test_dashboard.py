@@ -207,4 +207,17 @@ def test_seat_place_names_use_the_anchor_and_directions_for_shared_cities():
     ns = pd.DataFrame({"node_id": ["a", "b", "c", "d"], "predicted_seat": ["D-01", "D-02", "D-03", "D-03"]})
     n = seat_place_names(seats, nodes, ns, {"M1": "Vempalle", "M2": "Guntur (Urban)"})
     assert n["D-01"] == "Vempalle"
-    assert n["D-02"] == "Guntur Urban North" and n["D-03"] == "Guntur Urban South"
+    assert n["D-02"] == "Guntur North" and n["D-03"] == "Guntur South"          # city seats: directions, no 'Urban'
+    seats1 = seats[seats.ac_id != "D-03"]
+    assert seat_place_names(seats1, nodes, ns, {"M1": "Vempalle", "M2": "Guntur (Urban)"})["D-02"] == "Guntur City"
+
+
+def test_pc_place_names_prefer_the_2008_lok_sabha_seat():
+    from delimitation.dashboard import pc_place_names
+    nodes = pd.DataFrame({"node_id": list("abcd"), "total_population": [50, 40, 30, 20],
+                          "pc_2008_source_no": ["1", "1", "1", "2"], "ac_2008_no": [10, 11, 12, 13]})
+    ns = pd.DataFrame({"node_id": list("abcd"), "predicted_seat": ["A", "A", "B", "B"]})
+    names = pc_place_names({"A": 1, "B": 2}, nodes, ns, pd.DataFrame({"pc_2008_source_no": ["1", "2"],
+                                                                     "pc_name": ["GUNTUR", "BAPATLA (SC)"]}),
+                           {10: "Tenali", 12: "Ponnur", 13: "Repalle"})
+    assert names[1] == "Guntur" and names[2] in ("Ponnur", "Bapatla")

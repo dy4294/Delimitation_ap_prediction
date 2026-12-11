@@ -221,3 +221,23 @@ def test_pc_mandal_odds_follows_the_largest_assembly_seat():
     a1 = ao[ao.pc_no == 1].set_index("ac_id")
     assert a1.loc["D-01", "p"] == 1.0 and abs(a1.loc["D-02", "p"] - 1 / 3) < 1e-9
     assert abs(mo.groupby("pc_no")["p"].max() - 1.0).max() < 1e-9
+
+
+def test_big_mandal_piece_counts_when_it_is_a_large_share_of_the_seat():
+    # mandal A has 1000 people; 90 of them (9% of A) form most of seat D-02 (90 of 100 people)
+    nodes = pd.DataFrame({"node_id": ["a1", "a2", "b1"], "mandal_2011_code": ["A", "A", "B"],
+                          "total_population": [910, 90, 10]})
+    assign = pd.DataFrame({"map_no": 0, "district_code": "D", "node_id": ["a1", "a2", "b1"], "seat": [1, 2, 2]})
+    am = M.ac_mandals(assign, nodes)
+    tr = M.seat_track(pd.DataFrame({"ac_id": ["D-02"], "map_no": [0]}), assign, nodes)
+    mem = M.seat_members(tr, am)
+    assert set(mem["mandal_code"]) == {"A", "B"}
+
+
+def test_pc_odds_follow_the_seat_by_its_people_when_nodes_are_given():
+    nodes, assign, am = _toy()
+    pred = pd.DataFrame({"ac_id": ["D-01", "D-02"], "map_no": [0, 0], "pc_no": [1, 2], "population": [80, 20]})
+    tr = M.seat_track(pred, assign, nodes)
+    cat = pd.DataFrame({"map_no": [0, 0, 1, 1, 2, 2], "ac_id": ["D-01", "D-02"] * 3, "pc_no": [1, 2, 2, 1, 1, 1]})
+    mo, _ = M.pc_mandal_odds(pred, tr, am, cat, assign=assign, nodes=nodes)
+    assert mo[(mo.pc_no == 1) & (mo.mandal_code == "A")]["p"].iloc[0] == 1.0

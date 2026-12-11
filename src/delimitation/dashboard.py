@@ -526,50 +526,105 @@ def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -
 _COMPASS = ["East", "North-East", "North", "North-West", "West", "South-West", "South", "South-East"]
 
 
+def _clean_place(v: str) -> tuple[str, bool]:
+    """'Visakhapatnam (Urban)' -> ('Visakhapatnam', True); 'Madanapalle' -> ('Madanapalle', False)."""
+    v = str(v).strip()
+    urban = "(urban)" in v.lower() or v.lower().endswith(" urban")
+    for t in ("(Urban)", "(URBAN)", "(urban)", " Urban"):
+        v = v.replace(t, "")
+    v = v.replace("(Rural)", "Rural").replace("(R)", "Rural").replace("  ", " ").strip()
+    return v, urban
+
+
 def seat_place_names(seats: pd.DataFrame, nodes: pd.DataFrame, node_seat: pd.DataFrame,
                      mandal_names: dict) -> dict:
     """Readable names for the new Assembly seats, in the way the 2008 Delimitation Order names constituencies: after
-    the place they are built around (their largest mandal, 'anchor'). Where several seats share one anchor (a city or a
-    big mandal), each gets a direction from the anchor's centre: 'Visakhapatnam North', 'Guntur East'; 'Central' when it
-    sits on the centre. seats: ac_id, district_code, anchor. nodes: node_id, mandal_2011_code, total_population, x, y.
-    node_seat: node_id, predicted_seat. Returns ac_id -> name (labels only, not official)."""
+    the place they are built around (their largest mandal, 'anchor'). A city mandal on its own is '<city> City'; where
+    several seats share one anchor, each gets a different direction from the anchor's centre ('Visakhapatnam North',
+    'Vijayawada Central'), chosen so no two seats share one. Labels only, not official.
+    seats: ac_id, district_code, anchor. nodes: node_id, mandal_2011_code, total_population, x, y.
+    node_seat: node_id, predicted_seat. Returns ac_id -> name."""
     import math
     n = nodes[["node_id", "mandal_2011_code", "total_population", "x", "y"]].merge(
         node_seat[["node_id", "predicted_seat"]], on="node_id", how="inner")
     n = n[n["total_population"] > 0]
     w = n["total_population"]
-    cen = (n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("predicted_seat")[["wx", "wy", "total_population"]].sum())
-    seat_xy = {s: (r.wx / r.total_population, r.wy / r.total_population) for s, r in cen.iterrows()}
-    mc = (n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("mandal_2011_code")[["wx", "wy", "total_population"]].sum())
+    cen = n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("predicted_seat")[["wx", "wy", "total_population"]].sum()
+    seat_xy = {s_: (r.wx / r.total_population, r.wy / r.total_population) for s_, r in cen.iterrows()}
+    mc = n.assign(wx=n["x"] * w, wy=n["y"] * w).groupby("mandal_2011_code")[["wx", "wy", "total_population"]].sum()
     m_xy = {m: (r.wx / r.total_population, r.wy / r.total_population) for m, r in mc.iterrows()}
-    base = {r.ac_id: str(mandal_names.get(str(r.anchor), r.anchor) or r.ac_id) for r in seats.itertuples()}
-    base = {k: v.replace("(Urban)", "Urban").replace("(Rural)", "Rural").replace("  ", " ").strip() for k, v in base.items()}
-    out = {}
+    base, urban = {}, {}
+    for r in seats.itertuples():
+        base[r.ac_id], urban[r.ac_id] = _clean_place(mandal_names.get(str(r.anchor), r.anchor) or r.ac_id)
+    out: dict = {}
     groups: dict = {}
     for r in seats.itertuples():
         groups.setdefault((r.district_code, base[r.ac_id]), []).append(r)
     for (_, nm), rs in groups.items():
         if len(rs) == 1:
-            out[rs[0].ac_id] = nm
+            out[rs[0].ac_id] = nm + (" City" if urban[rs[0].ac_id] else "")
             continue
         c = m_xy.get(str(rs[0].anchor))
         pts = {r.ac_id: seat_xy.get(r.ac_id) for r in rs}
-        if c is None or any(p is None for p in pts.values()):
+        if c is None or any(p is None for p in pts.values()) or len(rs) > 9:
             for i, r in enumerate(sorted(rs, key=lambda r: r.ac_id), 1):
                 out[r.ac_id] = f"{nm} {i}"
             continue
         kx = math.cos(math.radians(c[1]))
         d = {k: ((p[0] - c[0]) * kx, p[1] - c[1]) for k, p in pts.items()}
         far = max(math.hypot(*v) for v in d.values()) or 1.0
-        used: dict = {}
-        for k in sorted(d, key=lambda k: math.hypot(*d[k])):
-            dx, dy = d[k]
-            if math.hypot(dx, dy) < 0.15 * far and "Central" not in used:
-                lab = "Central"
-            elif len(rs) == 2:
-                lab = ("East" if dx > 0 else "West") if abs(dx) >= abs(dy) else ("North" if dy > 0 else "South")
-            else:
-                lab = _COMPASS[int(((math.degrees(math.atan2(dy, dx)) + 360 + 22.5) % 360) // 45)]
-            used[lab] = used.get(lab, 0) + 1
-            out[k] = f"{nm} {lab}" + (f" {used[lab]}" if used[lab] > 1 else "")
+        labels = (["East", "North", "West", "South"] if len(rs) <= 4 else list(_COMPASS)) + ["Central"]
+        centre_of = {"East": 0, "North-East": 45, "North": 90, "North-West": 135, "West": 180, "South-West": 225,
+                     "South": 270, "South-East": 315}
+        cost = {}
+        for k, (dx, dy) in d.items():
+            ang = (math.degrees(math.atan2(dy, dx)) + 360) % 360
+            r_ = math.hypot(dx, dy) / far
+            for lab in labels:
+                if lab == "Central":
+                    cost[(k, lab)] = 4.0 * r_ * 180
+                else:
+                    diff = abs((ang - centre_of[lab] + 180) % 360 - 180)
+                    cost[(k, lab)] = diff + (60 if r_ < 0.15 else 0)
+        free, todo = set(labels), set(d)
+        for (k, lab) in sorted(cost, key=lambda kl: cost[kl]):     # greedy: best (seat, direction) pairs first
+            if k in todo and lab in free:
+                out[k] = f"{nm} {lab}"
+                todo.discard(k)
+                free.discard(lab)
+        for i, k in enumerate(sorted(todo), 1):
+            out[k] = f"{nm} {i}"
+    return out
+
+
+def pc_place_names(pc_of: dict, nodes: pd.DataFrame, node_seat: pd.DataFrame, pc_2008: pd.DataFrame,
+                   ac_2008_names: dict) -> dict:
+    """Names for the new Lok Sabha seats: the 2008 Lok Sabha seat that gives each most of its people (largest overlap
+    first, each 2008 name used once); the rest after the 2008 Assembly constituency that gives them most people.
+    pc_of: ac_id -> pc_no on the shown map. nodes: node_id, total_population, pc_2008_source_no, ac_2008_no."""
+    n = nodes.merge(node_seat[["node_id", "predicted_seat"]], on="node_id")
+    n = n[n["total_population"] > 0].copy()
+    n["pc"] = n["predicted_seat"].map(pc_of)
+    n["ac_2008_no"] = pd.to_numeric(n["ac_2008_no"], errors="coerce")
+    n["pc_2008_source_no"] = n["pc_2008_source_no"].astype(str).where(n["pc_2008_source_no"].notna())
+    pname = {str(k): str(v).title().replace(" (Sc)", "").replace(" (St)", "")
+             for k, v in zip(pc_2008["pc_2008_source_no"], pc_2008["pc_name"])}
+    ov = (n.dropna(subset=["pc"]).groupby(["pc", "pc_2008_source_no"])["total_population"].sum().reset_index()
+          .sort_values("total_population", ascending=False))
+    out, used = {}, set()
+    for r in ov.itertuples():
+        pc, nm = int(r.pc), pname.get(str(r.pc_2008_source_no))
+        if pc in out or not nm or nm[:7].lower() in used:
+            continue
+        out[pc] = nm
+        used.add(nm[:7].lower())
+    ac = (n.dropna(subset=["pc", "ac_2008_no"]).groupby(["pc", "ac_2008_no"])["total_population"].sum().reset_index()
+          .sort_values("total_population", ascending=False))
+    for r in ac.itertuples():
+        pc = int(r.pc)
+        nm = str(ac_2008_names.get(int(r.ac_2008_no), "")).replace(" (City)", "").split(" (")[0]
+        if pc in out or not nm or nm[:7].lower() in used:      # 'Anakapalle' vs 'Anakapalli': one is enough
+            continue
+        out[pc] = nm
+        used.add(nm[:7].lower())
     return out

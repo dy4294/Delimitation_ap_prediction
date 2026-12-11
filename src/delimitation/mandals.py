@@ -241,9 +241,13 @@ def seat_track(pred: pd.DataFrame, assign: pd.DataFrame, nodes: pd.DataFrame) ->
 def seat_members(track: pd.DataFrame, am: pd.DataFrame, min_share: float = 0.10) -> pd.DataFrame:
     """Mandals in the tracked seat on every map: those with at least min_share of their people in it. part = the
     mandal is split (some of its people are in another seat). Returns ac_id, map_no, mandal_code, part."""
-    x = am[am["population"] > 0][["map_no", "ac_id", "mandal_code", "share_of_mandal"]].rename(columns={"ac_id": "seat_m"})
+    cols = ["map_no", "ac_id", "mandal_code", "share_of_mandal"] + (["share_of_seat"] if "share_of_seat" in am else [])
+    x = am[am["population"] > 0][cols].rename(columns={"ac_id": "seat_m"})
     j = track[["ac_id", "map_no", "seat_m"]].merge(x, on=["map_no", "seat_m"])
-    j = j[j["share_of_mandal"] >= min_share]
+    keep = j["share_of_mandal"] >= min_share
+    if "share_of_seat" in j:                 # a big city mandal can give half a seat yet be under 10% of the mandal
+        keep |= j["share_of_seat"] >= min_share
+    j = j[keep]
     j["part"] = j["share_of_mandal"] < 0.999
     return j[["ac_id", "map_no", "mandal_code", "part"]]
 
@@ -288,7 +292,8 @@ def seat_mandal_odds(track: pd.DataFrame, am: pd.DataFrame,
 
 
 def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, cat: pd.DataFrame,
-                   weights: pd.DataFrame | None = None, min_share: float = 0.10) -> tuple[pd.DataFrame, pd.DataFrame]:
+                   weights: pd.DataFrame | None = None, min_share: float = 0.10, assign: pd.DataFrame | None = None,
+                   nodes: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Which mandals, and which Assembly seats of the shown map, can be in each Lok Sabha seat of the shown map, across
     all simulated maps. A Lok Sabha seat is followed by its largest Assembly seat (itself followed by its core node,
     seat_track): on map m it is the Lok Sabha seat holding that Assembly seat.
@@ -300,6 +305,19 @@ def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, ca
     pcmap = cat[["map_no", "ac_id", "pc_no"]].rename(columns={"pc_no": "pc_m"})
     t = track.merge(anchors, on="ac_id")[["pc_no", "ac_id", "map_no", "seat_m"]]
     t = t.merge(pcmap.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"])
+    if assign is not None and nodes is not None and len(assign):
+        # better: on map m, the Lok Sabha seat that holds MOST of this seat's people (not just its largest AC's core)
+        pop = nodes.drop_duplicates("node_id").set_index("node_id")["total_population"]
+        a = assign[["map_no", "district_code", "node_id", "seat"]].copy()
+        a["ac_id"] = seat_ids(a)
+        a["pop"] = a["node_id"].map(pop).fillna(0)
+        shown_map = pred[["ac_id", "map_no", "pc_no"]]
+        home = a.merge(shown_map, on=["map_no", "ac_id"])[["node_id", "pc_no", "pop"]]
+        ov = (a.merge(pcmap, on=["map_no", "ac_id"])[["map_no", "node_id", "pc_m"]]
+              .merge(home[["node_id", "pc_no", "pop"]], on="node_id")
+              .groupby(["pc_no", "map_no", "pc_m"])["pop"].sum().reset_index()
+              .sort_values("pop", ascending=False).drop_duplicates(["pc_no", "map_no"]))
+        t = t.drop(columns=["pc_m"]).merge(ov[["pc_no", "map_no", "pc_m"]], on=["pc_no", "map_no"])
     w = _map_weights(t[["ac_id", "map_no"]], weights).rename(columns={"ac_id": "anchor"})
     t = t.rename(columns={"ac_id": "anchor"}).merge(w, on=["anchor", "map_no"], how="left")
     t["w"] = t["w"].fillna(0.0)
@@ -308,10 +326,13 @@ def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, ca
     base = t[["pc_no", "map_no", "pc_m", "w"]]
     # mandals: all Assembly seats of that map's Lok Sabha seat, their mandal pieces summed
     members = base.merge(pcmap, on=["map_no", "pc_m"])
-    x = am[am["population"] > 0][["map_no", "ac_id", "mandal_code", "share_of_mandal"]]
-    j = (members.merge(x, on=["map_no", "ac_id"]).groupby(["pc_no", "map_no", "mandal_code"])
-         .agg(share=("share_of_mandal", "sum"), w=("w", "first")).reset_index())
-    j = j[j["share"] >= min_share]
+    cols = ["map_no", "ac_id", "mandal_code", "share_of_mandal"] + (["share_of_seat"] if "share_of_seat" in am else [])
+    x = am[am["population"] > 0][cols]
+    agg = {"share": ("share_of_mandal", "sum"), "w": ("w", "first")}
+    if "share_of_seat" in x:
+        agg["seat_share"] = ("share_of_seat", "max")
+    j = members.merge(x, on=["map_no", "ac_id"]).groupby(["pc_no", "map_no", "mandal_code"]).agg(**agg).reset_index()
+    j = j[(j["share"] >= min_share) | ((j["seat_share"] >= min_share) if "seat_share" in j else False)]
     j["part"] = j["share"] < 0.999
     mo = j.groupby(["pc_no", "mandal_code"]).agg(maps=("map_no", "nunique"), w=("w", "sum"),
                                                  parts=("part", "sum")).reset_index()
@@ -324,6 +345,8 @@ def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, ca
     ao = k.groupby(["pc_no", "ac_id"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     ao["p"] = ao["maps"] / ao["pc_no"].map(n_maps)
     ao["p_sop"] = (ao["w"] / ao["pc_no"].map(wsum)).fillna(ao["p"])
+    mo = mo[(mo["p_sop"] >= 0.0005) | (mo["p"] >= 0.5)]          # maps with ~zero guideline weight add nothing
+    ao = ao[(ao["p_sop"] >= 0.0005) | (ao["p"] >= 0.5)]
     return (mo.drop(columns=["w", "parts"]).sort_values(["pc_no", "p_sop"], ascending=[True, False])
             .reset_index(drop=True),
             ao.drop(columns="w").sort_values(["pc_no", "p_sop"], ascending=[True, False]).reset_index(drop=True))
@@ -453,7 +476,10 @@ def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None) -> pd.DataFrame:
     of maps with a seat of exactly that set; map score = mean f over its seats; statewide score = sum over districts.
     Ties -> lowest map number. Returns district_code, map_no, score (one row per district, same map everywhere)."""
     x = am[am["population"] > 0][["map_no", "district_code", "ac_id", "mandal_code", "share_of_mandal"]]
-    x = x[x["share_of_mandal"] >= 0.10].assign(part=lambda d: d["share_of_mandal"] < 0.999)
+    keep = x["share_of_mandal"] >= 0.10
+    if "share_of_seat" in am:
+        keep |= am.loc[x.index, "share_of_seat"] >= 0.10
+    x = x[keep].assign(part=lambda d: d["share_of_mandal"] < 0.999)
     keys = x.groupby(["district_code", "map_no", "ac_id"])[["mandal_code", "part"]].apply(set_key).rename("key")
     keys = keys.reset_index()
     if weights is not None and len(weights):
