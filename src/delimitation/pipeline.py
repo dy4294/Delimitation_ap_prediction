@@ -413,17 +413,11 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     pairs = M.mandal_pairs(ms)
     run.write_table("mandal_pairs", pairs.assign(scenario_id=sid))
 
-    # predicted seats: each district's most typical map (+ past votes when silver mandal_votes exists)
-    rep = M.representative_maps(ms, pairs)
+    # the map to show and the chances per seat, both weighted by the Commission's guidelines (sop_weighting)
     names = dict(zip(info["mandal_code"], info["mandal_name"]))
     cat_full = pd.read_parquet(cat_path)
     cat_cols = [c for c in ("map_no", "ac_id", "category", "pc_no", "deviation", "sc_share", "st_share")
                 if c in cat_full.columns]
-    pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
-    if "category" in cat_full.columns:
-        pred = pred.merge(M.reservation_odds(pred, ms, cat_full[["map_no", "ac_id", "category"]]), on="ac_id",
-                          how="left")
-    run.write_table("predicted_seats", pred.assign(scenario_id=sid))
     weights = None
     epath = silver / "graph_edges.parquet"
     if epath.exists():
@@ -435,12 +429,22 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
                                     float(scenario.get("tolerance", cfg.rule("tolerance"))),
                                     cfg.raw.get("sop_weighting", {}))
         run.write_table("map_sop_weights", weights.assign(scenario_id=sid))
-    odds, sizes = M.seat_mandal_odds(pred, ms, weights)
+    rep = M.likely_map(am, weights) if weights is not None else M.representative_maps(ms, pairs)
+    pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
+    track = M.seat_track(pred, assign, nodes)
+    on_shown = track.merge(pred[["ac_id", "map_no"]], on=["ac_id", "map_no"])
+    shown_sets = M.seat_members(on_shown, am).groupby("ac_id")[["mandal_code", "part"]].apply(M.set_key)
+    pred["shown_set"] = pred["ac_id"].map(shown_sets)
+    pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
+    if "category" in cat_full.columns:
+        pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
+    run.write_table("predicted_seats", pred.assign(scenario_id=sid))
+    odds, sizes = M.seat_mandal_odds(track, am, weights)
     odds["district_code"] = odds["ac_id"].str.rsplit("-", n=1).str[0]
     sizes["district_code"] = sizes["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_mandal_odds", odds.assign(scenario_id=sid))
     run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
-    combos = M.seat_combos(pred, ms, weights=weights)
+    combos = M.seat_combos(track, am, weights=weights)
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
@@ -483,7 +487,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         cols = parties + list(blocs)
         sv = M.seat_votes(am, mv, cols, float(vq.get("min_seat_coverage", 0.0)),
                           float(vq.get("min_contested_share", 0.0)))
-        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, cols).assign(scenario_id=sid))
+        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, cols, track).assign(scenario_id=sid))
         mrec = M.party_record(mv, ["mandal_code"], parties, blocs, float(vq.get("close_margin", 0.01)))
         cov = mv.pivot_table(index=["mandal_code", "election"], columns="year", values="coverage", aggfunc="first")
         cov.columns = [f"coverage_{c}" for c in cov.columns]

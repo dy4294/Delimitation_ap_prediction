@@ -128,14 +128,6 @@ def test_vote_guards_not_contested_coverage_blocs_and_fair_first():
     assert rec.loc[("B", "YSRCP"), "close"] == 0                               # 35 vs 30: 5 points apart
 
 
-def test_reservation_odds_follow_the_anchor_mandal_across_maps():
-    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["M1"]})
-    ms = pd.DataFrame({"map_no": [0, 1, 2, 3], "mandal_code": "M1", "ac_id": ["D-01", "D-02", "D-01", "D-03"]})
-    cat = pd.DataFrame({"map_no": [0, 1, 2, 3], "ac_id": ["D-01", "D-02", "D-01", "D-03"],
-                        "category": ["SC", "GEN", "SC", "ST"]})
-    r = M.reservation_odds(pred, ms, cat).iloc[0]
-    assert (r["maps_total"], r["maps_sc"], r["maps_st"]) == (4, 2, 1)
-
 
 def test_seat_votes_hide_shares_with_thin_coverage_or_partial_ballot():
     am = pd.DataFrame({"map_no": 0, "ac_id": ["S1", "S1", "S2"], "mandal_code": ["A", "B", "C"],
@@ -159,24 +151,6 @@ def test_party_record_survives_a_row_where_no_named_party_has_votes():
     assert rec.loc["YSRCP", "wins"] == 1 and rec.loc["YSRCP", "years"] == 1
 
 
-def test_seat_mandal_odds_and_sizes():
-    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["A"]})
-    ms = pd.DataFrame({"map_no": [0, 0, 0, 1, 1, 1], "mandal_code": ["A", "B", "C"] * 2,
-                       "ac_id": ["D-01", "D-01", "D-02", "D-05", "D-06", "D-05"]})
-    odds, sizes = M.seat_mandal_odds(pred, ms)
-    o = odds.set_index("mandal_code")["p_in_seat"]
-    assert o["A"] == 1.0 and o["B"] == 0.5 and o["C"] == 0.5
-    assert sizes.set_index("n_mandals")["p"].to_dict() == {2: 1.0}
-
-
-def test_seat_combos_lists_possible_mandal_sets_with_chances():
-    pred = pd.DataFrame({"ac_id": ["D-01"], "anchor": ["A"]})
-    ms = pd.DataFrame({"map_no": [0, 0, 0, 1, 1, 1, 2, 2, 2], "mandal_code": ["A", "B", "C"] * 3,
-                       "ac_id": ["S", "S", "T", "S", "T", "S", "S", "S", "T"]})
-    c = M.seat_combos(pred, ms)
-    assert c[["option", "mandal_codes", "maps"]].values.tolist() == [[1, "A;B", 2], [2, "A;C", 1]]
-    assert abs(c.loc[0, "p"] - 2 / 3) < 1e-9 and c.loc[0, "n_mandals"] == 2
-
 
 def test_sop_weights_favour_whole_mandals_and_compact_maps():
     # 4 villages in a row, 2 mandals (A: v1 v2, B: v3 v4); 2 seats. Map 0 keeps mandals whole, map 1 splits both.
@@ -191,3 +165,40 @@ def test_sop_weights_favour_whole_mandals_and_compact_maps():
     assert w.loc[0, "avoidable_splits"] == 0 and w.loc[1, "avoidable_splits"] == 2
     assert w.loc[0, "cut_edges"] == 1 and w.loc[1, "cut_edges"] == 2
     assert w.loc[0, "weight"] > 0.99 and abs(w["weight"].sum() - 1) < 1e-9
+
+
+def _toy():
+    # one district, 3 maps, nodes n1..n4 (mandals A, A, B, C); seat ids D-01 / D-02
+    nodes = pd.DataFrame({"node_id": ["n1", "n2", "n3", "n4"], "mandal_2011_code": ["A", "A", "B", "C"],
+                          "total_population": [50, 10, 20, 20]})
+    assign = pd.DataFrame({"map_no": [0] * 4 + [1] * 4 + [2] * 4, "district_code": "D",
+                           "node_id": ["n1", "n2", "n3", "n4"] * 3,
+                           "seat": [1, 1, 1, 2,   2, 1, 2, 1,   1, 1, 2, 2]})
+    return nodes, assign, M.ac_mandals(assign, nodes)
+
+
+def test_seat_track_follows_the_core_node_not_a_shared_mandal():
+    nodes, assign, am = _toy()
+    pred = pd.DataFrame({"ac_id": ["D-01"], "map_no": [0]})
+    tr = M.seat_track(pred, assign, nodes).sort_values("map_no")
+    assert tr["core_node"].iloc[0] == "n1" and tr["seat_m"].tolist() == ["D-01", "D-02", "D-01"]
+
+
+def test_seat_combos_odds_sizes_and_reservation_via_the_core_node():
+    nodes, assign, am = _toy()
+    tr = M.seat_track(pd.DataFrame({"ac_id": ["D-01"], "map_no": [0]}), assign, nodes)
+    c = M.seat_combos(tr, am)
+    assert set(c["mandal_codes"]) == {"A;B", "A*;B", "A"}                      # '*' = only part of mandal A
+    odds, sizes = M.seat_mandal_odds(tr, am)
+    assert odds.set_index("mandal_code").loc["A", "p_in_seat"] == 1.0
+    assert abs(odds.set_index("mandal_code").loc["B", "p_in_seat"] - 2 / 3) < 1e-9
+    cat = pd.DataFrame({"map_no": [0, 1, 2], "ac_id": ["D-01", "D-02", "D-01"], "category": ["SC", "GEN", "SC"]})
+    r = M.reservation_odds(tr, cat).iloc[0]
+    assert (r["maps_total"], r["maps_sc"]) == (3, 2)
+
+
+def test_likely_map_prefers_the_most_common_sets():
+    nodes, assign, am = _toy()
+    assign2 = pd.concat([assign, assign[assign.map_no == 2].assign(map_no=3)])
+    am2 = M.ac_mandals(assign2, nodes)
+    assert M.likely_map(am2, None)["map_no"].iloc[0] == 2                     # its sets appear on 2 of 4 maps

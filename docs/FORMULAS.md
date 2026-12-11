@@ -63,8 +63,12 @@ Result on the real graph (short run): mandals kept whole went from 183 to 594 of
 - **Party record by mandal:** for each of 2014, 2019, 2024 (Assembly or Lok Sabha), the party **led** a mandal if it had the most votes among the named parties there, and had a **majority** if it had over half of valid votes. Counts of 3, 2, 1 or 0 colour the mandals on one scale used for every party. Where a mandal's votes come from constituency totals, it shows the constituency average.
 
 ## Mandal sets per seat, weighted by the Commission's guidelines (review 2026-12-11) in plain words
-A new seat is not fixed. Across the simulated maps, each seat forms around the same core (largest) mandal but takes
-different sets of neighbours. For each seat we list the sets and their **chance**.
+A new seat is not fixed. Each seat of the map shown is followed through every simulated map by its **core node**,
+its most populous village or city ward. A big mandal or city can be shared by several seats; a core node belongs to
+exactly one. On each map, the seat's set is the mandals with at least 10% of their people in it ("part" when the
+mandal is split). The map shown is the single statewide map whose seats' sets are the most common under the weights.
+It is one map for the whole state, because reservation and Lok Sabha seats are decided per statewide map. So in some
+seats the set on the map is not the most likely option, and the page marks which option is on the map. For each seat we list the sets and their **chance**.
 The rules come from the Delimitation Act 2002 s.9(1)(a) and the 2008 Commission's Guidelines and Methodology:
 - seats inside one district;
 - contiguous;

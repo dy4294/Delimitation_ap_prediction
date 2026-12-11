@@ -284,9 +284,23 @@ show_odds = mode == "New seats" and bool(p_in)
 anchor_of = dict(zip(all_seats["ac_id"], all_seats["anchor"])) if "anchor" in all_seats else {}
 
 
+core_of = dict(zip(all_seats["ac_id"], all_seats["core_node"])) if "core_node" in all_seats else {}
+shared_anchor = {a for a, n in pd.Series(list(anchor_of.values())).value_counts().items() if n > 1}
+node_name = dict(zip(v["node_id"], v["name"])) if code and "node_id" in v else {}
+
+
+def mname(m: str) -> str:
+    """Mandal name from a set code; '*' = only part of the mandal is in the seat."""
+    base = m.rstrip("*")
+    return mnames.get(base, base).title() + (" (part)" if m.endswith("*") else "")
+
+
 def around(sid) -> str:
-    """Seats are not fixed: name a seat by the mandal it always forms around."""
+    """Seats are not fixed: name a seat by the place it always forms around (its largest mandal; for a city or big
+    mandal shared by several seats, its most populous ward or village)."""
     a = anchor_of.get(sid)
+    if a in shared_anchor and node_name.get(core_of.get(sid)):
+        return f"seat around {str(node_name[core_of[sid]]).title()} ({mnames.get(a, a).title()})"
     return f"seat around {mnames.get(a, a).title()}" if a else labels.get(sid, sid)
 
 
@@ -297,7 +311,7 @@ combo_set = set()
 if len(my_combos):
     if opt not in list(my_combos["option"]):
         opt = int(my_combos["option"].iloc[0])
-    combo_set = set(my_combos.loc[my_combos["option"] == opt, "mandal_codes"].iloc[0].split(";"))
+    combo_set = {m.rstrip("*") for m in my_combos.loc[my_combos["option"] == opt, "mandal_codes"].iloc[0].split(";")}
 
 
 def odds_class(p) -> int:
@@ -576,8 +590,10 @@ with right:
                 st.markdown(f"<div class='ta-label' style='margin-top:12px'>Possible sets of mandals for the "
                             f"{around(seat_pick)} · chance under the Commission's guidelines</div>",
                             unsafe_allow_html=True)
-                optlab = {int(r.option): f"{getattr(r, 'p_sop', r.p):.0%} · " + " + ".join(mnames.get(m, m).title()
-                                                                   for m in r.mandal_codes.split(";"))
+                shown_set = seat_by_id.loc[seat_pick].get("shown_set") if "shown_set" in seat_by_id else None
+                optlab = {int(r.option): f"{getattr(r, 'p_sop', r.p):.0%} · " + " + ".join(
+                    mname(m) for m in r.mandal_codes.split(";")) + ("  ◀ on the map" if r.mandal_codes == shown_set
+                                                                     else "")
                           for r in my_combos.itertuples()}
                 st.radio("Option", list(optlab), key="combo_pick", format_func=lambda k: optlab[k],
                          label_visibility="collapsed")
@@ -657,7 +673,8 @@ with tab_odds:
                 rows.append({"Seat": f"{labels.get(sid, sid).split(' (')[0]} · {around(sid)}", "Option": int(r.option),
                              "Chance": getattr(r, "p_sop", r.p) * 100, "All maps": r.p * 100,
                              "Mandals": int(r.n_mandals),
-                             "Set of mandals": " + ".join(mnames.get(m, m).title() for m in r.mandal_codes.split(";"))})
+                             "On the map": "yes" if r.mandal_codes == seat_by_id.loc[sid].get("shown_set") else "",
+                             "Set of mandals": " + ".join(mname(m) for m in r.mandal_codes.split(";"))})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
             "Chance": st.column_config.ProgressColumn("Chance (guideline-weighted)", format="%.0f%%", min_value=0,
                                                       max_value=100),

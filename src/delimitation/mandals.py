@@ -223,41 +223,68 @@ def predicted_seats(am: pd.DataFrame, ms: pd.DataFrame, rep: pd.DataFrame, categ
     return out.drop(columns=["key"])
 
 
-def reservation_odds(pred: pd.DataFrame, ms: pd.DataFrame, category: pd.DataFrame) -> pd.DataFrame:
-    """Per predicted seat: on how many simulated maps the seat holding its anchor (largest) mandal is reserved SC or
-    ST. Reservation follows the map, so a seat reserved on the shown map may be general on others."""
-    a = pred[["ac_id", "anchor"]].merge(
-        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
-    a = a.merge(category[["map_no", "ac_id", "category"]].rename(columns={"ac_id": "seat_m"}),
-                on=["map_no", "seat_m"], how="left")
+def seat_track(pred: pd.DataFrame, assign: pd.DataFrame, nodes: pd.DataFrame) -> pd.DataFrame:
+    """Follow each seat of the shown map through all simulated maps by its CORE NODE (its most populous village or
+    city ward on the shown map; unique per seat, unlike a big mandal or city that several seats share).
+    Returns ac_id, core_node, map_no, seat_m (the seat holding the core node on that map)."""
+    pop = nodes.drop_duplicates("node_id").set_index("node_id")["total_population"]
+    a = assign[["map_no", "district_code", "node_id", "seat"]].copy()
+    a["seat_m"] = seat_ids(a)
+    shown = a.merge(pred[["ac_id", "map_no"]], left_on=["map_no", "seat_m"], right_on=["map_no", "ac_id"])
+    shown["pop"] = shown["node_id"].map(pop).fillna(0)
+    core = (shown.sort_values(["ac_id", "pop", "node_id"], ascending=[True, False, True])
+            .drop_duplicates("ac_id")[["ac_id", "node_id"]].rename(columns={"node_id": "core_node"}))
+    tr = a[a["node_id"].isin(core["core_node"])][["map_no", "node_id", "seat_m"]].rename(columns={"node_id": "core_node"})
+    return core.merge(tr, on="core_node")[["ac_id", "core_node", "map_no", "seat_m"]]
+
+
+def seat_members(track: pd.DataFrame, am: pd.DataFrame, min_share: float = 0.10) -> pd.DataFrame:
+    """Mandals in the tracked seat on every map: those with at least min_share of their people in it. part = the
+    mandal is split (some of its people are in another seat). Returns ac_id, map_no, mandal_code, part."""
+    x = am[am["population"] > 0][["map_no", "ac_id", "mandal_code", "share_of_mandal"]].rename(columns={"ac_id": "seat_m"})
+    j = track[["ac_id", "map_no", "seat_m"]].merge(x, on=["map_no", "seat_m"])
+    j = j[j["share_of_mandal"] >= min_share]
+    j["part"] = j["share_of_mandal"] < 0.999
+    return j[["ac_id", "map_no", "mandal_code", "part"]]
+
+
+def _map_weights(track: pd.DataFrame, weights: pd.DataFrame | None) -> pd.DataFrame:
+    t = track[["ac_id", "map_no"]].drop_duplicates().copy()
+    t["w"] = _weights_for(t, weights)
+    return t
+
+
+def reservation_odds(track: pd.DataFrame, category: pd.DataFrame) -> pd.DataFrame:
+    """Per seat of the shown map: on how many simulated maps the seat holding its core node is reserved SC or ST.
+    Reservation follows the map, so a seat reserved on the shown map may be general on others."""
+    a = track.merge(category[["map_no", "ac_id", "category"]].rename(columns={"ac_id": "seat_m"}),
+                    on=["map_no", "seat_m"], how="left")
     return a.groupby("ac_id").agg(maps_total=("map_no", "nunique"),
                                   maps_sc=("category", lambda c: int((c == "SC").sum())),
                                   maps_st=("category", lambda c: int((c == "ST").sum()))).reset_index()
 
 
-def seat_mandal_odds(pred: pd.DataFrame, ms: pd.DataFrame,
+def seat_mandal_odds(track: pd.DataFrame, am: pd.DataFrame,
                      weights: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Which mandals can make up each new seat, and how many, across all simulated maps (geography + population).
-    The seat is followed by its anchor (largest) mandal: on every map, take the seat that is the anchor's main seat
-    and list the mandals whose main seat it is. p = share of maps; p_sop = share with maps weighted by how closely
-    they follow the Commission's guidelines (sop_map_weights).
-    Returns (odds: ac_id, mandal_code, maps, p_in_seat, p_sop) and (sizes: ac_id, n_mandals, maps, p, p_sop)."""
-    a = pred[["ac_id", "anchor"]].merge(
-        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
-    a["w"] = _weights_for(a, weights)
-    n_maps = a.groupby("ac_id")["map_no"].nunique()
-    wsum = a.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
-    members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
-    j = a[["ac_id", "map_no", "seat_m", "w"]].merge(members, on=["map_no", "seat_m"])
-    odds = j.groupby(["ac_id", "mandal_code"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
+    """Which mandals can be in each seat of the shown map, and how many, across all simulated maps (geography +
+    population). The seat is followed by its core node (seat_track). p = share of maps; p_sop = share with maps
+    weighted by how closely they follow the Commission's guidelines (sop_map_weights).
+    Returns (odds: ac_id, mandal_code, maps, p_in_seat, p_sop, p_part) and (sizes: ac_id, n_mandals, maps, p, p_sop)."""
+    mw = _map_weights(track, weights)
+    n_maps = mw.groupby("ac_id")["map_no"].nunique()
+    wsum = mw.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
+    j = seat_members(track, am).merge(mw, on=["ac_id", "map_no"])
+    odds = j.groupby(["ac_id", "mandal_code"]).agg(maps=("map_no", "nunique"), w=("w", "sum"),
+                                                   parts=("part", "sum")).reset_index()
     odds["p_in_seat"] = odds["maps"] / odds["ac_id"].map(n_maps)
     odds["p_sop"] = (odds["w"] / odds["ac_id"].map(wsum)).fillna(odds["p_in_seat"])
+    odds["p_part"] = odds["parts"] / odds["maps"]
     size = j.groupby(["ac_id", "map_no"]).agg(n_mandals=("mandal_code", "nunique"), w=("w", "first")).reset_index()
     sizes = size.groupby(["ac_id", "n_mandals"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     sizes["p"] = sizes["maps"] / sizes["ac_id"].map(n_maps)
     sizes["p_sop"] = (sizes["w"] / sizes["ac_id"].map(wsum)).fillna(sizes["p"])
-    return (odds.drop(columns="w").sort_values(["ac_id", "p_sop"], ascending=[True, False]).reset_index(drop=True),
-            sizes.drop(columns="w").sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
+    return (odds.drop(columns=["w", "parts"]).sort_values(["ac_id", "p_sop"], ascending=[True, False])
+            .reset_index(drop=True), sizes.drop(columns="w").sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
 
 
 def sop_map_weights(assign: pd.DataFrame, nodes: pd.DataFrame, edges: pd.DataFrame, seats: pd.DataFrame,
@@ -334,21 +361,23 @@ def _weights_for(a: pd.DataFrame, weights: pd.DataFrame | None) -> pd.Series:
     return pd.Series(pd.MultiIndex.from_arrays([d, a["map_no"]]).map(w), index=a.index).fillna(0.0)
 
 
-def seat_combos(pred: pd.DataFrame, ms: pd.DataFrame, top: int = 10,
+def set_key(g: pd.DataFrame) -> str:
+    """';'-joined sorted mandal codes; '*' marks a mandal only partly in the seat."""
+    return ";".join(sorted(m + ("*" if p else "") for m, p in zip(g["mandal_code"], g["part"])))
+
+
+def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
                 weights: pd.DataFrame | None = None) -> pd.DataFrame:
-    """The possible SETS of mandals that form each new seat, with how often each set appears across all simulated maps
-    (p) and with maps weighted by how closely they follow the Commission's guidelines (p_sop, see sop_map_weights).
-    The seat is followed by its anchor (largest) mandal; a mandal belongs to the seat where most of its people are.
-    Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, sorted), n_mandals, maps, p, p_sop."""
-    a = pred[["ac_id", "anchor"]].merge(
-        ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"}), on="anchor")
-    a["w"] = _weights_for(a, weights)
-    n_maps = a.groupby("ac_id")["map_no"].nunique()
-    wsum = a.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
-    members = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"ac_id": "seat_m"})
-    j = a[["ac_id", "map_no", "seat_m"]].merge(members, on=["map_no", "seat_m"])
-    sets = j.groupby(["ac_id", "map_no"])["mandal_code"].agg(lambda x: ";".join(sorted(set(x)))).rename(
-        "mandal_codes").reset_index().merge(a[["ac_id", "map_no", "w"]], on=["ac_id", "map_no"])
+    """The possible SETS of mandals that form each seat of the shown map (followed by its core node), with how often
+    each set appears across all simulated maps (p) and with maps weighted by the Commission's guidelines (p_sop).
+    Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, '*' = part of the mandal), n_mandals, maps,
+    p, p_sop (top options only)."""
+    mw = _map_weights(track, weights)
+    n_maps = mw.groupby("ac_id")["map_no"].nunique()
+    wsum = mw.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
+    mem = seat_members(track, am)
+    sets = (mem.groupby(["ac_id", "map_no"])[["mandal_code", "part"]].apply(set_key).rename("mandal_codes")
+            .reset_index().merge(mw, on=["ac_id", "map_no"]))
     c = sets.groupby(["ac_id", "mandal_codes"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
     c["p"] = c["maps"] / c["ac_id"].map(n_maps)
     c["p_sop"] = (c["w"] / c["ac_id"].map(wsum)).fillna(c["p"])
@@ -359,7 +388,32 @@ def seat_combos(pred: pd.DataFrame, ms: pd.DataFrame, top: int = 10,
         drop=True)
 
 
-def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
+def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None) -> pd.DataFrame:
+    """ONE statewide map to show (reservation and Lok Sabha seats are decided per statewide map): the map whose seats'
+    mandal sets are, on average, the most common under the guideline weights. Per district: f(set) = weighted share
+    of maps with a seat of exactly that set; map score = mean f over its seats; statewide score = sum over districts.
+    Ties -> lowest map number. Returns district_code, map_no, score (one row per district, same map everywhere)."""
+    x = am[am["population"] > 0][["map_no", "district_code", "ac_id", "mandal_code", "share_of_mandal"]]
+    x = x[x["share_of_mandal"] >= 0.10].assign(part=lambda d: d["share_of_mandal"] < 0.999)
+    keys = x.groupby(["district_code", "map_no", "ac_id"])[["mandal_code", "part"]].apply(set_key).rename("key")
+    keys = keys.reset_index()
+    if weights is not None and len(weights):
+        keys = keys.merge(weights[["district_code", "map_no", "weight"]], on=["district_code", "map_no"], how="left")
+        keys["weight"] = keys["weight"].fillna(0.0)
+    else:
+        keys["weight"] = 1.0
+    per_map = keys.drop_duplicates(["district_code", "map_no"])
+    tot = per_map.groupby("district_code")["weight"].sum().where(lambda s: s > 0)
+    f = keys.drop_duplicates(["district_code", "map_no", "key"]).groupby(["district_code", "key"])["weight"].sum()
+    keys["f"] = pd.MultiIndex.from_frame(keys[["district_code", "key"]]).map(f) / keys["district_code"].map(tot)
+    sc = keys.groupby(["district_code", "map_no"])["f"].mean().rename("score").reset_index()
+    total = sc.groupby("map_no")["score"].sum().sort_index()
+    best = int(total.idxmax())
+    return sc[sc["map_no"] == best][["district_code", "map_no", "score"]].reset_index(drop=True)
+
+
+def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame, parties: list[str],
+                         track: pd.DataFrame | None = None) -> pd.DataFrame:
     """Long table: per predicted seat, year and party, the share on the predicted map plus a 5-95% range across all
     maps (share of the seat that holds the predicted seat's largest mandal on each map)."""
     shares = [c for c in sv.columns if c.startswith("share_")]
@@ -368,9 +422,13 @@ def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame,
         (["coverage"] if "coverage" in on_rep.columns else [])
     long = on_rep.melt(id_vars=ids,
                        value_vars=shares, var_name="party", value_name="share")
-    anchor_seat = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"})
-    across = (pred[["ac_id", "anchor"]].merge(anchor_seat, on="anchor")
-              .merge(sv.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"]))
+    if track is not None:                    # the seat holding the shown seat's core node on every map
+        across = track[["ac_id", "map_no", "seat_m"]].merge(sv.rename(columns={"ac_id": "seat_m"}),
+                                                             on=["map_no", "seat_m"])
+    else:
+        anchor_seat = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"})
+        across = (pred[["ac_id", "anchor"]].merge(anchor_seat, on="anchor")
+                  .merge(sv.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"]))
     across = across.melt(id_vars=["ac_id", "year", "election"], value_vars=shares, var_name="party", value_name="s")
     rng = across.groupby(["ac_id", "year", "election", "party"])["s"].agg(share_p05=p05, share_p95=p95,
                                                                            share_mean="mean")
