@@ -1,9 +1,22 @@
-# Quick real-data run (Windows PowerShell) — see the dashboard with real maps in ~15 minutes
+# Quick real-data run (macOS: `scripts/quickrun.sh`; Windows PowerShell: `scripts/quickrun.ps1`) — see the dashboard with real maps in ~15 minutes
 
 This builds everything the dashboard shows from **real** 2011 census data, with a **short** map simulation
 (`--quick`: 2 chains × 400 steps, 50 maps per district). Quick runs are labelled QUICK on every page:
 good for checking the pipeline and the pages, **not** for conclusions. For the full run, drop `--quick`
 from the ensemble step (≈3.5 h on one core, less with more cores).
+
+## macOS / Linux
+
+```bash
+git fetch origin t6.1-dashboard-skeleton
+git worktree add ../Delimitation_dashboard t6.1-dashboard-skeleton   # separate checkout; your main is untouched
+cd ../Delimitation_dashboard
+./scripts/quickrun.sh --reuse-bronze ../Delimitation_ap_prediction/data/bronze \
+    --census-kit ../Delimitation_ap_prediction/data/bronze/census_kit/src \
+    --results ../Delimitation_ap_prediction/data/bronze/results/Total_Results.xlsx
+```
+Creates `.venv` (Python 3.11+, via uv if installed), links the LGD / census reference files read-only, downloads the
+boundaries, runs every step and opens the dashboard on http://localhost:8502.
 
 ## 0. Inputs (one-off)
 
