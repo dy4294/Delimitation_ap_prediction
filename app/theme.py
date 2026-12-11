@@ -55,6 +55,13 @@ div[data-testid="stMetric"] { background: #fff; border: 1px solid #e4e7ec; borde
 div[data-testid="stMetricLabel"] p { color: #667085; font-size: .85rem; }
 div[data-testid="stMetricValue"] { color: #1d2939; font-weight: 600; font-size: 1.5rem; }
 
+/* brand colour on Streamlit controls (no .streamlit/config.toml: it stopped Streamlit 1.68 starting on macOS) */
+.stButton button[kind="primary"], [data-testid="stBaseButton-segmented_controlActive"],
+[data-testid="stBaseButton-pillsActive"] { background: #465fff !important; border-color: #465fff !important;
+  color: #fff !important; }
+.stButton button:hover { border-color: #465fff; color: #465fff; }
+a, .stPageLink a { color: #465fff; }
+
 /* tabs (TailAdmin underline tabs) */
 .stTabs [data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid #e4e7ec; }
 .stTabs [data-baseweb="tab"] { padding: 8px 14px; color: #667085; font-weight: 500; }
