@@ -159,7 +159,7 @@ with st.container(border=True, key="card_toolbar"):
     t = st.columns([2.0, 1.4, 3.1, 1.6, 1.2], vertical_alignment="bottom")
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
-                   placeholder="Type a name, e.g. Gurazala")
+                   placeholder="e.g. Gurazala")
     pick = t[1].selectbox("Area", [STATE] + list(names), key="map_area", format_func=lambda d: SHORT.get(d, d))
     remember_district(pick if pick != STATE else None, "map_area")
     code = None if pick == STATE else names[pick]
