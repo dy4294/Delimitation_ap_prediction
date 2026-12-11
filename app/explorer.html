@@ -18,7 +18,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
 /* ---------- header ---------- */
 .hero{background:linear-gradient(135deg,#0c1a3d 0%,#1d2b5e 60%,#2a3a7a 100%);color:#fff;border-radius:16px;padding:18px 22px 16px;position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;right:-60px;top:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(closest-side,rgba(124,146,255,.35),transparent)}
+.hero:after{pointer-events:none;content:"";position:absolute;right:-60px;top:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(closest-side,rgba(124,146,255,.35),transparent)}
 .hero .eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#a9b8ff;font-weight:700}
 .hero h1{font-size:26px;font-weight:700;margin-top:4px;max-width:60ch}
 .hero .sub{color:#c9d2f2;margin-top:4px;max-width:110ch;font-size:13.5px}
@@ -31,7 +31,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 .kpi b{display:block;font-size:22px;line-height:1.15;font-weight:700}
 .kpi span{font-size:12px;color:#c9d2f2}
 .kpi.a b{color:#ffb3d1}.kpi.g b{color:#9ff0cf}
-.hero .actions{position:absolute;right:16px;top:14px;display:flex;gap:6px;z-index:2}
+.hero .actions{position:absolute;right:16px;top:14px;display:flex;gap:6px;z-index:3}
 .hbtn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:10px;padding:6px 12px;font-weight:600;cursor:pointer;display:flex;gap:6px;align-items:center}
 .hbtn:hover{background:rgba(255,255,255,.2)}
 /* ---------- toolbar ---------- */
@@ -50,7 +50,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 .results{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 24px -6px rgba(16,24,40,.18);z-index:20;max-height:340px;overflow:auto;display:none}
 .results div{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
 .results div small{color:var(--mut);white-space:nowrap}
-.results div.on,.results div:hover{background:var(--brand2)}
+.results div:hover{background:var(--line2)}.results div.on{background:var(--brand2)}
 /* ---------- main ---------- */
 .main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;align-items:start}
 .mapcard{position:relative;padding:8px;overflow:hidden}
@@ -69,7 +69,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 .mark{position:absolute;right:8px;bottom:8px;font-size:11px;color:var(--mut);background:rgba(255,255,255,.9);padding:2px 7px;border-radius:5px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--ink2);padding:8px 6px 2px}
 .legend b{color:var(--ink);font-weight:700}
-.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(16,24,40,.08)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(16,24,40,.25)}
 .legend .ln{display:inline-block;width:20px;border-top:2px solid #101828;margin-right:5px;vertical-align:3px}
 .legend .ln.t{border-top-width:1px;opacity:.6}.legend .ln.d{border-top:1.5px dashed #101828;opacity:.6}
 #tip{position:fixed;pointer-events:none;background:#101828;color:#fff;font-size:12.5px;line-height:1.45;padding:9px 11px;border-radius:10px;display:none;max-width:300px;z-index:50;box-shadow:0 8px 16px rgba(16,24,40,.25)}
@@ -87,10 +87,13 @@ aside h2{font-size:21px;margin-top:2px}
 .insight{background:var(--brand2);border:1px solid var(--brand3);color:#1d2b6b;border-radius:10px;padding:9px 11px;font-size:13.5px;margin:10px 0}
 .insight b{color:#0c1a3d}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
-.chipbtn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px 3px 6px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;font-weight:600;color:var(--ink2)}
+.chipbtn{min-height:32px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px 3px 6px;font-size:12.5px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;font-weight:600;color:var(--ink2)}
 .chipbtn:hover{border-color:var(--brand);color:var(--brand)}
-.chipbtn i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chipbtn i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(16,24,40,.25)}
 .chipbtn small{color:var(--mut);font-weight:600}
+.setrow{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;margin:4px 0;cursor:pointer;min-height:44px}
+.setrow:hover{border-color:#a4b3ff}.setrow.on{border-color:var(--brand);background:var(--brand2)}
+.setrow small{display:block;color:var(--mut);font-size:11.5px}.setrow>span:last-child{text-align:right}
 .bar{display:grid;grid-template-columns:110px 1fr 46px;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
 .bar .t{height:8px;background:var(--line2);border-radius:4px;overflow:hidden}.bar .f{height:100%;border-radius:4px}
 .bar .v{text-align:right;font-weight:700}
@@ -103,7 +106,8 @@ aside h2{font-size:21px;margin-top:2px}
 .section>.hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:8px}
 .section h3{font-size:18px}
 .section .hd p{margin:2px 0 0;color:var(--mut);font-size:13px;max-width:100ch}
-.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.sets.few{grid-template-columns:repeat(auto-fit,minmax(250px,360px))}
 .setcard{padding:10px;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s;position:relative}
 .setcard:hover{border-color:#a4b3ff;transform:translateY(-1px)}
 .setcard.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand2),var(--sh)}
@@ -124,6 +128,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:middle;white-space:nowrap}
 th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);background:#fcfcfd;font-weight:700;position:sticky;top:0}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw td:first-child,.tw th:first-child{position:sticky;left:0;background:#fff;z-index:1}.tw th:first-child{background:#fcfcfd;z-index:2}
 tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(--brand2)}
 tfoot td{font-weight:700;background:#fcfcfd;border-top:1px solid var(--line)}
 .cell{display:inline-block;min-width:46px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:700}
@@ -141,16 +146,20 @@ tfoot td{font-weight:700;background:#fcfcfd;border-top:1px solid var(--line)}
 /* ---------- responsive ---------- */
 @media (max-width:1100px){.main{grid-template-columns:minmax(0,1fr)}aside{max-height:none}}
 @media (max-width:700px){
-  .hero{padding:14px}.hero h1{font-size:20px}.hero .actions{position:static;margin-top:10px}
-  .kpi b{font-size:18px}#map{height:58vh}.toolbar{padding:8px}.search{max-width:none;flex-basis:100%}
+  .hero{padding:14px}.hero h1{font-size:20px}.hero .actions{position:relative;margin-bottom:8px}#present{display:none}
+  .chipbtn,.crumbs button{min-height:40px}
+  .kpi b{font-size:18px}#map{height:min(58vh,440px)}.toolbar{padding:8px}.search{max-width:none;flex-basis:100%}
   .sets{grid-template-columns:1fr 1fr}.setcard svg{height:110px}.hint{display:none}
 }
 @media (max-width:460px){.sets{grid-template-columns:1fr}}
 /* ---------- presentation ---------- */
 body.present{background:#f4f6fb}
-body.present .toolbar .sec2,body.present #detailRest,body.present .notes,body.present .hint{display:none}
+body.present .toolbar,body.present #detailRest,body.present .notes,body.present .hint{display:none}
+body.present .legend{position:absolute;left:16px;bottom:16px;right:200px;background:#ffffffee;border-radius:10px;padding:6px 10px;box-shadow:var(--sh)}
+body.present .mapcard{position:relative}
 body.present .hero h1{font-size:34px}body.present .kpi b{font-size:28px}
-body.present #map{height:calc(100vh - 330px)}
+body.present.fs #map{height:calc(100vh - 300px)}
+body.present:not(.fs) #map{height:620px}
 body.present aside{font-size:15px;max-height:calc(100vh - 290px)}
 body.present #app{padding:14px 20px}
 .pnav{display:none;gap:8px;align-items:center}
@@ -207,7 +216,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"—":Math.round(n).toLocaleString("en-IN");
 const lakh=n=>n==null?"—":(n/1e5).toFixed(2)+" lakh";
-const pct=(v,d=0)=>v==null?"—":(100*v).toFixed(d)+"%";
+const pct=(v,d=0)=>v==null?"—":(v>0&&v<.005&&d===0?"<1%":(100*v).toFixed(d)+"%");
+const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+"s")}`;
 const sgn=(v,d=1)=>v==null?"—":(v>0?"+":"")+(100*v).toFixed(d)+"%";
 const YRS=D.years, ELN={A:"Assembly",L:"Lok Sabha"};
 const S={view:"pc",pc:0,ac:"",set:0,colour:U.mode,year:YRS[YRS.length-1],party:U.party,el:(D.els[0]==="Lok Sabha"?"L":"A"),hl:null};
@@ -279,8 +289,11 @@ function paint(){
   // outline of the set (Assembly) or of the shown seat (Lok Sabha), drawn above the borders
   go.innerHTML="";const OUT=S.hl||IN;
   if(OUT.size){const d=[...OUT].flatMap(c=>(D.mandals[c]||{parts:[]}).parts).join("");
-    for(const [w,col] of [[5,"#fff"],[2.6,"#0c1a3d"]]){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);
-      e.setAttribute("style",`fill:none;stroke:${col};stroke-width:${w};stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none`);go.appendChild(e)}}
+    for(const [w,col] of [[6,"#fff"],[3.4,"#0c1a3d"]]){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);
+      e.setAttribute("style",`fill:none;stroke:${col};stroke-width:${w};stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none`);go.appendChild(e)}
+    for(const c of OUT){const m=D.mandals[c];if(!m||!EL[c])continue;const f=EL[c][0].style.fill;   // cover the inner half of shared edges
+      for(const dd of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",dd);
+        e.setAttribute("style",`fill:${f};stroke:#fff;stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none`);go.appendChild(e)}}}
   L_ac.style.display=(S.view==="ac"||S.ac)?"":"none";
   L_ac.style.opacity=sel?".25":".45";L_pc.style.opacity=sel?".55":"1";
   labels();legend()}
@@ -315,7 +328,8 @@ function labels(){
         if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4){moved=true;svg.classList.add("drag");setVB([drag.vb[0]-dx,drag.vb[1]-dy,VB[2],VB[3]])}}}
     hover(e)});
   const up=e=>{pts.delete(e.pointerId);svg.classList.remove("drag");
-    if(drag&&!moved&&e.type==="pointerup"){const t=document.elementFromPoint(e.clientX,e.clientY);if(t&&t.dataset&&t.dataset.c)clickMandal(t.dataset.c,e)}
+    if(drag&&!moved&&e.type==="pointerup"){const t=document.elementFromPoint(e.clientX,e.clientY);
+      if(t&&t.dataset&&t.dataset.c){if(e.pointerType==="touch"){showTip(t.dataset.c,e.clientX,e.clientY)}clickMandal(t.dataset.c,e)}}
     if(!pts.size)drag=null};
   svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
   svg.addEventListener("pointerleave",()=>{$("tip").style.display="none";setHover(null)});
@@ -325,11 +339,11 @@ function labels(){
 })();
 let HOV=null;
 function setHover(c){if(HOV===c)return;if(HOV&&EL[HOV])EL[HOV].forEach(e=>e.classList.remove("hov"));HOV=c;if(c&&EL[c])EL[c].forEach(e=>e.classList.add("hov"))}
-function hover(e){const t=e.target;const c=t&&t.dataset?t.dataset.c:null;const tip=$("tip");
-  if(!c||e.pointerType==="touch"&&e.type!=="pointerup"){if(!c){tip.style.display="none";setHover(null)}return}
-  setHover(c);tip.innerHTML=tipHtml(c);tip.style.display="block";
-  const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;
-  tip.style.left=x+"px";tip.style.top=y+"px"}
+function hover(e){if(e.pointerType==="touch")return;const t=e.target;const c=t&&t.dataset?t.dataset.c:null;
+  if(!c){$("tip").style.display="none";setHover(null);return}showTip(c,e.clientX,e.clientY)}
+function showTip(c,cx,cy){const tip=$("tip");setHover(c);tip.innerHTML=tipHtml(c);tip.style.display="block";
+  const w=tip.offsetWidth,h=tip.offsetHeight;let x=cx+14,y=cy+14;if(x+w>innerWidth-8)x=Math.max(8,cx-w-14);if(y+h>innerHeight-8)y=Math.max(8,cy-h-14);
+  tip.style.left=x+"px";tip.style.top=y+"px";clearTimeout(showTip.t);showTip.t=setTimeout(()=>{if(matchMedia("(hover: none)").matches)tip.style.display="none"},4000)}
 function votesLine(c){const r=vrow(c);if(!r)return `<span class="s">${esc(plab())}: no data</span>`;
   const parts=YRS.map((y,i)=>{const s=shareState(c,y);return `${y}: <b>${s.k==="ok"?pct(s.v):(s.k==="nostand"?"not on ballot":"—")}</b>${s.est?"*":""}`});
   const mj=r[4]!=null&&r[4]>=U.minyears?` · majority in <b>${r[3]} of ${r[4]}</b>`:"";
@@ -344,9 +358,9 @@ function tipHtml(c){const m=D.mandals[c],a=D.acs[m.ac],p=PC[m.pc];let h=`<b>${es
 function clickMandal(c,e){const m=D.mandals[c];if(!m)return;
   if(S.ac&&focus().has(c)){return} // inside the selected seat: keep it (hover shows the details)
   if(S.view==="ac"&&m.ac){selectAC(m.ac)}else if(m.pc){selectPC(m.pc)}}
-function selectPC(no,fit=true){S.view="pc";S.pc=no;S.ac="";S.set=0;S.hl=null;render(fit)}
-function selectAC(id,fit=true){const a=D.acs[id];if(!a)return;S.view="ac";S.ac=id;S.pc=a.pc;S.hl=null;
-  const on=a.sets.findIndex(s=>s.codes===a.set);S.set=on>=0?on:0;render(fit)}
+function selectPC(no,fit=true,scroll){S.allRows=false;S.view="pc";S.pc=no;S.ac="";S.set=0;S.hl=null;render(fit);if(scroll)scrollTop()}
+function selectAC(id,fit=true,scroll){const a=D.acs[id];if(!a)return;S.view="ac";S.ac=id;S.pc=a.pc;S.hl=null;
+  const on=a.sets.findIndex(s=>s.codes===a.set);S.set=on>=0?on:0;render(fit);if(scroll)scrollTop()}
 function clearSel(){S.ac="";S.pc=0;S.set=0;S.hl=null;render(true)}
 function upSel(){if(S.ac){S.ac="";S.set=0;S.hl=null;render(true)}else clearSel()}
 
@@ -365,6 +379,7 @@ function setVotes(a,s){ // the set on the shown map: the seat's own re-count (bo
 function majSummary(codes){let n=[0,0,0,0],nd=0;codes.forEach(x=>{const k=majClass(x.c);if(k==null)nd++;else n[k]++});return{n,nd}}
 function setPeople(s,codes){if(s&&s.pop)return s.pop;let t=0;codes.forEach(x=>{const m=D.mandals[x.c];if(m)t+=m.pop*(x.part?((s&&s.ps&&s.ps[x.c])||.5):1)});return t}
 
+const yk=cv=>{const l=cv[cv.length-1];return l&&l.v!=null?pct(l.v):"—"};
 /* ---------------- header / KPIs / crumbs ---------------- */
 function head(){
   const cr=[`<button data-go="state" class="${!S.pc&&!S.ac?"cur":""}">Andhra Pradesh</button>`];
@@ -379,14 +394,14 @@ function head(){
     const cv=setVotes(a,s);
     k=[[n,"possible mandal sets"],[a.odds.filter(o=>o[1]>=.9).length+" / "+a.odds.length,"mandals certain / possible"],
        [s?pct(s.p):"—",`chance of set ${S.set+1}`],[lakh(setPeople(s,codeSet(s?s.codes:a.set))),`people in set ${S.set+1}`],
-       [cv.map(x=>x.v==null?"—":pct(x.v)).join(" · "),`${plab()} ${YRS.join("/")} on set ${S.set+1}`,"g"]];
+       [yk(cv),`${plab()} ${YRS[YRS.length-1]} on set ${S.set+1} · ${cv.slice(0,-1).map(x=>`${x.y}: ${x.v==null?"—":pct(x.v)}`).join(", ")}`,"g"]];
   }else if(S.pc){const p=PC[S.pc],core=p.mo.filter(x=>x[1]>=.9).length,poss=p.mo.length;
     t=`Lok Sabha ${p.no} · ${p.n} — what could fall in this seat`;
     sub=`${p.acs.length} Assembly seats on the shown map, from ${p.dist.map(d=>d[0]).join(" + ")}.`+(D.has_pc_odds?` Across ${D.nmaps} maps, ${core} mandals are in it on 9 in 10 maps and ${poss-core} more can join.`:"");
     const cv=combined([...inSetCodes()].map(c=>({c,part:false})),null);
     k=[[p.acs.length,"Assembly seats"],[D.has_pc_odds?`${core} + ${poss-core}`:inSetCodes().size,D.has_pc_odds?"mandals: core + possible":"mandals"],
        [fmt(p.pop),`people · ${sgn(p.dev)} vs average`],[p.res==="GEN"?"General":p.res,"reservation (shown map)",p.res!=="GEN"?"a":""],
-       [cv.map(x=>x.v==null?"—":pct(x.v)).join(" · "),`${plab()} ${YRS.join("/")} on its area`,"g"]];
+       [yk(cv),`${plab()} ${YRS[YRS.length-1]} on its area · ${cv.slice(0,-1).map(x=>`${x.y}: ${x.v==null?"—":pct(x.v)}`).join(", ")}`,"g"]];
   }else{t=`Andhra Pradesh after delimitation: ${D.cur_pc} → ${D.pcs.length} Lok Sabha, ${D.cur_ac} → ${D.nac} Assembly seats`;
     sub=`Pick a Lok Sabha or Assembly seat to see every mandal or set of mandals it could be made of across ${D.nmaps} simulated legal maps, with ${esc(plab())}'s past results on each.`;
     k=[[`${D.cur_pc} → ${D.pcs.length}`,"Lok Sabha seats"],[`${D.cur_ac} → ${D.nac}`,"Assembly seats"],
@@ -395,7 +410,7 @@ function head(){
   $("title").textContent=t;$("sub").innerHTML=sub;
   $("kpis").innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c||""}"><b class="num">${b}</b><span>${s}</span></div>`).join("");
   $("mark").textContent="Illustrative simulated map · not official"+(U.quick?" · QUICK test run":"");
-  $("pos").textContent=presItems().length?`${presIndex()+1} / ${presItems().length}`:"";
+  $("pos").textContent=S.ac?`Set ${S.set+1} / ${D.acs[S.ac].sets.length}`:S.pc?`LS ${S.pc} / ${D.pcs.length}`:"";
 }
 
 /* ---------------- legend ---------------- */
@@ -421,9 +436,12 @@ function panel(){const el=$("panel");
     <dt>SC / ST share</dt><dd class="num">${pct(a.sc,1)} / ${pct(a.st,1)}</dd><dt>Mandal set on the map</dt><dd class="num">${a.sure!=null?pct(a.sure)+" of maps"+(a.seen!=null?` · ${a.seen}/${D.nmaps}`:""):(a.seen!=null?`${a.seen} of ${D.nmaps} maps`:"—")}</dd></dl>
     <div class="insight">${insightAC(a)}</div>
     <div class="sec-t">${esc(plab())} on this seat's area (shown map) · ${ELN[S.el]}</div>${sv.length?yrCards(sv,"Votes re-counted on the seat's mandals; range = same seat on other maps (boundary only)."):`<div class="muted">No usable votes for ${esc(plab())}.</div>`}
+    ${a.sets.length?`<div class="sec-t">Possible sets · click to compare</div>${a.sets.map((x,i)=>{const v=setVotes(a,x)[YRS.length-1].v;
+      return `<button class="setrow ${i===S.set?"on":""}" data-i="${i}"><span><b>Set ${i+1}</b>${x.codes===a.set?' <span class="tag map">on map</span>':""}<small>${pl(codeSet(x.codes).length,"mandal")} · ${lakh(setPeople(x,codeSet(x.codes)))}</small></span><span class="num"><b>${pct(x.p)}</b><small>${esc(plab())} ${String(YRS[YRS.length-1]).slice(2)}: ${v==null?"—":pct(v)}</small></span></button>`}).join("")}`:""}
     <div class="sec-t">Possible mandals · chance in this seat</div>${a.odds.slice(0,10).map(([c,pr,pp])=>bar(D.mandals[c]?D.mandals[c].n:c,pr,oddsCol(pr),pp>.05?"part sometimes":"")).join("")}
     ${a.odds.length>10?`<div class="muted" style="font-size:12px">+ ${a.odds.length-10} more (rare) — see below</div>`:""}`;
     $("toPc").onclick=e=>{e.preventDefault();selectPC(a.pc)};
+    el.querySelectorAll(".setrow").forEach(b=>{b.onclick=()=>{S.set=+b.dataset.i;render(false)};b.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set(codeSet(a.sets[+b.dataset.i].codes).map(x=>x.c));paint()};b.onmouseleave=()=>{S.hl=null;paint()}});
   }else if(S.pc){const p=PC[S.pc];const cv=combined([...inSetCodes()].map(c=>({c,part:false})),null);
     el.innerHTML=`<div class="eye">Lok Sabha seat ${p.no} · shown map</div><h2>${esc(p.n)}<span class="tag ${p.res}">${p.res==="GEN"?"General":p.res}</span></h2>
     <div class="muted" style="font-size:13px">${p.dist.map(d=>`${esc(d[0])} (${d[1]})`).join(" + ")}</div>
@@ -432,7 +450,7 @@ function panel(){const el=$("panel");
     <div class="insight">${insightPC(p)}</div>
     <div class="sec-t">${esc(plab())} on its area (shown map) · ${ELN[S.el]}</div>${yrCards(cv.map(x=>({y:x.y,v:x.v})),"Votes-weighted estimate from its mandals.")}
     <div class="sec-t">Assembly seats on the shown map</div><div class="chips">${p.acs.map(id=>{const a=D.acs[id];return `<button class="chipbtn" data-ac="${id}"><i style="background:${a.col}"></i>${esc(a.n)}${a.res!=="GEN"?` <small>${a.res}</small>`:""}</button>`}).join("")}</div>`;
-    el.querySelectorAll("[data-ac]").forEach(b=>{b.onclick=()=>selectAC(b.dataset.ac);b.onmouseenter=()=>{S.hl=new Set(codeSet(D.acs[b.dataset.ac].set).map(x=>x.c));paint()};b.onmouseleave=()=>{S.hl=null;paint()}});
+    el.querySelectorAll("[data-ac]").forEach(b=>{b.onclick=()=>selectAC(b.dataset.ac);b.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set(codeSet(D.acs[b.dataset.ac].set).map(x=>x.c));paint()};b.onmouseleave=()=>{S.hl=null;paint()}});
   }else{
     const bigG=[...D.pcs].sort((a,b)=>Math.abs(b.dev)-Math.abs(a.dev)).slice(0,5);
     el.innerHTML=`<div class="eye">How to use</div><h2>Pick a seat</h2>
@@ -451,13 +469,16 @@ function insightState(){const two=D.two?` Across ${D.two[2]} maps, ${D.two[0]}�
 function insightPC(p){const core=p.mo.filter(x=>x[1]>=.9).length,lik=p.mo.filter(x=>x[1]>=.5&&x[1]<.9).length,poss=p.mo.filter(x=>x[1]<.5).length;
   const join=p.ao.filter(([id,pr])=>!p.acs.includes(id)&&pr>=.2).length;
   const ms=majSummary([...inSetCodes()].map(c=>({c})));
-  return D.has_pc_odds?`<b>${core} mandals</b> are in this seat on 9 in 10 maps, <b>${lik}</b> more on most maps and <b>${poss}</b> only sometimes. ${join?`<b>${join}</b> Assembly seats of other Lok Sabha seats join it on at least 1 in 5 maps. `:""}On the shown map, ${esc(plab())} had a majority in all three elections in <b>${ms.n[3]}</b> of its ${inSetCodes().size} mandals and in none in <b>${ms.n[0]}</b>.`
+  return D.has_pc_odds?`<b>${pl(core,"mandal")}</b> ${core===1?"is":"are"} in this seat on 9 in 10 maps, <b>${lik}</b> more on most maps and <b>${poss}</b> only sometimes. ${join?`<b>${join}</b> Assembly seats of other Lok Sabha seats join it on at least 1 in 5 maps. `:""}On the shown map, ${esc(plab())} had a majority in all three elections in <b>${ms.n[3]}</b> of its ${inSetCodes().size} mandals and in none in <b>${ms.n[0]}</b>.`
    :`On the shown map it has ${inSetCodes().size} mandals; ${esc(plab())} had a majority in all three elections in <b>${ms.n[3]}</b> and in none in <b>${ms.n[0]}</b>. (Rebuild the mandals step for the possible mandals across maps.)`}
 function insightAC(a){const s=a.sets,top=s[0];if(!top)return "No mandal sets for this seat yet.";
+  const ly=YRS[YRS.length-1],vs=s.map(x=>setVotes(a,x)[YRS.length-1].v).filter(v=>v!=null);
+  const cmpTxt=vs.length>1?` Across the sets, ${esc(plab())}'s ${ly} share ranges <b>${pct(Math.min(...vs))}–${pct(Math.max(...vs))}</b>`+
+    (setVotes(a,top)[YRS.length-1].v!=null&&setVotes(a,s[1])[YRS.length-1].v!=null?`; the most likely set is <b>${((setVotes(a,top)[YRS.length-1].v-setVotes(a,s[1])[YRS.length-1].v)*100>=0?"+":"")+((setVotes(a,top)[YRS.length-1].v-setVotes(a,s[1])[YRS.length-1].v)*100).toFixed(1)} pts</b> vs the next.`:"."):"";
   const core=a.odds.filter(o=>o[1]>=.9).map(o=>D.mandals[o[0]]?D.mandals[o[0]].n:o[0]);
   const on=a.sets.findIndex(x=>x.codes===a.set);
   return `<b>${s.length} possible set${s.length===1?"":"s"}</b>; the most likely is on <b>${pct(top.p)}</b> of maps${s[1]?`, the next on ${pct(s[1].p)}`:""}. `+
-    (core.length?`Always in it: <b>${esc(core.slice(0,4).join(", "))}${core.length>4?" …":""}</b>. `:"")+(on>0?`The shown map uses set ${on+1}, not the most likely one.`:on===0?"The shown map uses the most likely set.":"")}
+    (core.length?`Always in it: <b>${esc(core.slice(0,4).join(", "))}${core.length>4?" …":""}</b>. `:"")+(on>0?`The shown map uses set ${on+1}, not the most likely one.`:on===0?"The shown map uses the most likely set.":"")+cmpTxt}
 
 /* ---------------- detail sections ---------------- */
 function mini(codesAll,setCodes,h){const b=bboxOf(codesAll);const pad=.06,w=b[2]-b[0],hh=b[3]-b[1];
@@ -488,7 +509,8 @@ function detailAC(){const a=D.acs[S.ac];const all=a.odds.map(o=>o[0]);if(!all.le
     <div class="sets">${cards||'<div class="empty card">No sets yet — run the mandals step.</div>'}</div></div>
    <div class="section" id="detailRest"><div class="hd"><div><h3>Set ${S.set+1} in detail</h3><p>Every mandal in this combination, its people and ${esc(plab())}'s ${ELN[S.el]} vote share. * = mostly the constituency's average (booths could not be placed in the mandal).</p></div></div>
     <div class="strip">${[[pct(s?s.p:null),"chance (guideline-weighted)"],[s?`${s.maps} / ${D.nmaps}`:"—","maps with this exact set"],[fmt(pp),"people (2011)"],[sgn(pp/D.idealac-1),`vs average ${fmt(D.idealac)}`],
-      [`${ms.n[3]} / ${cs.length}`,`mandals with a ${esc(plab())} majority all 3 times`]].concat(cv.map(x=>[x.v==null?"—":pct(x.v),`${esc(plab())} ${x.y} on the set${x.exact?" (seat re-count)":" (estimate)"}`])).map(([b,t])=>`<div class="card"><b class="num">${b}</b><span>${t}</span></div>`).join("")}</div>
+      [`${ms.n[3]} / ${cs.length}`,`mandals with a ${esc(plab())} majority all 3 times`],
+      [cv.map(x=>x.v==null?"—":pct(x.v)).join(" · "),`${esc(plab())} ${YRS.join(" · ")} on the set${cv.some(x=>x.exact)?" (seat re-count)":" (estimate)"}`]].map(([b,t])=>`<div class="card"><b class="num">${b}</b><span>${t}</span></div>`).join("")}</div>
     <div class="card tw"><table><thead><tr><th>Mandal</th><th>District</th><th class="n">People (2011)</th><th class="n">In this seat</th><th class="n">Chance in seat</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}<th>Majorities</th></tr></thead><tbody>${rows}</tbody>
     <tfoot><tr><td>Set ${S.set+1} total</td><td></td><td class="n">${fmt(pp)}</td><td></td><td></td>${cv.map(x=>`<td class="n">${x.v==null?"—":pct(x.v)}</td>`).join("")}<td>${ms.n[3]} all-three</td></tr></tfoot></table></div>
     <div class="section"><div class="hd"><div><h3>Compare all sets</h3><p>Same seat, every possible combination: how likely, how big, and how ${esc(plab())} did on it. The set on the map uses the seat's own vote re-count; other sets are votes-weighted estimates from their mandals (split mandals by their share in the seat).</p></div></div>
@@ -496,9 +518,11 @@ function detailAC(){const a=D.acs[S.ac];const all=a.odds.map(o=>o[0]);if(!all.le
 function detailPC(){const p=PC[S.pc];const IN=inSetCodes();
   const tiers=[[.9,1.01,"In it on 9 in 10 maps or more"],[.5,.9,"In it on most maps"],[0,.5,"Can join (less than half the maps)"]];
   const mo=p.mo.length?p.mo:[...IN].map(c=>[c,1,0,D.nmaps]);
+  const chip=([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`;
   const tierHtml=tiers.map(([lo,hi,t])=>{const xs=mo.filter(x=>x[1]>=lo&&x[1]<hi);if(!xs.length)return"";
-    return `<div class="tier"><h4>${t} <span>· ${xs.length} mandals</span></h4><div class="chips">${xs.map(([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`).join("")}</div></div>`}).join("");
-  const rows=mo.map(([c,pr,pp,maps])=>{const m=D.mandals[c]||{n:c,pop:0,d:""};const a=D.acs[m.ac];
+    if(xs.length>24)return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.slice(0,20).map(chip).join("")}</div><details style="margin-top:6px"><summary class="muted" style="cursor:pointer">Show all ${xs.length}</summary><div class="chips" style="margin-top:6px">${xs.slice(20).map(chip).join("")}</div></details></div>`;
+    return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.map(([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`).join("")}</div></div>`}).join("");
+  const rows=mo.slice(0,S.allRows?9999:30).map(([c,pr,pp,maps])=>{const m=D.mandals[c]||{n:c,pop:0,d:""};const a=D.acs[m.ac];
     return `<tr class="r" data-m="${c}"><td><b>${esc(m.n)}</b></td><td>${esc(m.d)}</td><td class="n">${fmt(m.pop)}</td><td class="n"><span class="cell" style="background:${oddsCol(pr)};color:${textOn(oddsCol(pr))}">${pct(pr)}</span></td><td>${IN.has(c)?`${esc(a?a.n:"")}`:'<span class="muted">other seat</span>'}</td>${YRS.map(y=>`<td class="n">${shareCell(c,y)}</td>`).join("")}<td>${majCells(c)}</td></tr>`}).join("");
   const accards=p.acs.map(id=>{const a=D.acs[id];const cs=codeSet(a.set);const sv=((a.votes[S.party]||{})[S.el]||[]);
     return `<div class="card accard" data-ac="${id}" tabindex="0" role="button"><div class="row"><b>${esc(a.n)}</b><span class="tag ${a.res}">${a.res==="GEN"?"General":a.res}</span></div>
@@ -511,7 +535,7 @@ function detailPC(){const p=PC[S.pc];const IN=inSetCodes();
     <div class="grid2">${accards}</div>
     ${others.length?`<div class="card" style="padding:10px 14px;margin-top:10px"><div class="sec-t" style="margin-top:0">Assembly seats that can also join it (other Lok Sabha seats on the shown map)</div><div class="chips">${others.map(([id,pr])=>`<button class="chipbtn" data-ac="${id}"><i style="background:${oddsCol(pr)}"></i>${esc(D.acs[id].n)} <small>${pct(pr)} · now in LS ${D.acs[id].pc}</small></button>`).join("")}</div></div>`:""}</div>
    <div class="section" id="detailRest"><div class="hd"><div><h3>Every possible mandal, with ${esc(plab())}'s results</h3><p>${ELN[S.el]} vote share per year; * = mostly the constituency's average.</p></div></div>
-    <div class="card tw"><table><thead><tr><th>Mandal</th><th>District</th><th class="n">People</th><th class="n">Chance</th><th>On the shown map</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}<th>Majorities</th></tr></thead><tbody>${rows}</tbody></table></div></div>`}
+    <div class="card tw"><table><thead><tr><th>Mandal</th><th>District</th><th class="n">People</th><th class="n">Chance</th><th>On the shown map</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}<th>Majorities</th></tr></thead><tbody>${rows}</tbody></table></div>${mo.length>30&&!S.allRows?`<button class="chipbtn" id="allRows" style="margin-top:8px">Show all ${mo.length} mandals</button>`:""}</div>`}
 function detailState(){
   const rows=D.pcs.map(p=>{const cs=Object.entries(D.mandals).filter(([c,m])=>m.pc===p.no).map(([c])=>({c,part:false}));const cv=combined(cs,null);
     return `<tr class="r" data-pc="${p.no}" tabindex="0"><td class="n">${p.no}</td><td><b>${esc(p.n)}</b></td><td><span class="tag ${p.res}" style="margin:0">${p.res==="GEN"?"General":p.res}</span></td><td class="n">${fmt(p.pop)}</td><td class="n" style="color:${Math.abs(p.dev)>U.pctol?"var(--bad)":""}">${sgn(p.dev)}</td><td class="n">${pct(p.sc,1)}</td><td class="n">${pct(p.st,1)}</td><td class="wrap" style="min-width:180px">${p.dist.map(d=>`${esc(d[0])} (${d[1]})`).join(" + ")}</td><td class="n">${p.same?`${p.same[0]}/${p.same[1]}`:"—"}</td>${cv.map(x=>`<td class="n">${x.v==null?"—":`<span class="cell" style="background:${shareCol(x.v)};color:${textOn(shareCol(x.v))}">${pct(x.v)}</span>`}</td>`).join("")}</tr>`}).join("");
@@ -524,15 +548,16 @@ function detailState(){
    <div class="section" id="detailRest"><div class="hd"><div><h3>All ${D.pcs.length} Lok Sabha seats</h3><p>Shown map. Click a row to explore it. Last columns: ${esc(plab())} ${ELN[S.el]} share on the seat's area (votes-weighted estimate).</p></div></div>
     <div class="card tw"><table><thead><tr><th class="n">#</th><th>Seat (our name)</th><th>Reservation</th><th class="n">People</th><th class="n">vs avg</th><th class="n">SC %</th><th class="n">ST %</th><th>Districts (Assembly seats)</th><th class="n">Same districts</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></div>`}
 function detail(){const el=$("detail");el.innerHTML=S.ac?detailAC():S.pc?detailPC():detailState();
+  const ar=$("allRows");if(ar)ar.onclick=()=>{S.allRows=true;detail()};
   el.querySelectorAll(".setcard").forEach(c=>{const go=()=>{S.set=+c.dataset.i;render(false)};c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}};
-    c.onmouseenter=()=>{S.hl=new Set(codeSet(D.acs[S.ac].sets[+c.dataset.i].codes).map(x=>x.c));paint()};c.onmouseleave=()=>{S.hl=null;paint()}});
-  el.querySelectorAll("tr.r[data-i]").forEach(r=>r.onclick=()=>{S.set=+r.dataset.i;render(false)});
-  el.querySelectorAll("[data-ac]").forEach(c=>{const go=()=>selectAC(c.dataset.ac);c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter")go()};
-    c.onmouseenter=()=>{S.hl=new Set(codeSet(D.acs[c.dataset.ac].set).map(x=>x.c));paint()};c.onmouseleave=()=>{S.hl=null;paint()}});
+    c.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set(codeSet(D.acs[S.ac].sets[+c.dataset.i].codes).map(x=>x.c));paint()};c.onmouseleave=()=>{S.hl=null;paint()}});
+  el.querySelectorAll("tr.r[data-i]").forEach(r=>{r.tabIndex=0;const go=()=>{S.set=+r.dataset.i;render(false)};r.onclick=go;r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
+  el.querySelectorAll("[data-ac]").forEach(c=>{const go=()=>selectAC(c.dataset.ac,true,true);c.onclick=go;c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}};
+    c.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set(codeSet(D.acs[c.dataset.ac].set).map(x=>x.c));paint()};c.onmouseleave=()=>{S.hl=null;paint()}});
   el.querySelectorAll("[data-pc]").forEach(r=>{const go=()=>{selectPC(+r.dataset.pc);scrollTop()};r.onclick=go;r.onkeydown=e=>{if(e.key==="Enter")go()}});
-  el.querySelectorAll("[data-m]").forEach(r=>{r.onmouseenter=()=>{S.hl=new Set([r.dataset.m]);paint()};r.onmouseleave=()=>{S.hl=null;paint()};
+  el.querySelectorAll("[data-m]").forEach(r=>{r.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set([r.dataset.m]);paint()};r.onmouseleave=()=>{S.hl=null;paint()};
     r.onclick=()=>{const m=D.mandals[r.dataset.m];if(m){zoomTo(fitBox(m.bb,.8))}}});
-  el.querySelectorAll("tr.r[data-c]").forEach(r=>{r.onmouseenter=()=>{S.hl=new Set([r.dataset.c]);paint()};r.onmouseleave=()=>{S.hl=null;paint()}});
+  el.querySelectorAll("tr.r[data-c]").forEach(r=>{r.onmouseenter=()=>{if(performance.now()<QUIET)return;S.hl=new Set([r.dataset.c]);paint()};r.onmouseleave=()=>{S.hl=null;paint()}});
 }
 function scrollTop(){try{const f=window.frameElement;if(f){const r=f.getBoundingClientRect();window.parent.scrollBy({top:r.top-10,behavior:"smooth"})}else window.scrollTo({top:0,behavior:"smooth"})}catch(e){}}
 
@@ -574,13 +599,14 @@ function step(d){if(S.ac){const n=D.acs[S.ac].sets.length;if(n){S.set=(S.set+d+n
   else if(S.pc){const i=D.pcs.findIndex(p=>p.no===S.pc);selectPC(D.pcs[(i+d+D.pcs.length)%D.pcs.length].no)}
   else selectPC(D.pcs[d>0?0:D.pcs.length-1].no)}
 $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
-function present(on){document.body.classList.toggle("present",on);$("present").querySelector("span").textContent=on?"Exit":"Present";
+function present(on){document.body.classList.toggle("present",on);document.body.classList.remove("fs");$("present").querySelector("span").textContent=on?"Exit":"Present";
   try{const f=window.frameElement;if(on){(f||document.documentElement).requestFullscreen?.()}else if(document.fullscreenElement||window.parent.document.fullscreenElement){(document.exitFullscreen?document:window.parent.document).exitFullscreen?.()}}catch(e){}
-  setTimeout(()=>{fitSel();fit()},250)}
+  setTimeout(()=>{try{if(on&&(document.fullscreenElement||window.parent.document.fullscreenElement))document.body.classList.add("fs")}catch(e){}fitSel();fit()},350)}
 $("present").onclick=()=>present(!document.body.classList.contains("present"));
-document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT"||e.ctrlKey||e.metaKey||e.altKey)return;
+  const free=document.body.classList.contains("present")||e.target===document.body;
   if(e.key==="Escape"){if(document.body.classList.contains("present"))present(false);else upSel()}
-  else if(e.key==="ArrowRight")step(1);else if(e.key==="ArrowLeft")step(-1);else if(e.key==="p"||e.key==="P")present(!document.body.classList.contains("present"))});
+  else if(e.key==="ArrowRight"&&free)step(1);else if(e.key==="ArrowLeft"&&free)step(-1);else if((e.key==="p"||e.key==="P")&&free)present(!document.body.classList.contains("present"))});
 try{window.parent.document.addEventListener("fullscreenchange",()=>{if(!window.parent.document.fullscreenElement&&document.body.classList.contains("present"))present(false)})}catch(e){}
 
 /* ---------------- notes ---------------- */
@@ -593,7 +619,8 @@ $("notes").innerHTML=[
 ].map(x=>`<li>${x}</li>`).join("");
 
 /* ---------------- render + frame height ---------------- */
-function render(fit){toolbar();head();panel();detail();paint();if(fit)fitSel();fitFrame()}
+let QUIET=0;
+function render(fit){S.hl=null;QUIET=performance.now()+350;toolbar();head();panel();detail();paint();if(fit)fitSel();fitFrame()}
 function fitFrame(){try{const f=window.frameElement;if(f&&!document.body.classList.contains("present"))f.style.height=(document.documentElement.scrollHeight+6)+"px"}catch(e){}}
 const fit=fitFrame;new ResizeObserver(fitFrame).observe(document.body);
 addEventListener("resize",()=>labels());
