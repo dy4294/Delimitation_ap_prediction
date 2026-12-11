@@ -329,10 +329,29 @@ my_combos = combos_d[combos_d["ac_id"] == seat_pick].sort_values("option") if le
 COMBO_KEY = f"combo_pick_{seat_pick}"
 opt = st.session_state.get(COMBO_KEY)
 combo_set = set()
+shown_set_ = (seat_by_id.loc[seat_pick].get("shown_set") if seat_pick in seat_by_id.index and "shown_set" in seat_by_id
+              else None)
+shown_row = my_combos[my_combos["mandal_codes"] == shown_set_] if len(my_combos) else pd.DataFrame()
 if len(my_combos):
     if opt not in list(my_combos["option"]):
-        opt = int(my_combos["option"].iloc[0])
-    combo_set = {m.rstrip("*") for m in my_combos.loc[my_combos["option"] == opt, "mandal_codes"].iloc[0].split(";")}
+        opt = int(shown_row["option"].iloc[0]) if len(shown_row) else int(my_combos["option"].iloc[0])
+        st.session_state[COMBO_KEY] = opt
+    codes_ = my_combos.loc[my_combos["option"] == opt, "mandal_codes"].iloc[0]
+    if codes_ != shown_set_:                       # the map's own set is already outlined in blue
+        combo_set = {m.rstrip("*") for m in codes_.split(";")}
+
+
+def sure_text(sid) -> str:
+    """One number for 'how often is this exact set of mandals a seat': the guideline-weighted chance of the set on the
+    map (same figure as the option list), with the raw count beside it."""
+    r = seat_by_id.loc[sid]
+    seen_, w_ = r.get("maps_with_grouping"), r.get("p_grouping_sop")
+    if sid == seat_pick and len(shown_row) and "p_sop" in shown_row:
+        w_ = float(shown_row["p_sop"].iloc[0])
+    if w_ is None or pd.isna(w_):
+        return f"{int(seen_)} of {n_maps} maps" if not pd.isna(seen_) and n_maps else "—"
+    return f"{w_:.0%} of maps (guideline-weighted)" + (f" · seen in {int(seen_)} of {n_maps}"
+                                                        if not pd.isna(seen_) and n_maps else "")
 
 
 def odds_class(p) -> int:
@@ -406,7 +425,7 @@ def times_line(m):
     return f"First in {int(w)} of {int(y)} · over 50% in {int(mj)} of {int(y)}{few}{close}"
 
 
-if rec_by is not None:
+if rec_by is not None and mode != "New seats":
     areas["line1"] = areas["mandal_code"].map(lambda m: f"{plab(party)} ({election}) {fmt_shares(m)}")
     areas["line2"] = areas["mandal_code"].map(times_line)
     areas["quality"] = areas["mandal_code"].map(lambda m: "Dotted: mostly the constituency average, not mandal "
@@ -648,9 +667,7 @@ def story_line() -> str:
         s_ = seat_by_id.loc[seat_pick]
         src = comes_from(seat_pick, 2)
         frm = " and ".join(f"<b>{n}</b> ({sh:.0%})" for n, sh in src)
-        seen_ = s_.get("maps_with_grouping")
-        sure = (f"This exact set of mandals is a seat in <b>{int(seen_)} of {n_maps}</b> maps."
-                if not pd.isna(seen_) and n_maps else "")
+        sure = f"This set of mandals forms the seat in <b>{sure_text(seat_pick)}</b>."
         return (f"<b>{labels.get(seat_pick, seat_pick).split(' (')[0]}</b> · {int(s_['population']) / 1000:,.0f}k "
                 f"people" + (f", mostly from today's {frm}" if frm else "") + f". {sure}")
     if code:
@@ -683,12 +700,12 @@ with left:
         if foot:
             st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=530 if not code else 505, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=470 if not code else 450, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=530 if not code else 505)
+            st.pydeck_chart(deck, height=470 if not code else 450)
 
 with right:
-    with st.container(border=True, key="card_panel", height=596):
+    with st.container(border=True, key="card_panel", height=540):
         if seat_pick != "—" and seat_pick in seat_by_id.index:
             s = seat_by_id.loc[seat_pick]
             cat, k, tot = reserved_odds(s)
@@ -700,9 +717,7 @@ with right:
             rows = [("Lok Sabha seat (simulated)", f"No. {int(s['pc_no'])}" if not pd.isna(s.get("pc_no")) else "—"),
                     ("People (2011)", f"{int(s['population']):,}"),
                     ("vs average seat", f"{s['deviation']:+.1%}" if not pd.isna(s.get("deviation")) else "—"),
-                    ("This mandal set forms a seat in", (f"{int(seen)} of {n_maps} maps" if not pd.isna(seen) and n_maps
-                     else f"{s['p_grouping']:.0%} of maps") + (f" · {s['p_grouping_sop']:.0%} weighted"
-                                                                if not pd.isna(s.get("p_grouping_sop")) else ""))]
+                    ("This mandal set forms the seat in", sure_text(seat_pick))]
             if cat in ("SC", "ST"):
                 rows.insert(1, (f"Area reserved {cat} in", odds))
             elif s.get("maps_total"):
@@ -715,7 +730,7 @@ with right:
                             unsafe_allow_html=True)
             st.markdown("<div class='ta-label' style='margin-top:10px'>Key facts</div>" + theme.kv_html(rows),
                         unsafe_allow_html=True)
-            if party and D.has("predicted_seat_votes"):
+            if party and mode != "New seats" and D.has("predicted_seat_votes"):
                 allv = D.rows("predicted_seat_votes", scenario, ac_id=seat_pick, party=party, election=election)
                 if len(allv):
                     vrows = []
@@ -726,9 +741,11 @@ with right:
                                    if not quick and not pd.isna(r.share_p05) else "")
                             vrows.append((str(int(r.year)), f"<b>{r.share:.0%}</b>{rng}"))
                         else:
-                            cov = getattr(r, "coverage", None)
-                            why = ("too few votes" if cov is not None and not pd.isna(cov)
-                                   and cov < float(VQ.get("min_seat_coverage", 0.8)) else "not on ballot / no data")
+                            cov_ = getattr(r, "coverage", None)
+                            why = ("too few votes" if cov_ is not None and not pd.isna(cov_)
+                                   and cov_ < float(VQ.get("min_seat_coverage", 0.8))
+                                   else "not on the ballot" if cov_ is not None and not pd.isna(cov_)
+                                   else "no usable data")
                             vrows.append((str(int(r.year)), f"<span style='color:#667085'>{why}</span>"))
                     st.markdown(f"<div class='ta-label' style='margin-top:10px'>2 · Past votes on this area: "
                                 f"{plab(party)} share, {election}</div>" + theme.kv_html(vrows),
@@ -763,7 +780,7 @@ with right:
                 bars = "".join(theme.bar_html(mnames.get(m, m).title(), round(100 * p), 100, OPAL[odds_class(p)],
                                               "%") for m, p in srt_[:12])
                 sz = sizes_d[sizes_d["ac_id"] == seat_pick].sort_values("n_mandals") if len(sizes_d) else sizes_d
-                sz_txt = " · ".join(f"{int(r.n_mandals)} mandals: {getattr(r, 'p_sop', r.p):.0%}" for r in sz.itertuples())
+                sz_txt = " · ".join(f"{int(r.n_mandals)} mandal{'' if int(r.n_mandals) == 1 else 's'}: {getattr(r, 'p_sop', r.p):.0%}" for r in sz.itertuples())
                 opts_box.markdown(f"<div class='ta-label' style='margin-top:12px'>Chance of each mandal being in it</div>"
                             f"{bars}" +
                             (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
@@ -783,6 +800,14 @@ with right:
                         f"<div class='ta-card-title'>{pick}</div>", unsafe_allow_html=True)
             st.markdown(theme.kv_html([("New assembly seats", f"{len(seats)}"), ("Mandals", f"{len(mand)}")]),
                         unsafe_allow_html=True)
+            if not code and len(ctn):
+                gain = sorted(((SHORT.get(n, n), int((all_seats["ac_id"].str.rsplit("-", n=1).str[0] == c).sum()),
+                                _today_seats(c)) for n, c in names.items()), key=lambda x: (-(x[1] - x[2]), x[0]))
+                top = max(g[1] for g in gain) or 1
+                st.markdown("<div class='ta-label' style='margin-top:10px'>Seats per district: about today → new "
+                            "(most gain first)</div>" +
+                            "".join(theme.bar_html(f"{n} {t}→", k, top, "#465fff", "") for n, k, t in gain),
+                            unsafe_allow_html=True)
             st.caption("Click the map or search to select a seat.")
             if code and len(seats):
                 with st.expander(f"All {len(seats)} seats on the shown map", expanded=False):
@@ -909,9 +934,18 @@ with tab_m:
 with tab_ac:
     if not code:
         st.info("Search a current constituency above, or pick a district under **Area**.")
+    elif not sel_ac and seat_pick != "—":
+        src_all = comes_from(seat_pick, top=20)
+        st.markdown(f"#### {labels.get(seat_pick, seat_pick).split(' (')[0]}: where its people live today")
+        st.dataframe(pd.DataFrame({"Today's constituency": [n for n, _ in src_all],
+                                   "Share of the new seat": [100 * sh for _, sh in src_all]}),
+                     hide_index=True, width="stretch", column_config={
+                         "Share of the new seat": st.column_config.ProgressColumn(format="%.0f%%", min_value=0,
+                                                                                  max_value=100)})
+        st.caption("Search a current constituency above (e.g. Gurazala) to see the other direction: where its "
+                   "people move to.")
     elif not sel_ac:
-        st.info("Pick a current constituency (2008) in the panel, or search above, to see which new seats its "
-                "people move to.")
+        st.info("Search a current constituency above (e.g. Gurazala) to see which new seats its people move to.")
     else:
         moves, city = D.moves_of(scenario, sel_ac)
         st.markdown(f"#### {ac_text(sel_ac)} today → new seats on the illustrative map")
