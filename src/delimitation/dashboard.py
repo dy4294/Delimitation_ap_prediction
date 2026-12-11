@@ -180,22 +180,27 @@ class DashboardData:
     def predicted_mandals(self, scenario: str, district_code: str) -> pd.DataFrame:
         return self.rows("predicted_mandals", scenario, district_code=district_code)
 
-    def seat_votes(self, scenario: str, district_code: str, party: str, year: int) -> pd.DataFrame:
-        return self.rows("predicted_seat_votes", scenario, district_code=district_code, party=party, year=int(year))
+    def seat_votes(self, scenario: str, district_code: str, party: str, year: int,
+                   election: str = "Assembly") -> pd.DataFrame:
+        return self.rows("predicted_seat_votes", scenario, district_code=district_code, party=party, year=int(year),
+                         election=election)
 
-    def vote_options(self, scenario: str) -> tuple[list[str], list[int]]:
-        """Parties and years available in predicted_seat_votes (empty if votes were not imported)."""
+    def vote_options(self, scenario: str) -> tuple[list[str], list[tuple[int, str]]]:
+        """Parties and (year, election) pairs in predicted_seat_votes, latest first (empty if no votes imported)."""
         if not self.has("predicted_seat_votes"):
             return [], []
-        r = self._q("SELECT DISTINCT party, year FROM gold.predicted_seat_votes WHERE scenario_id = ?", (scenario,))
-        return sorted(r["party"].unique()), sorted((int(y) for y in r["year"].unique()), reverse=True)
+        r = self._q("SELECT DISTINCT party, year, election FROM gold.predicted_seat_votes WHERE scenario_id = ?",
+                    (scenario,))
+        el = sorted({(int(y), str(e)) for y, e in zip(r["year"], r["election"])}, key=lambda t: (-t[0], t[1]))
+        return sorted(r["party"].unique()), el
 
-    def mandal_votes(self, district_code: str, year: int) -> pd.DataFrame:
-        """silver.mandal_votes for one district (district_code 'LGD-519' or 519) and year."""
+    def mandal_votes(self, district_code: str, year: int, election: str = "Assembly") -> pd.DataFrame:
+        """silver.mandal_votes for one district (district_code 'LGD-519' or 519), year and election."""
         if "silver.mandal_votes" not in self.tables:
             return pd.DataFrame()
         code = int(str(district_code).replace("LGD-", ""))
-        return self._q("SELECT * FROM silver.mandal_votes WHERE district_code = ? AND year = ?", (code, int(year)))
+        return self._q("SELECT * FROM silver.mandal_votes WHERE district_code = ? AND year = ? AND election = ?",
+                       (code, int(year), election))
 
     def headline(self, scenario: str) -> dict:
         """The few numbers on the home page. Missing pieces are None, never guessed."""

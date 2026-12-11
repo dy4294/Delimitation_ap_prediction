@@ -138,3 +138,13 @@ The command prints, per year, the % of valid votes placed by each method; check 
 Graph note: detached pieces of a mandal are linked to its main body (`graph_edges.kind = MANDAL_LINK`, rule
 `boundary_rules.link_detached_mandal_pieces`): 171 pieces, 1.1% of people, median 1.5 km. Re-run
 `--ingest-boundaries` to add them.
+
+## Poll results workbook (received 2026-12-11)
+`Total_Results.xlsx` (sheets: Party totals, Booth votes, Constituency Profile, Profile Summary, Status Rules), kept
+unchanged in `data/bronze/results/`. 148,156 booth rows: 2014 Assembly (156 ACs) + Lok Sabha, 2019 Assembly
+(150 ACs) + Lok Sabha, 2024 Lok Sabha; booth votes cover about 60-70% of official valid votes. Party totals: every
+AC / PC for 2014, 2019, 2024 Assembly and Lok Sabha (incl. postal votes). `delim --ingest-results <xlsx>` writes
+silver results_booths, results_totals, results_qa, results_qa_ls_segments, booth_mandal, mandal_votes; the
+manifest lists every constituency and segment left out and why. Known source issues: party columns swapped in some
+constituencies' booth rows; Kaikalur 2014 total has YSRCP under "All other parties"; 2019/2024 rows mostly lack a
+verified village or mandal.

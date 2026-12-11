@@ -124,6 +124,7 @@ def mandal_votes(booth_votes: pd.DataFrame, booth_mandal: pd.DataFrame, parties:
     out = x.groupby(["year", "mandal_2011_code"])[cols].sum()
     out["booths"] = x.groupby(["year", "mandal_2011_code"])["weight"].sum()
     out = out.reset_index().rename(columns={"mandal_2011_code": "mandal_code"})
+    out.insert(1, "election", "Assembly")                  # Form-20 workbooks are assembly results
     for p in cols[:-1]:
         out[f"share_{p}"] = out[p] / out["valid_votes"].where(out["valid_votes"] > 0)
     return out.merge(cm.rename(columns={"mandal_2011_code": "mandal_code"})[["mandal_code", "mandal_name",

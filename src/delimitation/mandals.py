@@ -144,14 +144,16 @@ def seat_keys(am: pd.DataFrame, ms: pd.DataFrame) -> pd.DataFrame:
 
 def seat_votes(am: pd.DataFrame, mv: pd.DataFrame, parties: list[str]) -> pd.DataFrame:
     """Past votes per map and seat: each mandal's votes shared over its pieces by estimated adults (elector proxy).
-    Returns map_no, ac_id, year, valid_votes, <parties>, share_<party>."""
+    Returns map_no, ac_id, year, election, valid_votes, <parties>, share_<party>."""
     cols = [p for p in parties if p in mv.columns] + ["OTHER_PARTIES", "valid_votes"]
+    if "election" not in mv.columns:
+        mv = mv.assign(election="Assembly")
     w = am[["map_no", "ac_id", "mandal_code", "adults"]].copy()
     w["w"] = w["adults"] / w.groupby(["map_no", "mandal_code"])["adults"].transform("sum").where(lambda s: s > 0)
-    x = w.dropna(subset=["w"]).merge(mv[["year", "mandal_code"] + cols], on="mandal_code")
+    x = w.dropna(subset=["w"]).merge(mv[["year", "election", "mandal_code"] + cols], on="mandal_code")
     for c in cols:
         x[c] = x[c] * x["w"]
-    out = x.groupby(["map_no", "ac_id", "year"])[cols].sum().reset_index()
+    out = x.groupby(["map_no", "ac_id", "year", "election"])[cols].sum().reset_index()
     for p in cols[:-1]:
         out[f"share_{p}"] = out[p] / out["valid_votes"].where(out["valid_votes"] > 0)
     return out
@@ -186,13 +188,14 @@ def predicted_seat_votes(sv: pd.DataFrame, pred: pd.DataFrame, ms: pd.DataFrame,
     maps (share of the seat that holds the predicted seat's largest mandal on each map)."""
     shares = [c for c in sv.columns if c.startswith("share_")]
     on_rep = pred[["district_code", "map_no", "ac_id", "anchor"]].merge(sv, on=["map_no", "ac_id"])
-    long = on_rep.melt(id_vars=["district_code", "ac_id", "anchor", "year", "valid_votes"], value_vars=shares,
-                       var_name="party", value_name="share")
+    long = on_rep.melt(id_vars=["district_code", "ac_id", "anchor", "year", "election", "valid_votes"],
+                       value_vars=shares, var_name="party", value_name="share")
     anchor_seat = ms[["map_no", "mandal_code", "ac_id"]].rename(columns={"mandal_code": "anchor", "ac_id": "seat_m"})
     across = (pred[["ac_id", "anchor"]].merge(anchor_seat, on="anchor")
               .merge(sv.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"]))
-    across = across.melt(id_vars=["ac_id", "year"], value_vars=shares, var_name="party", value_name="s")
-    rng = across.groupby(["ac_id", "year", "party"])["s"].agg(share_p05=p05, share_p95=p95, share_mean="mean")
-    out = long.merge(rng.reset_index(), on=["ac_id", "year", "party"], how="left")
+    across = across.melt(id_vars=["ac_id", "year", "election"], value_vars=shares, var_name="party", value_name="s")
+    rng = across.groupby(["ac_id", "year", "election", "party"])["s"].agg(share_p05=p05, share_p95=p95,
+                                                                           share_mean="mean")
+    out = long.merge(rng.reset_index(), on=["ac_id", "year", "election", "party"], how="left")
     out["party"] = out["party"].str.replace("share_", "", regex=False)
     return out.drop(columns=["anchor"])

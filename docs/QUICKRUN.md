@@ -11,7 +11,8 @@ from the ensemble step (≈3.5 h on one core, less with more cores).
 |---|---|---|
 | Census village kit | `-CensusKit <...>\AP_Census2011_build_kit\src` | the kit's `raw\` workbook is used for the mandal step automatically |
 | Boundaries | `-Boundaries "<...>\STATES\ANDHRA PRADESH"` | `git clone --depth 1 --filter=blob:none --sparse https://github.com/datta07/INDIAN-SHAPEFILES.git` then `git sparse-checkout set "STATES/ANDHRA PRADESH"`, or the AP_boundaries kit |
-| Form-20 booth workbooks 2014/2019/2024 | `-Form20 <folder>` (optional) | without them the maps are built but seats are not coloured by votes |
+| Poll results workbook `Total_Results.xlsx` | `-Results <path>` (optional) | votes by mandal for 2014/2019/2024; without it the maps are built but not coloured by votes |
+| (older) Form-20 booth workbooks | `-Form20 <folder>` (optional) | only if you have no results workbook |
 | LGD tables + census reference (.rda) | nothing | downloaded automatically into `data\bronze` the first time (ramSeraph/opendata `lgd-parquet-latest`; saketlab/censusindia); `-NoDownload` to forbid |
 
 ## 1. Run

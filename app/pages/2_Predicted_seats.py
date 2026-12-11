@@ -36,16 +36,19 @@ if dist.empty or not D.has("predicted_seats"):
     st.stop()
 
 names = dict(zip(dist["district_name"], dist["district_code"]))
-parties, years = D.vote_options(scenario)
+parties, elections = D.vote_options(scenario)
 with st.sidebar:
     pick = st.selectbox("District", list(names), key="district")
     if parties:
         default = dash.get("default_party", parties[0])
         party = st.selectbox("Colour by party", parties, index=parties.index(default) if default in parties else 0,
                              key="party")
-        year = st.selectbox("Election", years, key="vote_year")
+        el = st.selectbox("Election", elections, format_func=lambda t: f"{t[0]} {t[1]}", key="vote_election")
+        year, election = el
+        if election != "Assembly":
+            st.caption("Lok Sabha votes counted by assembly segment (booths of the same polling stations).")
     else:
-        party = year = None
+        party = year = election = None
 code = names[pick]
 src = D.latest(scenario).get("mandals")
 
@@ -53,7 +56,8 @@ seats = D.predicted_seats(scenario, code)
 if seats.empty:
     st.warning("No predicted seats for this district.")
     st.stop()
-votes = D.seat_votes(scenario, code, party, year) if party else seats.iloc[:0]
+votes = D.seat_votes(scenario, code, party, year, election) if party else seats.iloc[:0]
+label = f"{year} {election}" if party else ""
 
 # ---------------------------------------------------------------- headline
 k = st.columns(5)
@@ -74,7 +78,7 @@ t["p_grouping"] = t["p_grouping"] * 100
 share_col = None
 if party and len(votes):
     v = votes.set_index("ac_id")
-    share_col = f"{party} {year}"
+    share_col = f"{party} {label}"
     t[share_col] = t["ac_id"].map(v["share"]) * 100
     t["range (5–95%)"] = [f"{v.at[a, 'share_p05']:.0%}–{v.at[a, 'share_p95']:.0%}" if a in v.index else "—"
                           for a in t["ac_id"]]
@@ -84,10 +88,10 @@ cfg_cols = {"ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no
             "mandals": st.column_config.TextColumn("Mandals (share of a mandal if split)", width="large"),
             "p_grouping": st.column_config.NumberColumn("Same grouping in", format="%.0f%% of maps")}
 if share_col:
-    cfg_cols[share_col] = st.column_config.NumberColumn(f"{party} vote share {year}", format="%.1f%%")
+    cfg_cols[share_col] = st.column_config.NumberColumn(f"{party} vote share {label}", format="%.1f%%")
     styled = t.style.map(lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[share_col])
     st.dataframe(styled, hide_index=True, use_container_width=True, column_config=cfg_cols)
-    st.caption(f"{party} share of valid votes in {year}, re-counted on the predicted seat from its mandals "
+    st.caption(f"{party} share of valid votes, {label}, re-counted on the predicted seat from its mandals "
                f"(split mandals shared by estimated adults {BADGE[cfg.rules['seat_vote_weights'].status]}). "
                f"Range: the same seat area across all simulated maps. Past votes, not a forecast.")
 else:
@@ -106,20 +110,28 @@ mt["p_kept_whole"] = mt["p_kept_whole"] * 100
 mcols = {"mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="%d"),
          "p_kept_whole": st.column_config.NumberColumn("Kept whole", format="%.0f%% of maps"),
          "share in it": st.column_config.NumberColumn("Share in predicted seat", format="%.0f%%")}
-mv = D.mandal_votes(code, year) if party else None
+mv = D.mandal_votes(code, year, election) if party else None
 if mv is not None and len(mv) and f"share_{party}" in mv.columns:
     mv = mv.assign(mandal_code=mv["mandal_code"].astype(str).str.zfill(5)).set_index("mandal_code")
-    col = f"{party} {year}"
+    col = f"{party} {label}"
     mt[col] = mt["mandal_code"].map(mv[f"share_{party}"]) * 100
     mt["valid votes"] = mt["mandal_code"].map(mv["valid_votes"])
-    mcols[col] = st.column_config.NumberColumn(f"{party} vote share {year}", format="%.1f%%")
-    mcols["valid votes"] = st.column_config.NumberColumn("Valid votes", format="%d")
+    mcols[col] = st.column_config.NumberColumn(f"{party} vote share {label}", format="%.1f%%")
+    mcols["valid votes"] = st.column_config.NumberColumn("Booth votes counted", format="%d")
+    if "share_placed_by_name" in mv.columns:
+        mt["located"] = mt["mandal_code"].map(mv["share_placed_by_name"]) * 100
+        mcols["located"] = st.column_config.NumberColumn(
+            "Located in mandal", format="%.0f%%",
+            help="Share of these votes from booths placed in this mandal by name or polling-station number; the "
+                 "rest is the constituency's votes shared out by adults, so it shows the constituency average")
     mt = mt.sort_values(["predicted seat", "population"], ascending=[True, False])
     styled = mt.drop(columns=["mandal_code"]).style.map(
         lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[col])
     st.dataframe(styled, hide_index=True, use_container_width=True, column_config=mcols)
-    st.caption(f"Each 2014/2019/2024 polling booth is placed in its 2011 mandal (village match first; see "
-               f"`docs/FORMULAS.md`). Colour scale: white 0% → dark {TOP:.0%}+, the same for every party.")
+    st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
+               f"polling-station number in an earlier year, else shared over its constituency by adults (see "
+               f"`docs/FORMULAS.md`). Booth data cover about two-thirds of votes. Colour scale: white 0% → dark "
+               f"{TOP:.0%}+, the same for every party.")
 else:
     st.dataframe(mt.drop(columns=["mandal_code"]).sort_values(["predicted seat", "population"],
                                                               ascending=[True, False]),

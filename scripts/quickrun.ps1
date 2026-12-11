@@ -7,7 +7,8 @@ param(
     [string]$CensusKit = "",          # src folder of AP_Census2011_build_kit.zip (PCA_TV_28*.csv + DDW-2800C-13.xls)
     [string]$Boundaries = "",         # folder with the ANDHRA PRADESH_*.geojson files
     [string]$MandalWorkbook = "",     # T1.3 mandal workbook; default: <CensusKit>\..\raw\Cencus_for_projections_with_new_district.xlsx
-    [string]$Form20 = "",             # folder with AP_<year>_Assembly*.xlsx booth workbooks (optional: without it, no votes)
+    [string]$Results = "",            # poll results workbook Total_Results.xlsx (booth votes + party totals) - preferred
+    [string]$Form20 = "",             # or: folder with AP_<year>_Assembly*.xlsx Form-20 workbooks (older format)
     [switch]$SkipImports,             # skip all one-off imports
     [switch]$NoDownload,              # do not download missing LGD / census reference files
     [switch]$Full,                    # full ensemble instead of --quick (hours)
@@ -86,7 +87,8 @@ if (-not $SkipImports) {
     Step "Boundaries + graph"       @("--ingest-boundaries", $Boundaries)
     $f20 = Join-Path $Root "data\bronze\form20"
     $haveF20 = (Test-Path $f20) -and (Get-ChildItem $f20 -Filter "*.xlsx" -ErrorAction SilentlyContinue)
-    if ($Form20) {
+    if ($Results) { $haveF20 = $false }
+    elseif ($Form20) {
         $files = Get-ChildItem $Form20 -Filter "*.xlsx" | ForEach-Object { $_.FullName }
         if (-not $files) { throw "No .xlsx files in -Form20 folder '$Form20'" }
         Step "Form-20 booth results" (@("--ingest-form20") + $files)
@@ -97,9 +99,13 @@ if (-not $SkipImports) {
     if ($haveF20) {
         Step "Booths -> places"      @("--booth-places")
         Step "Votes -> 2011 mandals" @("--mandal-votes")
-    } else {
-        Write-Host "`n!!! No Form-20 workbooks (use -Form20 <folder>): maps and seats will be built, but no vote colours." -ForegroundColor Yellow
+    } elseif (-not $Results) {
+        Write-Host "`n!!! No poll results (use -Results <Total_Results.xlsx>): maps and seats will be built, but no vote colours." -ForegroundColor Yellow
     }
+}
+if ($Results) {                                           # runs with -SkipImports too (needs census + boundaries)
+    if (-not (Test-Path $Results)) { throw "Results workbook not found: '$Results'" }
+    Step "Poll results -> 2011 mandals" @("--ingest-results", $Results)
 }
 Step "Seats per district" @("--stage", "allocation", "--scenario", "base")
 Step "Seed maps"          @("--stage", "seed_maps", "--scenario", "base")

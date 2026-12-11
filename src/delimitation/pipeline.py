@@ -501,6 +501,9 @@ def main(argv: list[str] | None = None) -> int:
                          "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
     ap.add_argument("--benchmark-ensemble", type=int, nargs="?", const=200, metavar="STEPS",
                     help="T3.2 benchmark: short ReCom chains in every district, then the estimated full-run time")
+    ap.add_argument("--ingest-results", nargs="?", const="", metavar="XLSX",
+                    help="poll results workbook (Total_Results.xlsx: booth votes + party totals) -> votes by 2011 "
+                         "mandal for 2014/2019 Assembly + Lok Sabha and 2024 Lok Sabha")
     ap.add_argument("--mandal-votes", action="store_true",
                     help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
     ap.add_argument("--booth-places", action="store_true",
@@ -545,6 +548,16 @@ def main(argv: list[str] | None = None) -> int:
                   f"acceptance {r['acceptance']:.2f}")
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
+        return 0
+    if a.ingest_results is not None:
+        from .ingest_results import ingest_results
+        r = ingest_results(a.ingest_results or None, a.data_dir)
+        print(f"Poll results: {r['booth_rows']:,} booth rows -> {r['mandals']} mandals with votes")
+        print(f"     constituencies whose booth columns disagree with official totals (booths not used): {r['flagged']}")
+        for k, c in r["coverage"].items():
+            print(f"     {k}: {c}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
         return 0
     if a.mandal_votes:
         from .mandal_votes import build_mandal_votes
