@@ -75,8 +75,8 @@ v["mandal"] = v["mandal_code"].map(mnames).fillna(v["mandal_code"])
 v["polygon"] = v["ring"].map(json.loads)
 v["seat"] = v["predicted_seat"].map(lambda s: labels.get(s, s) if isinstance(s, str) else "—")
 if "ac_2008_no" in v:
-    v["ac_2008_no"] = pd.to_numeric(v["ac_2008_no"], errors="coerce")
-    v["ac_2008"] = v["ac_2008_no"].map(lambda a: str(int(a)) if a == a else "city ward")
+    v["ac_2008_no"] = pd.to_numeric(v["ac_2008_no"], errors="coerce").astype("float64")   # NA -> NaN
+    v["ac_2008"] = v["ac_2008_no"].map(lambda a: "city ward" if pd.isna(a) else str(int(a)))
 else:
     v["ac_2008_no"], v["ac_2008"] = float("nan"), "—"
 
@@ -98,14 +98,16 @@ if mode == modes[0]:
         "Each colour is one predicted new seat (263 in all). Pick a district to see seat names."
 elif mode.startswith("Heat"):
     colname = f"share_{year}"
-    v["share"] = v["mandal_code"].map(rec_by[colname]) if rec_by is not None and colname in rec_by else None
+    v["share"] = pd.to_numeric(v["mandal_code"].map(rec_by[colname]), errors="coerce").astype("float64") \
+        if rec_by is not None and colname in rec_by else float("nan")
     v["fill"] = v["share"].map(lambda x: share_colour(x, LOW, HIGH, TOP))
     legend_html = f"<b>{party} share of valid votes, {year} {election}:</b>" + "".join(
         chip(share_colour(x, LOW, HIGH, TOP), f"{x:.0%}", 22) for x in (0, 0.15, 0.3, 0.45, 0.6, TOP)) + \
         chip([200, 200, 200], "no data", 22)
 else:
     key = "wins" if "led" in mode else "majorities"
-    v[key] = v["mandal_code"].map(rec_by[key]) if rec_by is not None else None
+    v[key] = pd.to_numeric(v["mandal_code"].map(rec_by[key]), errors="coerce").astype("float64") \
+        if rec_by is not None else float("nan")
     v["fill"] = v[key].map(lambda n: count_colour(n, 3, LOW, HIGH))
     what = "led (most votes)" if key == "wins" else "won over 50%"
     legend_html = f"<b>Elections {party} {what} in the mandal, 2014-2024 {election}:</b>" + "".join(
@@ -114,7 +116,7 @@ else:
 if seat_pick != "—":
     v["fill"] = [f + [240] if s == seat_pick else f + [45] for f, s in zip(v["fill"], v["predicted_seat"])]
 elif sel_ac and sel_ac.isdigit():
-    v["fill"] = [f + [240] if (a == a and str(int(a)) == sel_ac) else f + [55]
+    v["fill"] = [f + [240] if (not pd.isna(a) and str(int(a)) == sel_ac) else f + [55]
                  for f, a in zip(v["fill"], v["ac_2008_no"])]
 else:
     v["fill"] = [f + [225] for f in v["fill"]]
@@ -126,7 +128,7 @@ if rec_by is not None:
         if m not in rec_by.index:
             return f"{party}: no data"
         r = rec_by.loc[m]
-        sh = " · ".join(f"{c[-4:]}: {r[c]:.0%}" for c in share_cols if r[c] == r[c])
+        sh = " · ".join(f"{c[-4:]}: {r[c]:.0%}" for c in share_cols if not pd.isna(r[c]))
         return (f"{party} ({election}) {sh}<br/>led {int(r['wins'])} of {int(r['years'])}"
                 f"{' (' + r['years_won'] + ')' if r['years_won'] else ''}, over 50% {int(r['majorities'])}")
     v["record"] = v["mandal_code"].map(rec_text)
@@ -194,7 +196,7 @@ if seat_pick != "—":
     if len(srec) and seat_pick in set(srec["ac_id"]):
         r = srec.set_index("ac_id").loc[seat_pick]
         sh = " · ".join(f"{c[-4:]}: {r[c]:.0%}" for c in sorted(srec.columns)
-                        if c.startswith("share_") and r[c] == r[c])
+                        if c.startswith("share_") and not pd.isna(r[c]))
         st.markdown(f"**{party}, {election}** on this seat's area: {sh}. Led in {int(r['wins'])} of "
                     f"{int(r['years'])} elections ({r['years_won'] or '—'}); over 50% in {int(r['majorities'])} "
                     f"({r['years_majority'] or '—'}).")

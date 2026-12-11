@@ -6,6 +6,7 @@ the new lines; they are not a forecast (seat projections with uncertainty are T4
 """
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="Predicted seats · AP Delimitation", page_icon="🗺️", layout="wide")
@@ -89,7 +90,7 @@ cfg_cols = {"ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat no
             "p_grouping": st.column_config.NumberColumn("Same grouping in", format="%.0f%% of maps")}
 if share_col:
     cfg_cols[share_col] = st.column_config.NumberColumn(f"{party} vote share {label}", format="%.1f%%")
-    styled = t.style.map(lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[share_col])
+    styled = t.style.map(lambda x: share_style(None if pd.isna(x) else x / 100, LOW, HIGH, TOP), subset=[share_col])
     st.dataframe(styled, hide_index=True, width="stretch", column_config=cfg_cols)
     st.caption(f"{party} share of valid votes, {label}, re-counted on the predicted seat from its mandals "
                f"(split mandals shared by estimated adults {BADGE[cfg.rules['seat_vote_weights'].status]}). "
@@ -126,7 +127,7 @@ if mv is not None and len(mv) and f"share_{party}" in mv.columns:
                  "rest is the constituency's votes shared out by adults, so it shows the constituency average")
     mt = mt.sort_values(["predicted seat", "population"], ascending=[True, False])
     styled = mt.drop(columns=["mandal_code"]).style.map(
-        lambda x: share_style(x / 100 if x == x else None, LOW, HIGH, TOP), subset=[col])
+        lambda x: share_style(None if pd.isna(x) else x / 100, LOW, HIGH, TOP), subset=[col])
     st.dataframe(styled, hide_index=True, width="stretch", column_config=mcols)
     st.caption(f"Each polling booth is placed in its 2011 mandal: reported mandal, then village name, then the same "
                f"polling-station number in an earlier year, else shared over its constituency by adults (see "

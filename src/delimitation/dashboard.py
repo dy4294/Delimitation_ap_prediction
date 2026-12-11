@@ -321,7 +321,7 @@ def _hex(c: str) -> tuple[int, int, int]:
 def share_style(share, low: str = "#f7fbff", high: str = "#08306b", top: float = 0.70) -> str:
     """CSS for a table cell: background from `low` (0%) to `high` (`top` or more), readable text colour.
     One neutral scale for every party (golden rule 8)."""
-    if share is None or share != share:
+    if share is None or pd.isna(share):
         return ""
     t = max(0.0, min(1.0, float(share) / top)) if top > 0 else 0.0
     a, b = _hex(low), _hex(high)
@@ -352,7 +352,7 @@ def seat_labels(seats: pd.DataFrame, district_names: dict) -> dict:
 
 def share_colour(share, low: str = "#f7fbff", high: str = "#08306b", top: float = 0.70) -> list:
     """Vote share -> RGB on one neutral sequential scale (white 0% -> dark `top`+); None -> grey."""
-    if share is None or share != share:
+    if share is None or pd.isna(share):
         return [200, 200, 200]
     t = max(0.0, min(1.0, float(share) / top)) if top > 0 else 0.0
     a, b = _hex(low), _hex(high)
@@ -372,7 +372,7 @@ def view_for(xs: list, ys: list, width_px: int = 900, height_px: int = 680) -> d
 
 def count_colour(n, top: int = 3, low: str = "#f7fbff", high: str = "#08306b") -> list:
     """0..top on one neutral sequential scale (same for every party); None -> grey."""
-    if n is None or n != n:
+    if n is None or pd.isna(n):
         return [200, 200, 200]
     t = max(0.0, min(1.0, float(n) / top)) if top else 0.0
     a, b = _hex(low), _hex(high)
