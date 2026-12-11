@@ -287,6 +287,48 @@ def seat_mandal_odds(track: pd.DataFrame, am: pd.DataFrame,
             .reset_index(drop=True), sizes.drop(columns="w").sort_values(["ac_id", "n_mandals"]).reset_index(drop=True))
 
 
+def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, cat: pd.DataFrame,
+                   weights: pd.DataFrame | None = None, min_share: float = 0.10) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Which mandals, and which Assembly seats of the shown map, can be in each Lok Sabha seat of the shown map, across
+    all simulated maps. A Lok Sabha seat is followed by its largest Assembly seat (itself followed by its core node,
+    seat_track): on map m it is the Lok Sabha seat holding that Assembly seat.
+      mandals: pc_no, mandal_code, maps, p, p_sop, p_part (a mandal counts when >= min_share of its people are in it)
+      acs:     pc_no, ac_id, maps, p, p_sop (an Assembly seat of the shown map counts when its core node is in it)
+    cat: map_no, ac_id, pc_no for every simulated map. p_sop weights maps by the anchor seat's district SOP weight."""
+    anchors = (pred.sort_values(["pc_no", "population"], ascending=[True, False])
+               .drop_duplicates("pc_no")[["pc_no", "ac_id"]])
+    pcmap = cat[["map_no", "ac_id", "pc_no"]].rename(columns={"pc_no": "pc_m"})
+    t = track.merge(anchors, on="ac_id")[["pc_no", "ac_id", "map_no", "seat_m"]]
+    t = t.merge(pcmap.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"])
+    w = _map_weights(t[["ac_id", "map_no"]], weights).rename(columns={"ac_id": "anchor"})
+    t = t.rename(columns={"ac_id": "anchor"}).merge(w, on=["anchor", "map_no"], how="left")
+    t["w"] = t["w"].fillna(0.0)
+    n_maps = t.groupby("pc_no")["map_no"].nunique()
+    wsum = t.groupby("pc_no")["w"].sum().where(lambda x: x > 0)
+    base = t[["pc_no", "map_no", "pc_m", "w"]]
+    # mandals: all Assembly seats of that map's Lok Sabha seat, their mandal pieces summed
+    members = base.merge(pcmap, on=["map_no", "pc_m"])
+    x = am[am["population"] > 0][["map_no", "ac_id", "mandal_code", "share_of_mandal"]]
+    j = (members.merge(x, on=["map_no", "ac_id"]).groupby(["pc_no", "map_no", "mandal_code"])
+         .agg(share=("share_of_mandal", "sum"), w=("w", "first")).reset_index())
+    j = j[j["share"] >= min_share]
+    j["part"] = j["share"] < 0.999
+    mo = j.groupby(["pc_no", "mandal_code"]).agg(maps=("map_no", "nunique"), w=("w", "sum"),
+                                                 parts=("part", "sum")).reset_index()
+    mo["p"] = mo["maps"] / mo["pc_no"].map(n_maps)
+    mo["p_sop"] = (mo["w"] / mo["pc_no"].map(wsum)).fillna(mo["p"])
+    mo["p_part"] = mo["parts"] / mo["maps"]
+    # Assembly seats of the shown map: is the seat holding their core node inside the followed Lok Sabha seat?
+    tr = track[["ac_id", "map_no", "seat_m"]].merge(pcmap.rename(columns={"ac_id": "seat_m"}), on=["map_no", "seat_m"])
+    k = base.merge(tr, on=["map_no", "pc_m"])
+    ao = k.groupby(["pc_no", "ac_id"]).agg(maps=("map_no", "nunique"), w=("w", "sum")).reset_index()
+    ao["p"] = ao["maps"] / ao["pc_no"].map(n_maps)
+    ao["p_sop"] = (ao["w"] / ao["pc_no"].map(wsum)).fillna(ao["p"])
+    return (mo.drop(columns=["w", "parts"]).sort_values(["pc_no", "p_sop"], ascending=[True, False])
+            .reset_index(drop=True),
+            ao.drop(columns="w").sort_values(["pc_no", "p_sop"], ascending=[True, False]).reset_index(drop=True))
+
+
 def sop_map_weights(assign: pd.DataFrame, nodes: pd.DataFrame, edges: pd.DataFrame, seats: pd.DataFrame,
                     tolerance: float, halve: dict) -> pd.DataFrame:
     """How closely each simulated map follows the Delimitation Commission's guidelines (2008 Guidelines and

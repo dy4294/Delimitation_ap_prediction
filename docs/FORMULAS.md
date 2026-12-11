@@ -109,3 +109,12 @@ Past votes describe where support came from; these guards stop them from saying 
 ## Two rules juniors must remember
 1. Never use Python `round()` for seats (262.5 → 262). Use `round_half_up`.
 2. Boundaries use **population**; votes use **electors**.
+
+## Possible mandals and Assembly seats per Lok Sabha seat (2026-12-11) in plain words
+A Lok Sabha seat is not fixed either. Each Lok Sabha seat of the map shown is followed through every simulated map by
+its **largest Assembly seat** (itself followed by its core node, see above): on map *m* it is the Lok Sabha seat that
+holds that Assembly seat. On each map we list the mandals with at least 10% of their people in it ("part" when split)
+and the Assembly seats of the map shown whose core node is in it. The **chance** of a mandal or Assembly seat is the
+share of maps where it is in, with maps weighted by the anchor seat's district guideline weight (`sop_weighting`).
+Output: `pc_mandal_odds` (pc_no, mandal_code, maps, p, p_sop, p_part) and `pc_ac_odds` (pc_no, ac_id, maps, p, p_sop).
+Display only; the Lok Sabha grouping itself follows the rules of `pc_grouping` (F6).

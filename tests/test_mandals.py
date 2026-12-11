@@ -204,3 +204,17 @@ def test_likely_map_prefers_the_most_common_sets():
     assign2 = pd.concat([assign, assign[assign.map_no == 2].assign(map_no=3)])
     am2 = M.ac_mandals(assign2, nodes)
     assert M.likely_map(am2, None)["map_no"].iloc[0] == 2                     # its sets appear on 2 of 4 maps
+
+
+def test_pc_mandal_odds_follows_the_largest_assembly_seat():
+    nodes, assign, am = _toy()
+    pred = pd.DataFrame({"ac_id": ["D-01", "D-02"], "map_no": [0, 0], "pc_no": [1, 2], "population": [80, 20]})
+    tr = M.seat_track(pred, assign, nodes)
+    cat = pd.DataFrame({"map_no": [0, 0, 1, 1, 2, 2], "ac_id": ["D-01", "D-02"] * 3, "pc_no": [1, 2, 2, 1, 1, 1]})
+    mo, ao = M.pc_mandal_odds(pred, tr, am, cat)
+    m1 = mo[mo.pc_no == 1].set_index("mandal_code")
+    assert m1.loc["A", "p"] == 1.0 and abs(m1.loc["C", "p"] - 1 / 3) < 1e-9     # C joins only on map 2
+    assert abs(m1.loc["A", "p_part"] - 1 / 3) < 1e-9                            # map 1: only part of A
+    a1 = ao[ao.pc_no == 1].set_index("ac_id")
+    assert a1.loc["D-01", "p"] == 1.0 and abs(a1.loc["D-02", "p"] - 1 / 3) < 1e-9
+    assert abs(mo.groupby("pc_no")["p"].max() - 1.0).max() < 1e-9
