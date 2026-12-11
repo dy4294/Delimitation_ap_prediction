@@ -148,10 +148,11 @@ tfoot td{font-weight:700;background:#fcfcfd;border-top:1px solid var(--line)}
 @media (max-width:700px){
   .hero{padding:14px}.hero h1{font-size:20px}.hero .actions{position:relative;margin-bottom:8px}#present{display:none}
   .chipbtn,.crumbs button{min-height:40px}
-  .kpi b{font-size:18px}#map{height:min(58vh,440px)}.toolbar{padding:8px}.search{max-width:none;flex-basis:100%}
+  .kpi b{font-size:18px}#map{height:min(58vh,440px)}.kpi{padding:7px 9px}.toolbar{padding:8px}.search{max-width:none;flex-basis:100%}
   .sets{grid-template-columns:1fr 1fr}.setcard svg{height:110px}.hint{display:none}
 }
-@media (max-width:460px){.sets{grid-template-columns:1fr}}
+@media (max-width:460px){.sets{grid-template-columns:1fr 1fr;gap:8px}.setcard{padding:8px}.setcard svg{height:84px}.setcard .ms{display:none}.setcard .pct{font-size:16px}
+  .kpis{grid-template-columns:1fr 1fr}.hero .sub{display:none}.grid2{grid-template-columns:1fr}}
 /* ---------- presentation ---------- */
 body.present{background:#f4f6fb}
 body.present .toolbar,body.present #detailRest,body.present .notes,body.present .hint{display:none}
@@ -232,10 +233,11 @@ function majClass(c){const r=vrow(c);if(!r||r[4]==null||r[3]==null||r[4]<U.minye
   if(S.party==="NDA"){return r[3]>=r[4]&&r[3]>0?3:(r[3]>0?1:0)}return Math.max(0,Math.min(3,r[3]))}
 function shareCol(v){let i=0;while(i<U.breaks.length&&v>=U.breaks[i])i++;return U.share[i]}
 function shareState(c,y){const r=vrow(c),i=YRS.indexOf(y);if(!r)return{k:"nodata"};const v=r[i];
+  if(v==null&&S.party==="NDA"&&y===2019)return{k:"noalliance"};
   if(v!=null)return{k:"ok",v,est:!!r[5+i]};const cov=r[8+i];return{k:(cov!=null&&cov>0)?"nostand":"nodata"}}
 function voteFill(c){
   if(S.colour==="maj"){const k=majClass(c);return k==null?U.nodata:U.maj[k]}
-  const s=shareState(c,S.year);return s.k==="ok"?shareCol(s.v):(s.k==="nostand"?U.nostand:U.nodata)}
+  const s=shareState(c,S.year);return s.k==="ok"?shareCol(s.v):((s.k==="nostand"||s.k==="noalliance")?U.nostand:U.nodata)}
 function oddsCol(p){const o=U.odds;return p>=.8?o[4]:p>=.6?o[3]:p>=.4?o[2]:p>=.2?o[1]:o[0]}
 function textOn(hex){const h=hex.replace("#","");const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return (r*299+g*587+b*114)/1000<140?"#fff":"#101828"}
 
@@ -281,7 +283,7 @@ function paint(){
   const F=focus(),IN=inSetCodes(),sel=!!(S.ac||S.pc);
   for(const [c,els] of Object.entries(EL)){const m=D.mandals[c],f=F.get(c);let fill,cls="m";
     let op="";
-    if(sel){if(f){fill=S.colour==="seat"?oddsCol(f.p):voteFill(c);
+    if(sel){if(f){fill=S.colour==="seat"?((S.pc&&!S.ac&&!D.has_pc_odds)?((D.acs[m.ac]||{}).col||"#ddd"):oddsCol(f.p)):voteFill(c);
         if(S.colour!=="seat")op=S.ac?(IN.has(c)?"1":".32"):String(.28+.72*f.p)}
       else{fill="#eceff3";cls+=" out"}}
     else fill=S.colour==="seat"?(S.view==="pc"?(PC[m.pc]||{}).col||"#ddd":(D.acs[m.ac]||{}).col||"#ddd"):voteFill(c);
@@ -294,7 +296,7 @@ function paint(){
     for(const c of OUT){const m=D.mandals[c];if(!m||!EL[c])continue;const f=EL[c][0].style.fill;   // cover the inner half of shared edges
       for(const dd of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",dd);
         e.setAttribute("style",`fill:${f};stroke:#fff;stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none`);go.appendChild(e)}}}
-  L_ac.style.display=(S.view==="ac"||S.ac)?"":"none";
+  L_ac.style.display=(S.view==="ac"||S.ac||S.pc)?"":"none";
   L_ac.style.opacity=sel?".25":".45";L_pc.style.opacity=sel?".55":"1";
   labels();legend()}
 function labels(){
@@ -345,12 +347,12 @@ function showTip(c,cx,cy){const tip=$("tip");setHover(c);tip.innerHTML=tipHtml(c
   const w=tip.offsetWidth,h=tip.offsetHeight;let x=cx+14,y=cy+14;if(x+w>innerWidth-8)x=Math.max(8,cx-w-14);if(y+h>innerHeight-8)y=Math.max(8,cy-h-14);
   tip.style.left=x+"px";tip.style.top=y+"px";clearTimeout(showTip.t);showTip.t=setTimeout(()=>{if(matchMedia("(hover: none)").matches)tip.style.display="none"},4000)}
 function votesLine(c){const r=vrow(c);if(!r)return `<span class="s">${esc(plab())}: no data</span>`;
-  const parts=YRS.map((y,i)=>{const s=shareState(c,y);return `${y}: <b>${s.k==="ok"?pct(s.v):(s.k==="nostand"?"not on ballot":"—")}</b>${s.est?"*":""}`});
+  const parts=YRS.map((y,i)=>{const s=shareState(c,y);return `${y}: <b>${s.k==="ok"?pct(s.v):(s.k==="nostand"?"not on ballot":s.k==="noalliance"?"no alliance":"—")}</b>${s.est?"*":""}`});
   const mj=r[4]!=null&&r[4]>=U.minyears?` · majority in <b>${r[3]} of ${r[4]}</b>`:"";
   return `${esc(plab())} (${ELN[S.el]}) ${parts.join(" · ")}${mj}`}
 function tipHtml(c){const m=D.mandals[c],a=D.acs[m.ac],p=PC[m.pc];let h=`<b>${esc(m.n)}</b> <span class="s">mandal · ${esc(m.d)}</span><br>${fmt(m.pop)} people (2011)`;
   if(a)h+=`<br><span class="s">On the shown map:</span> ${esc(a.n)}${m.split?` <span class="s">(${pct(m.share)} of it)</span>`:""} · Lok Sabha ${m.pc} ${esc(p?p.n:"")}`;
-  const F=focus();if(S.ac||S.pc){const f=F.get(c);const tgt=S.ac?D.acs[S.ac].n:`Lok Sabha ${S.pc} ${PC[S.pc].n}`;
+  const F=focus();if((S.ac||S.pc)&&F.has(c)){const f=F.get(c);const tgt=S.ac?D.acs[S.ac].n:`Lok Sabha ${S.pc} ${PC[S.pc].n}`;
     h+=`<br>Chance in ${esc(tgt)}: <b>${f?pct(f.p):"0%"}</b>${f&&f.part>0.05?` <span class="s">(split on ${pct(f.part)} of those maps)</span>`:""}`}
   h+=`<br>${votesLine(c)}`;return h}
 
@@ -377,7 +379,10 @@ function setVotes(a,s){ // the set on the shown map: the seat's own re-count (bo
     return YRS.map((y,i)=>{const r=own.find(x=>x[0]===y);return r?{y,v:r[1],exact:true}:est[i]})}
   return est}
 function majSummary(codes){let n=[0,0,0,0],nd=0;codes.forEach(x=>{const k=majClass(x.c);if(k==null)nd++;else n[k]++});return{n,nd}}
-function setPeople(s,codes){if(s&&s.pop)return s.pop;let t=0;codes.forEach(x=>{const m=D.mandals[x.c];if(m)t+=m.pop*(x.part?((s&&s.ps&&s.ps[x.c])||.5):1)});return t}
+function setPeople(s,codes){ // exact: the seat's people on maps with this set; the shown set = the seat itself
+  if(s&&s.pop)return s.pop;if(S.ac&&(!s||s.codes===D.acs[S.ac].set))return D.acs[S.ac].pop;
+  let t=0;for(const x of codes){const m=D.mandals[x.c];if(!m)continue;if(x.part){if(s&&s.ps&&s.ps[x.c]!=null)t+=m.pop*s.ps[x.c];else return null}else t+=m.pop}return t}
+const devTxt=pp=>pp==null?"—":sgn(pp/D.idealac-1);
 
 const yk=cv=>{const l=cv[cv.length-1];return l&&l.v!=null?pct(l.v):"—"};
 /* ---------------- header / KPIs / crumbs ---------------- */
@@ -390,10 +395,10 @@ function head(){
   let t,sub,k;
   if(S.ac){const a=D.acs[S.ac],s=curSet(),n=a.sets.length,top=a.sets[0];
     t=`${a.n} — what could make this Assembly seat`;
-    sub=`${n} possible set${n===1?"":"s"} of mandals across ${D.nmaps} simulated maps`+(top?`; the most likely set appears on ${pct(top.p)} of maps (guideline-weighted).`:".")+` Part of Lok Sabha ${a.pc} ${PC[a.pc].n} on the shown map.`;
+    sub=`${n} possible set${n===1?"":"s"} of mandals across ${D.nmaps} simulated maps`+(top?`; the most likely set has a ${pct(top.p)} chance (maps weighted by the guidelines).`:".")+` Part of Lok Sabha ${a.pc} ${PC[a.pc].n} on the shown map.`;
     const cv=setVotes(a,s);
     k=[[n,"possible mandal sets"],[a.odds.filter(o=>o[1]>=.9).length+" / "+a.odds.length,"mandals certain / possible"],
-       [s?pct(s.p):"—",`chance of set ${S.set+1}`],[lakh(setPeople(s,codeSet(s?s.codes:a.set))),`people in set ${S.set+1}`],
+       [s?pct(s.p):"—",`chance of set ${S.set+1}`],[setPeople(s,codeSet(s?s.codes:a.set))==null?"n/a":lakh(setPeople(s,codeSet(s?s.codes:a.set))),`people in set ${S.set+1}`],
        [yk(cv),`${plab()} ${YRS[YRS.length-1]} on set ${S.set+1} · ${cv.slice(0,-1).map(x=>`${x.y}: ${x.v==null?"—":pct(x.v)}`).join(", ")}`,"g"]];
   }else if(S.pc){const p=PC[S.pc],core=p.mo.filter(x=>x[1]>=.9).length,poss=p.mo.length;
     t=`Lok Sabha ${p.no} · ${p.n} — what could fall in this seat`;
@@ -418,7 +423,7 @@ function legend(){let h="";const sel=!!(S.ac||S.pc);
   if(S.colour==="seat"){h=sel?`<b>Chance the mandal is in ${esc(S.ac?D.acs[S.ac].n:"Lok Sabha "+S.pc)}</b>`+["0–20%","20–40%","40–60%","60–80%","80–100%"].map((l,i)=>`<span><i style="background:${U.odds[i]}"></i>${l}</span>`).join("")
       :`<b>${S.view==="pc"?"Each colour is one Lok Sabha seat":"Each colour is one Assembly seat"}</b> <span class="muted">(shown map; numbers are our labels)</span>`}
   else if(S.colour==="maj"){h=`<b>${esc(plab())} majority (over 50% of valid votes), ${ELN[S.el]} ${YRS.join(", ")}</b>`+[[3,"all three"],[2,"two"],[1,"one"],[0,"none"]].map(([k,l])=>`<span><i style="background:${U.maj[k]}"></i>${l}</span>`).join("")+`<span><i style="background:${U.nodata}"></i>fewer than ${U.minyears} elections / no data</span>`}
-  else{const lb=[`under ${U.breaks[0]*100}%`].concat(U.breaks.slice(1).map((b,i)=>`${U.breaks[i]*100}–${b*100}%`)).concat([`${U.breaks[U.breaks.length-1]*100}%+`]);
+  else{const P=v=>Math.round(v*100);const lb=[`under ${P(U.breaks[0])}%`].concat(U.breaks.slice(1).map((b,i)=>`${P(U.breaks[i])}–${P(b)}%`)).concat([`${P(U.breaks[U.breaks.length-1])}%+`]);
     h=`<b>${esc(plab())} share of valid votes, ${ELN[S.el]} ${S.year}</b>`+lb.map((l,i)=>`<span><i style="background:${U.share[i]}"></i>${l}</span>`).join("")+`<span><i style="background:${U.nostand}"></i>not on the ballot</span><span><i style="background:${U.nodata}"></i>no usable data</span>`}
   h+=`<span><span class="ln"></span>Lok Sabha border</span>`+((S.view==="ac"||S.ac)?`<span><span class="ln t"></span>Assembly border</span>`:"")+`<span><span class="ln d"></span>district border</span>`;
   if(sel)h+=`<span><i style="background:#fff;border:2px solid #101828"></i>${S.ac?`set ${S.set+1} (outlined)`:"on the shown map (outlined)"}</span><span><i style="background:#eceff3"></i>cannot be in it</span>`;
@@ -433,11 +438,11 @@ function panel(){const el=$("panel");
     el.innerHTML=`<div class="eye">Assembly seat · shown map</div><h2>${esc(a.n)}<span class="tag ${a.res}">${a.res==="GEN"?"General":a.res}${odds?" · "+odds:""}</span></h2>
     <div class="muted" style="font-size:13px">around ${esc(a.around)} · in <a href="#" id="toPc">Lok Sabha ${a.pc} ${esc(p.n)}</a></div>
     <dl class="kv"><dt>People (2011)</dt><dd class="num">${fmt(a.pop)}</dd><dt>vs average seat</dt><dd class="num" style="color:${Math.abs(a.dev)>U.tol?"var(--bad)":""}">${sgn(a.dev)}</dd>
-    <dt>SC / ST share</dt><dd class="num">${pct(a.sc,1)} / ${pct(a.st,1)}</dd><dt>Mandal set on the map</dt><dd class="num">${a.sure!=null?pct(a.sure)+" of maps"+(a.seen!=null?` · ${a.seen}/${D.nmaps}`:""):(a.seen!=null?`${a.seen} of ${D.nmaps} maps`:"—")}</dd></dl>
+    <dt>SC / ST share</dt><dd class="num">${pct(a.sc,1)} / ${pct(a.st,1)}</dd><dt>Its mandal set</dt><dd class="num">${a.sure!=null?pct(a.sure)+" chance"+(a.seen!=null?` · on ${a.seen}/${D.nmaps} maps`:""):(a.seen!=null?`on ${a.seen} of ${D.nmaps} maps`:"—")}</dd></dl>
     <div class="insight">${insightAC(a)}</div>
     <div class="sec-t">${esc(plab())} on this seat's area (shown map) · ${ELN[S.el]}</div>${sv.length?yrCards(sv,"Votes re-counted on the seat's mandals; range = same seat on other maps (boundary only)."):`<div class="muted">No usable votes for ${esc(plab())}.</div>`}
     ${a.sets.length?`<div class="sec-t">Possible sets · click to compare</div>${a.sets.map((x,i)=>{const v=setVotes(a,x)[YRS.length-1].v;
-      return `<button class="setrow ${i===S.set?"on":""}" data-i="${i}"><span><b>Set ${i+1}</b>${x.codes===a.set?' <span class="tag map">on map</span>':""}<small>${pl(codeSet(x.codes).length,"mandal")} · ${lakh(setPeople(x,codeSet(x.codes)))}</small></span><span class="num"><b>${pct(x.p)}</b><small>${esc(plab())} ${String(YRS[YRS.length-1]).slice(2)}: ${v==null?"—":pct(v)}</small></span></button>`}).join("")}`:""}
+      return `<button class="setrow ${i===S.set?"on":""}" data-i="${i}"><span><b>Set ${i+1}</b>${x.codes===a.set?' <span class="tag map">on map</span>':""}<small>${pl(codeSet(x.codes).length,"mandal")} · ${setPeople(x,codeSet(x.codes))==null?"people n/a":lakh(setPeople(x,codeSet(x.codes)))}</small></span><span class="num"><b>${pct(x.p)}</b><small>${esc(plab())} ${String(YRS[YRS.length-1]).slice(2)}: ${v==null?"—":pct(v)}</small></span></button>`}).join("")}`:""}
     <div class="sec-t">Possible mandals · chance in this seat</div>${a.odds.slice(0,10).map(([c,pr,pp])=>bar(D.mandals[c]?D.mandals[c].n:c,pr,oddsCol(pr),pp>.05?"part sometimes":"")).join("")}
     ${a.odds.length>10?`<div class="muted" style="font-size:12px">+ ${a.odds.length-10} more (rare) — see below</div>`:""}`;
     $("toPc").onclick=e=>{e.preventDefault();selectPC(a.pc)};
@@ -457,7 +462,7 @@ function panel(){const el=$("panel");
     <ol style="padding-left:18px;margin:8px 0;color:var(--ink2)"><li>Choose <b>Lok Sabha</b> or <b>Assembly</b> above, then click the map or search.</li>
     <li>A Lok Sabha seat shows every mandal that could fall in it, and its Assembly seats.</li><li>An Assembly seat shows every possible <b>set</b> of mandals side by side, with ${esc(plab())}'s results.</li></ol>
     <div class="insight">${insightState()}</div>
-    <div class="sec-t">Largest size gaps (Lok Sabha)</div>${bigG.map(p=>bar(`${p.no} · ${p.n}`,Math.abs(p.dev)/U.pctol,"#465fff",sgn(p.dev),true)).join("")}
+    <div class="sec-t">Largest size gaps (Lok Sabha)</div>${bigG.map(p=>bar(`${p.no} · ${p.n}`,Math.abs(p.dev)/U.pctol,p.dev<0?"#7c9cf2":"#e58bb8",sgn(p.dev),true)).join("")}<div class="muted" style="font-size:11.5px">blue = smaller than average, pink = larger; full bar = the ±${Math.round(U.pctol*100)}% limit</div>
     <div class="sec-t">Lok Sabha seats</div><div class="chips">${D.pcs.map(p=>`<button class="chipbtn" data-pc="${p.no}"><i style="background:${p.col}"></i>${p.no} ${esc(p.n)}</button>`).join("")}</div>`;
     el.querySelectorAll("[data-pc]").forEach(b=>b.onclick=()=>selectPC(+b.dataset.pc));}
 }
@@ -473,11 +478,12 @@ function insightPC(p){const core=p.mo.filter(x=>x[1]>=.9).length,lik=p.mo.filter
    :`On the shown map it has ${inSetCodes().size} mandals; ${esc(plab())} had a majority in all three elections in <b>${ms.n[3]}</b> and in none in <b>${ms.n[0]}</b>. (Rebuild the mandals step for the possible mandals across maps.)`}
 function insightAC(a){const s=a.sets,top=s[0];if(!top)return "No mandal sets for this seat yet.";
   const ly=YRS[YRS.length-1],vs=s.map(x=>setVotes(a,x)[YRS.length-1].v).filter(v=>v!=null);
-  const cmpTxt=vs.length>1?` Across the sets, ${esc(plab())}'s ${ly} share ranges <b>${pct(Math.min(...vs))}–${pct(Math.max(...vs))}</b>`+
+  const flat=vs.length>1&&Math.max(...vs)-Math.min(...vs)<.01;
+  const cmpTxt=flat?` The sets barely differ in ${esc(plab())}'s ${ly} share, because most mandal figures here are the constituency's average (*).`:vs.length>1?` Across the sets, ${esc(plab())}'s ${ly} share ranges <b>${pct(Math.min(...vs))}–${pct(Math.max(...vs))}</b>`+
     (setVotes(a,top)[YRS.length-1].v!=null&&setVotes(a,s[1])[YRS.length-1].v!=null?`; the most likely set is <b>${((setVotes(a,top)[YRS.length-1].v-setVotes(a,s[1])[YRS.length-1].v)*100>=0?"+":"")+((setVotes(a,top)[YRS.length-1].v-setVotes(a,s[1])[YRS.length-1].v)*100).toFixed(1)} pts</b> vs the next.`:"."):"";
   const core=a.odds.filter(o=>o[1]>=.9).map(o=>D.mandals[o[0]]?D.mandals[o[0]].n:o[0]);
   const on=a.sets.findIndex(x=>x.codes===a.set);
-  return `<b>${s.length} possible set${s.length===1?"":"s"}</b>; the most likely is on <b>${pct(top.p)}</b> of maps${s[1]?`, the next on ${pct(s[1].p)}`:""}. `+
+  return `<b>${s.length} possible set${s.length===1?"":"s"}</b>; the most likely has a <b>${pct(top.p)}</b> chance (on ${top.maps}/${D.nmaps} maps)${s[1]?`, the next ${pct(s[1].p)} (on ${s[1].maps}/${D.nmaps})`:""}. `+
     (core.length?`Always in it: <b>${esc(core.slice(0,4).join(", "))}${core.length>4?" …":""}</b>. `:"")+(on>0?`The shown map uses set ${on+1}, not the most likely one.`:on===0?"The shown map uses the most likely set.":"")+cmpTxt}
 
 /* ---------------- detail sections ---------------- */
@@ -489,14 +495,14 @@ function mini(codesAll,setCodes,h){const b=bboxOf(codesAll);const pad=.06,w=b[2]
   return s+"</svg>"}
 function majCells(c){const r=vrow(c);if(!r)return '<span class="muted">—</span>';const k=majClass(c);
   return `<span class="maj" title="majority in ${r[3]??"?"} of ${r[4]??"?"} elections">${[0,1,2].map(i=>`<i style="background:${(r[3]??0)>i?U.maj[3]:"#e4e7ec"}"></i>`).join("")}</span> <span class="num">${r[3]??"—"}/${r[4]??"—"}</span>`}
-function shareCell(c,y){const s=shareState(c,y);if(s.k!=="ok")return `<span class="muted">${s.k==="nostand"?"not on ballot":"—"}</span>`;const col=shareCol(s.v);
+function shareCell(c,y){const s=shareState(c,y);if(s.k!=="ok")return `<span class="muted">${s.k==="nostand"?"not on ballot":s.k==="noalliance"?"no alliance":"—"}</span>`;const col=shareCol(s.v);
   return `<span class="cell num" style="background:${col};color:${textOn(col)}">${pct(s.v)}${s.est?"*":""}</span>`}
 function detailAC(){const a=D.acs[S.ac];const all=a.odds.map(o=>o[0]);if(!all.length)codeSet(a.set).forEach(x=>all.push(x.c));
-  const cards=a.sets.map((s,i)=>{const cs=codeSet(s.codes),pp=setPeople(s,cs),dev=pp/D.idealac-1,ms=majSummary(cs),cv=setVotes(a,s);
+  const cards=a.sets.map((s,i)=>{const cs=codeSet(s.codes),pp=setPeople(s,cs),dev=pp==null?0:pp/D.idealac-1,ms=majSummary(cs),cv=setVotes(a,s);
     return `<div class="card setcard ${i===S.set?"on":""}" tabindex="0" role="button" aria-pressed="${i===S.set}" data-i="${i}">
       <div class="top"><b>Set ${i+1}${s.codes===a.set?' <span class="tag map">on map</span>':""}</b><span class="pct num">${pct(s.p)}</span></div>
       <div class="pbar"><div style="width:${100*s.p}%"></div></div>${mini(all,cs)}
-      <div class="meta"><span><b>${cs.length}</b> mandals${cs.some(x=>x.part)?` (${cs.filter(x=>x.part).length} part)`:""}</span><span><b class="num">${lakh(pp)}</b> people</span><span style="color:${Math.abs(dev)>U.tol?"var(--bad)":""}" class="num">${sgn(dev)}</span></div>
+      <div class="meta"><span><b>${cs.length}</b> ${cs.length===1?"mandal":"mandals"}${cs.some(x=>x.part)?` (${cs.filter(x=>x.part).length} part)`:""}</span><span><b class="num">${pp==null?"n/a":lakh(pp)}</b> people</span><span style="color:${pp!=null&&Math.abs(dev)>U.tol?"var(--bad)":""}" class="num">${devTxt(pp)}</span></div>
       <div class="meta" style="margin-top:3px"><span>${esc(plab())} ${YRS.map((y,j)=>`${String(y).slice(2)}: <b class="num">${cv[j].v==null?"—":pct(cv[j].v)}</b>`).join(" · ")}</span></div>
       <div class="ms">${cs.map(x=>esc((D.mandals[x.c]||{}).n||x.c)+(x.part?" (part)":"")).join(", ")}</div></div>`}).join("");
   const s=curSet(),cs=codeSet(s?s.codes:a.set),pp=setPeople(s,cs),cv=setVotes(a,s),ms=majSummary(cs);
@@ -504,19 +510,19 @@ function detailAC(){const a=D.acs[S.ac];const all=a.odds.map(o=>o[0]);if(!all.le
     const od=a.odds.find(o=>o[0]===x.c);
     return `<tr class="r" data-c="${x.c}"><td><b>${esc(m.n)}</b>${x.part?' <span class="tag GEN">part</span>':""}</td><td>${esc(m.d)}</td><td class="n">${fmt(m.pop)}</td><td class="n">${share==null?"part":pct(share)}</td><td class="n">${od?pct(od[1]):"—"}</td>${YRS.map(y=>`<td class="n">${shareCell(x.c,y)}</td>`).join("")}<td>${majCells(x.c)}</td></tr>`}).join("");
   const cmp=a.sets.map((s2,i)=>{const c2=codeSet(s2.codes),p2=setPeople(s2,c2),v2=setVotes(a,s2),m2=majSummary(c2);
-    return `<tr class="r ${i===S.set?"on":""}" data-i="${i}"><td><b>Set ${i+1}</b>${s2.codes===a.set?' <span class="tag map">on map</span>':""}</td><td class="n">${pct(s2.p)}</td><td class="n">${s2.maps}/${D.nmaps}</td><td class="n">${c2.length}</td><td class="n">${fmt(p2)}</td><td class="n">${sgn(p2/D.idealac-1)}</td>${v2.map(x=>`<td class="n">${x.v==null?"—":`<span class="cell" style="background:${shareCol(x.v)};color:${textOn(shareCol(x.v))}">${pct(x.v)}</span>`}</td>`).join("")}<td class="n">${m2.n[3]} / ${c2.length}</td><td class="wrap" style="min-width:220px;color:var(--mut)">${c2.map(x=>esc((D.mandals[x.c]||{}).n||x.c)+(x.part?"*":"")).join(", ")}</td></tr>`}).join("");
+    return `<tr class="r ${i===S.set?"on":""}" data-i="${i}"><td><b>Set ${i+1}</b>${s2.codes===a.set?' <span class="tag map">on map</span>':""}</td><td class="n">${pct(s2.p)}</td><td class="n">${s2.maps}/${D.nmaps}</td><td class="n">${c2.length}</td><td class="n">${p2==null?"n/a":fmt(p2)}</td><td class="n">${devTxt(p2)}</td>${v2.map(x=>`<td class="n">${x.v==null?"—":`<span class="cell" style="background:${shareCol(x.v)};color:${textOn(shareCol(x.v))}">${pct(x.v)}</span>`}</td>`).join("")}<td class="n">${m2.n[3]} / ${c2.length}</td><td class="wrap" style="min-width:220px;color:var(--mut)">${c2.map(x=>esc((D.mandals[x.c]||{}).n||x.c)+(x.part?"*":"")).join(", ")}</td></tr>`}).join("");
   return `<div class="section"><div class="hd"><div><h3>Possible mandal sets for ${esc(a.n)}</h3><p>Each card is one combination of mandals that forms this seat on some simulated maps, coloured by ${S.colour==="share"?`${esc(plab())}'s ${S.year} vote share`:S.colour==="maj"?`${esc(plab())}'s majorities ${YRS[0]}–${YRS[2]}`:"membership"}. Grey = other possible mandals, hatched = only part of the mandal. Chance = share of maps, weighted by the guidelines. Click a set for its details.</p></div></div>
     <div class="sets">${cards||'<div class="empty card">No sets yet — run the mandals step.</div>'}</div></div>
    <div class="section" id="detailRest"><div class="hd"><div><h3>Set ${S.set+1} in detail</h3><p>Every mandal in this combination, its people and ${esc(plab())}'s ${ELN[S.el]} vote share. * = mostly the constituency's average (booths could not be placed in the mandal).</p></div></div>
-    <div class="strip">${[[pct(s?s.p:null),"chance (guideline-weighted)"],[s?`${s.maps} / ${D.nmaps}`:"—","maps with this exact set"],[fmt(pp),"people (2011)"],[sgn(pp/D.idealac-1),`vs average ${fmt(D.idealac)}`],
+    <div class="strip">${[[pct(s?s.p:null),"chance (guideline-weighted)"],[s?`${s.maps} / ${D.nmaps}`:"—","maps with this exact set"],[pp==null?"n/a":fmt(pp),pp==null?"people (needs the data rebuild: split mandals)":"people (2011)"],[devTxt(pp),`vs average ${fmt(D.idealac)}`],
       [`${ms.n[3]} / ${cs.length}`,`mandals with a ${esc(plab())} majority all 3 times`],
       [cv.map(x=>x.v==null?"—":pct(x.v)).join(" · "),`${esc(plab())} ${YRS.join(" · ")} on the set${cv.some(x=>x.exact)?" (seat re-count)":" (estimate)"}`]].map(([b,t])=>`<div class="card"><b class="num">${b}</b><span>${t}</span></div>`).join("")}</div>
     <div class="card tw"><table><thead><tr><th>Mandal</th><th>District</th><th class="n">People (2011)</th><th class="n">In this seat</th><th class="n">Chance in seat</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}<th>Majorities</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td>Set ${S.set+1} total</td><td></td><td class="n">${fmt(pp)}</td><td></td><td></td>${cv.map(x=>`<td class="n">${x.v==null?"—":pct(x.v)}</td>`).join("")}<td>${ms.n[3]} all-three</td></tr></tfoot></table></div>
+    <tfoot><tr><td>Set ${S.set+1} total</td><td></td><td class="n">${pp==null?"n/a":fmt(pp)}</td><td></td><td></td>${cv.map(x=>`<td class="n">${x.v==null?"—":pct(x.v)}</td>`).join("")}<td>${ms.n[3]} all-three</td></tr></tfoot></table></div>
     <div class="section"><div class="hd"><div><h3>Compare all sets</h3><p>Same seat, every possible combination: how likely, how big, and how ${esc(plab())} did on it. The set on the map uses the seat's own vote re-count; other sets are votes-weighted estimates from their mandals (split mandals by their share in the seat).</p></div></div>
     <div class="card tw"><table><thead><tr><th>Set</th><th class="n">Chance</th><th class="n">Maps</th><th class="n">Mandals</th><th class="n">People</th><th class="n">vs avg</th>${YRS.map(y=>`<th class="n">${esc(plab())} ${y}</th>`).join("")}<th class="n">All-3 majority</th><th>Mandals</th></tr></thead><tbody>${cmp}</tbody></table></div></div></div>`}
 function detailPC(){const p=PC[S.pc];const IN=inSetCodes();
-  const tiers=[[.9,1.01,"In it on 9 in 10 maps or more"],[.5,.9,"In it on most maps"],[0,.5,"Can join (less than half the maps)"]];
+  const tiers=p.mo.length?[[.9,1.01,"In it on 9 in 10 maps or more"],[.5,.9,"In it on most maps"],[0,.5,"Can join (less than half the maps)"]]:[[0,1.01,"On the shown map"]];
   const mo=p.mo.length?p.mo:[...IN].map(c=>[c,1,0,D.nmaps]);
   const chip=([c,pr,pp])=>`<button class="chipbtn" data-m="${c}"><i style="background:${oddsCol(pr)}"></i>${esc((D.mandals[c]||{}).n||c)} <small>${pct(pr)}</small></button>`;
   const tierHtml=tiers.map(([lo,hi,t])=>{const xs=mo.filter(x=>x[1]>=lo&&x[1]<hi);if(!xs.length)return"";
@@ -582,9 +588,9 @@ const IDX=[];D.pcs.forEach(p=>IDX.push({t:`${p.no} · ${p.n}`,k:`lok sabha ${p.n
 Object.entries(D.acs).forEach(([id,a])=>IDX.push({t:a.n,k:`${a.n} ${a.around}`.toLowerCase(),s:`Assembly · around ${a.around}`,go:()=>selectAC(id)}));
 Object.entries(D.mandals).forEach(([c,m])=>IDX.push({t:`${m.n} mandal`,k:`${m.n} ${m.d}`.toLowerCase(),s:`${m.d} · in ${(D.acs[m.ac]||{}).n||"—"}`,go:()=>{S.view==="pc"?selectPC(m.pc):selectAC(m.ac)}}));
 (function search(){const q=$("q"),res=$("res");let hits=[],on=0;
-  const show=()=>{res.innerHTML=hits.map((h,i)=>`<div role="option" class="${i===on?"on":""}" data-i="${i}"><span>${esc(h.t)}</span><small>${esc(h.s)}</small></div>`).join("");
-    res.style.display=hits.length?"block":"none";q.setAttribute("aria-expanded",hits.length>0);
-    res.querySelectorAll("div").forEach(d=>d.onmousedown=e=>{e.preventDefault();pick(+d.dataset.i)})};
+  const show=()=>{res.innerHTML=hits.length?hits.map((h,i)=>`<div role="option" class="${i===on?"on":""}" data-i="${i}"><span>${esc(h.t)}</span><small>${esc(h.s)}</small></div>`).join(""):(q.value.trim()?'<div class="empty" style="cursor:default">No seat or mandal matches</div>':"");
+    res.style.display=(hits.length||q.value.trim())?"block":"none";q.setAttribute("aria-expanded",hits.length>0);
+    res.querySelectorAll("div[data-i]").forEach(d=>d.onmousedown=e=>{e.preventDefault();pick(+d.dataset.i)})};
   const pick=i=>{const h=hits[i];if(!h)return;h.go();q.value="";hits=[];show();q.blur()};
   q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){hits=[];show();return}
     hits=IDX.map(h=>({h,i:h.k.indexOf(s)})).filter(x=>x.i>=0).sort((a,b)=>(a.i!==0)-(b.i!==0)||a.h.t.length-b.h.t.length).slice(0,12).map(x=>x.h);on=0;show()};
@@ -613,7 +619,7 @@ try{window.parent.document.addEventListener("fullscreenchange",()=>{if(!window.p
 $("notes").innerHTML=[
  `<b>One illustrative simulated map</b> is drawn (the statewide map whose Assembly seats' mandal sets are the most common under this model's rules). It is not the Delimitation Commission's map and not a forecast. Seat names and numbers are our labels: Lok Sabha seats by today's constituency giving them most people, Assembly seats by district and number.`,
  `<b>Possible mandals and sets</b> come from ${D.nmaps} simulated legal maps: Assembly seats inside one district, contiguous, villages never split, within ±${Math.round(U.tol*100)}% of the average ${fmt(D.idealac)} people; Lok Sabha seats of ${U.acper} whole Assembly seats within ±${Math.round(U.pctol*100)}%. A seat is followed across maps by its core village (Assembly) or its largest Assembly seat (Lok Sabha). <b>Chance</b> = share of maps, weighting maps that keep mandals whole, are compact and balanced.`,
- `<b>A mandal counts in a seat</b> when at least 10% of its people are in it; "part" when it is split. Set populations are the seat's real people on the maps with that set.`,
+ `<b>A mandal counts in a seat</b> when at least 10% of its people are in it; "part" when it is split. `+(D.has_set_pop?"Set populations are the seat's real people on the maps with that set.":"Set populations need the latest data step for sets with split mandals (shown as n/a until then).")+(D.has_pc_odds?"":" Lok Sabha seats show the shown map only until the latest data step is run."),
  `<b>Votes</b>: 2014 / 2019 / 2024 booths are placed in their 2011 mandal; * marks mandals whose figure is mostly the constituency's average. 2024 Assembly comes from constituency totals. "Not on ballot" = the party did not stand there (alliance seat-sharing), never shown as 0%. Set and seat shares are votes-weighted estimates over their mandals (split mandals by their share in the seat).`,
  `<b>Neutral</b>: the page describes possible maps and past results; it recommends no boundary and predicts no result.`+(U.quick?" <b>QUICK test run</b>: chances are rough until the full run.":"")
 ].map(x=>`<li>${x}</li>`).join("");
