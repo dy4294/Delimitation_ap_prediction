@@ -30,7 +30,8 @@ from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, clas
 
 theme.inject()
 STATE = "Whole state"
-MODES = ["New seats", "Vote share", "Times first", "Majorities"]
+MODES = ["New seats", "Reserved seats", "Vote share", "Times first", "Majorities"]
+SEAT_MODES = ("New seats", "Reserved seats")          # colour by the seats, no party needed
 RES = {"SC": "Scheduled Castes (SC)", "ST": "Scheduled Tribes (ST)", "GEN": "General"}
 RES_TONE = {"SC": "info", "ST": "success", "GEN": "light"}
 
@@ -149,7 +150,7 @@ def on_find():
 page_header(D, scenario, cfg, "Map & past votes",
             "Which new seat each mandal joins, where today's constituencies go, and how any party did there.")
 shared_district("map_area", list(names))
-if st.session_state.get("map_mode") not in (MODES if parties else MODES[:1]) + [None]:
+if st.session_state.get("map_mode") not in (MODES if parties else MODES[:2]) + [None]:
     st.session_state["map_mode"] = "New seats"
 if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
@@ -162,18 +163,18 @@ with st.container(border=True, key="card_toolbar"):
     pick = t[1].selectbox("Area", [STATE] + list(names), key="map_area", format_func=lambda d: SHORT.get(d, d))
     remember_district(pick if pick != STATE else None, "map_area")
     code = None if pick == STATE else names[pick]
-    mode = t[2].segmented_control("Colour by", MODES if parties else MODES[:1], key="map_mode",
+    mode = t[2].segmented_control("Colour by", MODES if parties else MODES[:2], key="map_mode",
                                   default=dash.get("default_mode", "New seats")) or "New seats"
     dp = dash.get("default_party")
     party = t[3].selectbox("Party", parties, index=parties.index(dp) if dp in parties else None, key="map_party",
-                           format_func=plab, placeholder="Pick a party", disabled=mode == "New seats" or not parties)
+                           format_func=plab, placeholder="Pick a party", disabled=mode in SEAT_MODES or not parties)
     election = st.session_state.get("map_election") or dash.get("default_election", "Lok Sabha")
     yrs = years_by_el.get(election) or sorted({y for y, _ in elections}) or [2024]
     if st.session_state.get("map_year") not in yrs:
         st.session_state["map_year"] = max(yrs)
     year = st.session_state["map_year"] if mode == "Vote share" else None
     short = {"Lok Sabha": "LS", "Assembly": "Assembly"}.get(election, election)
-    with t[4].popover(f"{short} {year or '14–24'}", width="stretch", disabled=mode == "New seats",
+    with t[4].popover(f"{short} {year or '14–24'}", width="stretch", disabled=mode in SEAT_MODES,
                       help="Election and year"):
         election = st.segmented_control("Election", ["Lok Sabha", "Assembly"], key="map_election",
                                         default=dash.get("default_election", "Lok Sabha")) or election
@@ -184,14 +185,14 @@ with st.container(border=True, key="card_toolbar"):
             st.caption("Times first / Majorities count every election with usable data.")
 
 notices = []
-if mode != "New seats" and not party:
+if mode not in SEAT_MODES and not party:
     notices.append(("Pick a <b>party</b> in the toolbar to colour mandals by its votes. Showing the new seats "
                     "until then.", "info"))
     mode = "New seats"
 if mode == "Vote share" and election == "Assembly" and year == 2024:
     notices.append(("2024 Assembly exists only as constituency totals: every mandal shows its constituency's "
                     "result (dotted). Use <b>Lok Sabha</b> for mandal detail.", "warning"))
-if mode != "New seats" and party == "NDA":
+if mode not in SEAT_MODES and party == "NDA":
     notices.append(("NDA = TDP + JSP + BJP, counted only in years they fought together (2014, 2024).", "light"))
 
 # ---------------------------------------------------------------- shapes for the area
@@ -365,6 +366,19 @@ if show_odds:
 elif mode == "New seats":
     def fill(r):
         return seat_rgb.get(r.seat_id, rgb(NODATA))
+elif mode == "Reserved seats":
+    RESCOL = {"SC": ["#f5a3d4", "#e04fa8", "#c11574"], "ST": ["#86e3b0", "#2fb873", "#067647"]}
+
+    def fill(r):
+        if r.seat_id not in seat_by_id.index:
+            return rgb(NODATA)
+        row = seat_by_id.loc[r.seat_id]
+        cat = row.get("category")
+        if cat not in ("SC", "ST"):
+            return rgb("#eef0f3")
+        k, n = row.get("maps_sc" if cat == "SC" else "maps_st"), row.get("maps_total")
+        f = float(k) / float(n) if k is not None and n and not pd.isna(k) and not pd.isna(n) else 1.0
+        return rgb(RESCOL[cat][0 if f < 0.5 else (1 if f < 0.8 else 2)])
 elif mode == "Vote share":
     def fill(r):
         st_ = vote_state(r.mandal_code)
@@ -423,7 +437,7 @@ def times_line(m):
     return f"First in {int(w)} of {int(y)} · over 50% in {int(mj)} of {int(y)}{few}{close}"
 
 
-if rec_by is not None and mode != "New seats":
+if rec_by is not None and mode not in SEAT_MODES:
     areas["line1"] = areas["mandal_code"].map(lambda m: f"{plab(party)} ({election}) {fmt_shares(m)}")
     areas["line2"] = areas["mandal_code"].map(times_line)
     areas["quality"] = areas["mandal_code"].map(lambda m: "Dotted: mostly the constituency average, not mandal "
@@ -450,7 +464,7 @@ layers.append(pdk.Layer("PolygonLayer", id="areas",
                         get_polygon="polygon", get_fill_color="fill", get_line_color=[255, 255, 255, 70],
                         line_width_min_pixels=0.2, stroked=True, filled=True, pickable=True, auto_highlight=True,
                         highlight_color=[70, 95, 255, 120]))
-if est and any(est.values()) and mode != "New seats":
+if est and any(est.values()) and mode not in SEAT_MODES:
     dots = areas[areas["mandal_code"].map(lambda m: est.get(m, False))]
     dots = pd.DataFrame({"p": dots["polygon"].map(centre)})
     layers.append(pdk.Layer("ScatterplotLayer", id="estimate_dots", data=dots, get_position="p",
@@ -609,9 +623,14 @@ elif mode == "Times first":
     legend = (f"<b>How often {plab(party)} {what} · {election}</b>" +
               "".join(theme.chip(c, w) for c, w in zip(CPAL, FREQ_WORDS)) +
               theme.chip(NODATA, f"under {MIN_YEARS} elections / no data"))
+elif mode == "Reserved seats":
+    legend = ("<b>Reserved Assembly seats on the shown map</b> (darker = the same area is reserved on more of the "
+              f"{n_maps} simulated maps)" + theme.chip("#c11574", "SC, 80%+ of maps") + theme.chip("#e04fa8", "SC, 50–80%")
+              + theme.chip("#f5a3d4", "SC, under 50%") + theme.chip("#067647", "ST, 80%+") + theme.chip("#2fb873", "ST, 50–80%")
+              + theme.chip("#86e3b0", "ST, under 50%") + theme.chip("#eef0f3", "General"))
 else:
     legend = "<b>New seats</b> (one colour per seat)"
-if mode != "New seats" and not show_odds and any(est.get(m) for m in mand["mandal_code"]):
+if mode not in SEAT_MODES and not show_odds and any(est.get(m) for m in mand["mandal_code"]):
     legend += ("<span><span class='ta-chip' style='background:radial-gradient(#1d2939 30%,transparent 32%) 0 0/6px "
                "6px,#e4e7ec'></span>dots = estimate</span>")
 if code:
@@ -798,7 +817,7 @@ with right:
                             unsafe_allow_html=True)
             st.markdown("<div class='ta-label' style='margin-top:10px'>Key facts</div>" + theme.kv_html(rows),
                         unsafe_allow_html=True)
-            if party and mode != "New seats" and D.has("predicted_seat_votes"):
+            if party and mode not in SEAT_MODES and D.has("predicted_seat_votes"):
                 allv = D.rows("predicted_seat_votes", scenario, ac_id=seat_pick, party=party, election=election)
                 if len(allv):
                     have = set(allv["year"].astype(int))
@@ -863,7 +882,7 @@ with right:
                             f"{bars}" +
                             (f"<div class='ta-note'>How many mandals: {sz_txt}</div>" if sz_txt else ""),
                             unsafe_allow_html=True)
-                if mode != "New seats":
+                if mode not in SEAT_MODES:
                     opts_box.caption("Switch **Colour by** to *New seats* to see these chances on the map.")
             shown_txt = re.sub(r" H/[Oo][^;(]*", "", str(s["mandals"]))
             st.caption(f"On the shown map: {shown_txt}" + (" (share of a mandal when split)" if "%" in shown_txt else ""))
@@ -911,7 +930,7 @@ with right:
         if code:
             st.toggle("Mandal names on the map", value=True, key="mandal_names")
         # distribution of the scope, matching the colour mode, weighted by people
-        if len(scope_rec) and mode != "New seats":
+        if len(scope_rec) and mode not in SEAT_MODES:
             pop = scope_rec["mandal_code"].map(mpop).fillna(0)
             if mode == "Vote share":
                 cls = [class_of(rv(m, f"share_{year}"), BREAKS) if vote_state(m) == "ok" else vote_state(m)

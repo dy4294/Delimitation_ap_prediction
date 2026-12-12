@@ -195,6 +195,10 @@ const dn=c=>D.dn[c]||c;
 const want=(U.district||"").toLowerCase();
 const first=D.dists.find(d=>d.full.toLowerCase()===want||d.n.toLowerCase()===want)||D.dists[0];
 const S={dist:first.c,view:"ac",seat:"",only:"",minp:0,colour:"ac",set:null,pc:null};
+function setResTag(x){if(x.sc==null&&x.st==null)return"";const c=(x.st||0)>=(x.sc||0)?"ST":"SC",v=c==="ST"?x.st:x.sc;
+  const st=c==="SC"?"background:#fce7f6;color:#c11574":"background:#dcfae6;color:#067647";
+  return v>0?`<span title="Reserved ${c} on ${Math.round(v*100)}% of the maps with this set" style="${st};font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:6px">${c} ${v<.995&&v>.005?Math.round(v*100)+"%":(v>=.995?"100%":"<1%")}</span>`
+    :`<span title="General (not reserved) on every map with this set" style="background:#f2f4f7;color:#475467;font-size:11px;font-weight:600;border-radius:999px;padding:1px 7px;margin-left:6px">General</span>`}
 const codesOf=s=>s.codes.split(";").filter(Boolean).map(x=>({c:x.replace("*",""),part:x.endsWith("*")}));
 const mname=c=>(M[c]||{}).n||c;
 const PCSIZE=D.nac%D.npc===0?D.nac/D.npc:Math.min(...(U.acper||[7]));
@@ -340,7 +344,7 @@ function seatsSection(){const list=seatList().filter(a=>!S.only||a===S.only);
     const cards=sets.map(x=>{const cs=codesOf(x),on=S.set&&S.set.a===a&&S.set.o===x.o;
       const names=cs.map(y=>esc(mname(y.c))+(y.part?` <span class="muted">(part${x.ps[y.c]!=null?" "+Math.round(x.ps[y.c]*100)+"%":""})</span>`:"")).join(", ");
       const isShown=x.codes===s.set,gap=Math.abs((x.p||0)-(x.pr||0))>.2;
-      return`<button class="setcard${on?" on":""}" data-a="${a}" data-o="${x.o}" aria-label="Set ${x.o}: ${pct(x.p)} weighted chance"><div class="top"><b>Set ${x.o}${isShown?' <span class="tag GEN" style="margin-left:4px">shown map</span>':""}</b><span class="pct" title="Weighted share of simulated maps (not a forecast)">${pct(x.p)}</span></div>
+      return`<button class="setcard${on?" on":""}" data-a="${a}" data-o="${x.o}" aria-label="Set ${x.o}: ${pct(x.p)} weighted chance"><div class="top"><b>Set ${x.o}${setResTag(x)}${isShown?' <span class="tag GEN" style="margin-left:4px">shown map</span>':""}</b><span class="pct" title="Weighted share of simulated maps (not a forecast)">${pct(x.p)}</span></div>
         ${mini(s.dc,cs,s.col)}<div class="meta"><span title="Unweighted: maps with exactly this set">${x.maps} of ${D.nmaps} maps${gap?` <b class="hi" title="The weighted chance and the plain map count differ a lot: these maps score differently on the guidelines">(${pct(x.pr)} unweighted)</b>`:""}</span><span>${cs.length} mandal${cs.length===1?"":"s"}</span>${x.pop?`<span>${fmt(x.pop)} people</span><span class="${Math.abs(x.dev||0)>.07?"hi":""}">${sgn(x.dev)} vs avg</span>`:""}</div>
         <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div><div class="ms">${names}</div></button>`}).join("");
     const hidden=all.length-sets.length,rest=1-sum;

@@ -541,7 +541,8 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
     if "category" in cat_full.columns:
         pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
-    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share)
+    cat3 = cat_full[["map_no", "ac_id", "category"]] if "category" in cat_full.columns else None
+    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share, cat=cat3)
     own = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
                            on=["ac_id", "mandal_codes"])[["ac_id", "maps", "p", "p_sop"]]
     pred = pred.drop(columns=[c for c in ("maps_with_grouping", "p_grouping") if c in pred.columns]).merge(
@@ -564,7 +565,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
                        ignore_index=True).drop_duplicates(["ac_id", "option"])
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
-    run.write_table("district_sets", M.district_sets(am, weights, share).assign(scenario_id=sid))   # F19
+    run.write_table("district_sets", M.district_sets(am, weights, share, cat=cat3).assign(scenario_id=sid))   # F19
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
     pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
     run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]

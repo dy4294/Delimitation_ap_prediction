@@ -258,7 +258,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
                         ps[k_] = float(v_)
                 acs[r.ac_id]["sets"].append({"o": int(r.option), "codes": str(r.mandal_codes), "p": _f(r.p_sop, 3),
                                              "pr": _f(r.p, 3), "maps": int(r.maps),
-                                             "pop": _f(getattr(r, "population", None), 0), "ps": ps})
+                                             "pop": _f(getattr(r, "population", None), 0), "ps": ps,
+                                             "sc": _f(getattr(r, "p_sc", None), 3), "st": _f(getattr(r, "p_st", None), 3)})
     if len(sv):
         for (aid, party, el), g in sv.groupby(["ac_id", "party", "election"]):
             if aid in acs:

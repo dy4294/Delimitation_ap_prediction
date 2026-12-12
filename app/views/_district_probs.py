@@ -154,6 +154,7 @@ def build(_D, _cfg, scenario: str, token: str) -> dict:  # noqa: C901
         acs[r.ac_id]["ns"] = max(acs[r.ac_id]["ns"], int(getattr(r, "n_sets", 0) or 0), int(r.option))
         acs[r.ac_id]["sets"].append({"o": int(r.option), "codes": str(r.mandal_codes), "p": _f(r.p_sop, 4), "pr": _f(r.p, 4),
                                      "maps": int(r.maps), "pop": pop_, "lo": _f(getattr(r, "pop_min", None), 0),
+                                     "sc": _f(getattr(r, "p_sc", None), 3), "st": _f(getattr(r, "p_st", None), 3),
                                      "hi": _f(getattr(r, "pop_max", None), 0), "ps": ps,
                                      "dev": _f(pop_ / ideal_ac - 1) if pop_ else None})
 

@@ -432,12 +432,14 @@ def set_key(g: pd.DataFrame) -> str:
 
 
 def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
-                weights: pd.DataFrame | None = None, min_share: float = 0.10) -> pd.DataFrame:
+                weights: pd.DataFrame | None = None, min_share: float = 0.10,
+                cat: pd.DataFrame | None = None) -> pd.DataFrame:
     """The possible SETS of mandals that form each seat of the shown map (followed by its core node), with how often
     each set appears across all simulated maps (p) and with maps weighted by the Commission's guidelines (p_sop).
     Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, '*' = part of the mandal), n_mandals, maps,
     p, p_sop, population (the seat's mean people on the maps with this set; pop_min / pop_max), part_shares
-    ('code:share;…' mean share of each split mandal inside the seat) (top options only)."""
+    ('code:share;…' mean share of each split mandal inside the seat) (top options only); with cat (map_no, ac_id,
+    category) also p_sc / p_st: the guideline-weighted share of the maps with this set on which the seat is SC / ST."""
     mw = _map_weights(track, weights)
     n_maps = mw.groupby("ac_id")["map_no"].nunique()
     wsum = mw.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
@@ -456,6 +458,14 @@ def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
            .groupby(["ac_id", "mandal_codes"]).apply(
                lambda g: ";".join(f"{m}:{v:.3f}" for m, v in zip(g["mandal_code"], g["share_of_mandal"])),
                include_groups=False).rename("part_shares"))
+    has_cat = cat is not None and len(cat) and "category" in cat
+    if has_cat:
+        sets = sets.merge(cat[["map_no", "ac_id", "category"]].rename(columns={"ac_id": "seat_m"}),
+                          on=["map_no", "seat_m"], how="left")
+        sets["w_sc"] = sets["w"] * (sets["category"] == "SC")
+        sets["w_st"] = sets["w"] * (sets["category"] == "ST")
+        sets["n_sc"] = (sets["category"] == "SC").astype(float)
+        sets["n_st"] = (sets["category"] == "ST").astype(float)
     c = sets.groupby(["ac_id", "mandal_codes"]).agg(maps=("map_no", "nunique"), w=("w", "sum"),
                                                     population=("seat_pop", "mean"), pop_min=("seat_pop", "min"),
                                                     pop_max=("seat_pop", "max")).reset_index()
@@ -464,11 +474,19 @@ def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
     c["p"] = c["maps"] / c["ac_id"].map(n_maps)
     c["p_sop"] = (c["w"] / c["ac_id"].map(wsum)).fillna(c["p"])
     c["n_mandals"] = c["mandal_codes"].str.count(";") + 1
+    cols_res = []
+    if has_cat:
+        r = sets.groupby(["ac_id", "mandal_codes"])[["w_sc", "w_st", "n_sc", "n_st", "w"]].sum().reset_index()
+        r["n"] = sets.groupby(["ac_id", "mandal_codes"]).size().values
+        for k in ("sc", "st"):
+            r[f"p_{k}"] = (r[f"w_{k}"] / r["w"].where(r["w"] > 0)).fillna(r[f"n_{k}"] / r["n"])
+        c = c.merge(r[["ac_id", "mandal_codes", "p_sc", "p_st"]], on=["ac_id", "mandal_codes"], how="left")
+        cols_res = ["p_sc", "p_st"]
     c = c.sort_values(["ac_id", "p_sop", "maps", "mandal_codes"], ascending=[True, False, False, True])
     c["option"] = c.groupby("ac_id").cumcount() + 1
     c["n_sets"] = c.groupby("ac_id")["option"].transform("max")          # all sets seen, before the top-N cap
     return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p", "p_sop", "population",
-                                  "pop_min", "pop_max", "part_shares", "n_sets"]].reset_index(drop=True)
+                                  "pop_min", "pop_max", "part_shares", "n_sets"] + cols_res].reset_index(drop=True)
 
 
 def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None, min_share: float = 0.10) -> pd.DataFrame:
@@ -627,7 +645,7 @@ def located_by_year(mv: pd.DataFrame) -> pd.DataFrame:
 
 
 def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_share: float = 0.10,
-                  top: int = 20) -> pd.DataFrame:
+                  top: int = 20, cat: pd.DataFrame | None = None) -> pd.DataFrame:
     """Whole-district SETS (F19): on each simulated map a district's mandals are divided among its Assembly seats; the
     same division on several maps is one set. Seats are not named: a set lists its seats as mandal groups.
 
@@ -635,7 +653,9 @@ def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_sha
     A mandal belongs to a seat's group with the usual rule (>= min_share of its people, or >= min_share of the seat);
     '*' marks a mandal only partly in that seat. Returns district_code, option (1 = highest p_sop), seats (JSON list
     of {"codes": "a;b*;c", "pop": mean people, "ac": seat id on example_map}, ordered by first code), maps, p, p_sop,
-    n_sets (all sets seen), example_map (the highest-weighted map with this set: its villages show the split mandals)."""
+    n_sets (all sets seen), example_map (the highest-weighted map with this set: its villages show the split mandals).
+    With cat (map_no, ac_id, category) each seat also carries "sc" / "st": the guideline-weighted share of the maps
+    with this set on which that seat is reserved SC / ST (reservation is decided per statewide map, so it varies)."""
     import json
 
     x = am[am["population"] > 0].copy()
@@ -667,7 +687,28 @@ def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_sha
     g = g.sort_values(["district_code", "p_sop", "maps", "key"], ascending=[True, False, False, True])
     g["option"] = g.groupby("district_code").cumcount() + 1
     g["n_sets"] = g.groupby("district_code")["option"].transform("max")
-    g["seats"] = [json.dumps([{"codes": c, "pop": round(float(p_)), "ac": a_} for c, p_, a_ in zip(k.split("|"), ps, ac)])
-                  for k, ps, ac in zip(g["key"], g["pops"], g["acs"])]
+    res: dict = {}
+    if cat is not None and len(cat) and "category" in cat:
+        cmap = dict(zip(zip(cat["map_no"], cat["ac_id"]), cat["category"]))
+        for r in part.itertuples(index=False):
+            k = (r.district_code, r.key)
+            acc = res.setdefault(k, [[0.0, 0.0] for _ in r.acs] + [[0.0, 0]])     # per seat [sc, st]; last: [w, n]
+            w = float(r.weight) if r.weight > 0 else 0.0
+            for i, a in enumerate(r.acs):
+                c_ = cmap.get((r.map_no, a))
+                acc[i][0] += (w if w else 1e-9) * (c_ == "SC")
+                acc[i][1] += (w if w else 1e-9) * (c_ == "ST")
+            acc[-1][0] += w if w else 1e-9
+            acc[-1][1] += 1
+
+    def seat_json(dc, k, ps, ac):
+        out, acc = [], res.get((dc, k))
+        for i, (c, p_, a_) in enumerate(zip(k.split("|"), ps, ac)):
+            d = {"codes": c, "pop": round(float(p_)), "ac": a_}
+            if acc:
+                d["sc"], d["st"] = round(acc[i][0] / acc[-1][0], 3), round(acc[i][1] / acc[-1][0], 3)
+            out.append(d)
+        return json.dumps(out)
+    g["seats"] = [seat_json(dc, k, ps, ac) for dc, k, ps, ac in zip(g["district_code"], g["key"], g["pops"], g["acs"])]
     return g[g["option"] <= top][["district_code", "option", "seats", "maps", "p", "p_sop", "n_sets",
                                   "example_map"]].reset_index(drop=True)
