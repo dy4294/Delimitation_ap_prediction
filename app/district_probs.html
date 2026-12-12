@@ -128,8 +128,10 @@ body.present .pnav{display:flex}
 body.present{background:#f4f6fb}
 body.present .toolbar,body.present section.section{display:none!important}
 body.present .hero h1{font-size:30px}body.present .hero .sub{font-size:15px}
-body.present #map{height:calc(100vh - 250px)!important}
-body.present aside{max-height:calc(100vh - 250px);overflow:auto;font-size:15px}
+body.present.fs #map{height:calc(100vh - 250px)!important}
+body.present:not(.fs) #map{height:620px!important}
+body.present.fs aside{max-height:calc(100vh - 250px)}
+body.present aside{max-height:620px;overflow:auto;font-size:15px}
 @media (max-width:700px){.pact{position:relative;right:auto;top:auto;margin-bottom:8px}#present{display:none}}
 </style></head><body>
 <div class="page"><header class="hero">
@@ -228,7 +230,7 @@ svg.append(gm,gl,go,gt);const EL={};
   const mk=(arr,st)=>{const e=document.createElementNS(NS,"path");e.setAttribute("d",arr.join(""));e.setAttribute("style",st+";fill:none;pointer-events:none;vector-effect:non-scaling-stroke");gl.appendChild(e);return e};
   window.Lac=mk(D.acb,"stroke:#101828;stroke-width:.7;opacity:.5");window.Ld=mk(D.db,"stroke:#101828;stroke-width:1.2;stroke-dasharray:4 3;opacity:.6");window.Lpc=mk(D.pcb,"stroke:#101828;stroke-width:1.9;stroke-linejoin:round")})();
 let VB=[0,0,D.W,D.H],anim=null;
-function setVB(v){VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
+function setVB(v){if(!(v[2]>0&&v[3]>0)||v.some(x=>!isFinite(x)))return;VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
 function fitBox(b,pad=.06){const w=Math.max(b[2]-b[0],20),h=Math.max(b[3]-b[1],20),r=(svg.clientWidth>10&&svg.clientHeight>10)?svg.clientWidth/svg.clientHeight:1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
 function zoomTo(t){cancelAnimationFrame(anim);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)setVB(t);else anim=requestAnimationFrame(step)}
@@ -509,7 +511,7 @@ function render(refit){
   if(fsel){const el=document.querySelector(fsel);if(el)el.focus({preventScroll:true})}
   if(refit)fit();fitFrame()}
 let lastH=0;
-function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("present"))return;const pg=document.querySelector(".page");
+function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("fs"))return;const pg=document.querySelector(".page");
   const h=Math.ceil((pg?pg.getBoundingClientRect().height:document.body.scrollHeight)+16);
   if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 new ResizeObserver(fitFrame).observe(document.body);
@@ -525,6 +527,9 @@ const PRES={
     if(S.view==="ac"){const i=it.indexOf(S.seat);selectSeat(it[i<0?(d>0?0:it.length-1):(i+d+it.length)%it.length],false)}
     else{const i=it.indexOf(S.pc);selectPC(it[i<0?(d>0?0:it.length-1):(i+d+it.length)%it.length])}},
   refit:()=>{if(S.view==="ac"&&S.seat)zoomTo(fitBox(bboxOf(Object.keys(M).filter(c=>M[c].ac===S.seat)),.4));else fit()}};
+/* refit when the map box changes size (frame grows after first draw, hidden tab opens, present mode) */
+(function(){let wh=[0,0];new ResizeObserver(()=>{const w=svg.clientWidth,h=svg.clientHeight;if(w<10||h<10)return;if(Math.abs(w-wh[0])>20||Math.abs(h-wh[1])>20){wh=[w,h];PRES.refit()}}).observe(svg)})();
+
 /* ---------- presentation mode (same as Seat explorer): P or the button; arrows step; Esc exits ---------- */
 (function(){const h=document.querySelector("header.hero");if(!h||typeof PRES==="undefined")return;
   const a=document.createElement("div");a.className="pact";
@@ -532,10 +537,10 @@ const PRES={
   h.prepend(a);
   const on=()=>document.body.classList.contains("present");
   const pos=()=>{const p=document.getElementById("ppos");if(p)p.textContent=PRES.label()};
-  window.presentOn=v=>{document.body.classList.toggle("present",v);document.querySelector("#present span").textContent=v?"Exit":"Present";
+  window.presentOn=v=>{document.body.classList.toggle("present",v);document.body.classList.remove("fs");document.querySelector("#present span").textContent=v?"Exit":"Present";
     try{const f=window.frameElement;if(v){(f||document.documentElement).requestFullscreen?.()}
       else if(document.fullscreenElement||window.parent.document.fullscreenElement){(document.exitFullscreen&&document.fullscreenElement?document:window.parent.document).exitFullscreen?.()}}catch(e){}
-    setTimeout(()=>{PRES.refit();pos();if(!v&&typeof fitFrame==="function")fitFrame()},350)};
+    setTimeout(()=>{try{if(v&&(document.fullscreenElement||window.parent.document.fullscreenElement))document.body.classList.add("fs")}catch(e){}PRES.refit();pos();if(!v&&typeof fitFrame==="function")fitFrame()},350)};
   document.getElementById("present").onclick=()=>presentOn(!on());
   document.getElementById("pprev").onclick=()=>{PRES.step(-1);pos()};
   document.getElementById("pnext").onclick=()=>{PRES.step(1);pos()};
