@@ -254,10 +254,8 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     Reads the latest successful `ensemble` run for the scenario and silver graph_nodes / graph_edges.
     Writes pc_assignment (map_no, ac_id -> pc_no) and pc_summary (per PC: ACs, population, deviation, districts).
     """
-    import random
-
     from .allocation import pc_composition
-    from .pc import ac_graph, check_pcs, group_pcs
+    from .pc import ac_graph
     from .store import latest_successful_run
 
     g = district_graphs(cfg, scenario, run, df)
@@ -281,7 +279,8 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     xy = (dict(zip(nodes["node_id"], zip(nodes["x"], nodes["y"]))) if {"x", "y"} <= set(nodes.columns) else {})
     d_sur = float(cfg.rule("pc_district_preference")) if "pc_district_preference" in cfg.rules else 0.0
     o_sur = float(cfg.rule("pc_continuity_2008")) if "pc_continuity_2008" in cfg.rules else 0.0
-    for m, mm in maps.groupby("map_no"):
+    jobs = []
+    for m, mm in maps.groupby("map_no"):          # cheap per-map prep here; the grouping itself runs in parallel
         ac_id = mm["district_code"].astype(str) + "-" + mm["seat"].astype(int).map(lambda x: f"{x:02d}")
         plan = dict(zip(mm["node_id"], ac_id))
         district_of.update(dict(zip(ac_id, mm["district_code"])))
@@ -294,28 +293,22 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
                 acc[k] = acc.get(k, 0) + g["pop"].get(n, 0)
             for (a, o), v in sorted(acc.items(), key=lambda kv: kv[1]):
                 old_pc[a] = o
-        pcs = group_pcs(A, ac_pop, sizes, pc_quota, tol, random.Random(base_seed + int(m)),
-                        int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)),
-                        district=district_of, district_surcharge=d_sur, old_pc=old_pc or None, old_pc_surcharge=o_sur)
-        if xy:                                    # number seats north to south, zig-zag in bands (2008 practice)
-            cen: dict = {}
-            for n, a in plan.items():
-                p_ = pcs[a]
-                w = g["pop"].get(n, 0)
-                c = cen.setdefault(p_, [0.0, 0.0, 0.0])
-                if n in xy and w:
-                    c[0] += xy[n][0] * w
-                    c[1] += xy[n][1] * w
-                    c[2] += w
-            pts = {p_: (c[0] / c[2], c[1] / c[2]) for p_, c in cen.items() if c[2]}
-            band = lambda y: int((19.5 - y) // 0.75)                 # ~80 km latitude bands from the north
-            order = sorted(pts, key=lambda p_: (band(pts[p_][1]),
-                                                -pts[p_][0] if band(pts[p_][1]) % 2 == 0 else pts[p_][0]))
-            renum = {old: i + 1 for i, old in enumerate(order)}
-            pcs = {a: renum.get(p_, p_) for a, p_ in pcs.items()}
-        for r in check_pcs(A, ac_pop, pcs, pc_quota, tol, sizes):
-            if not (r["legal"] and r["contiguous"]):
-                raise AssertionError(f"Map {m}: PC {r['pc']} is not legal: {r}")
+        cen: dict = {}                            # population-weighted centre of each AC (for numbering)
+        for n, a in plan.items():
+            w = g["pop"].get(n, 0)
+            if n in xy and w:
+                c = cen.setdefault(a, [0.0, 0.0, 0.0])
+                c[0] += xy[n][0] * w
+                c[1] += xy[n][1] * w
+                c[2] += w
+        jobs.append({"map_no": int(m), "nodes": list(A.nodes), "edges": list(A.edges), "ac_pop": ac_pop,
+                     "sizes": sizes, "pc_quota": pc_quota, "tol": tol, "seed": base_seed + int(m),
+                     "max_attempts": int(gp.get("max_attempts", 300)), "trees_per_cut": int(gp.get("trees_per_cut", 50)),
+                     "district": {a: district_of[a] for a in A.nodes}, "d_sur": d_sur, "old_pc": old_pc or None,
+                     "o_sur": o_sur, "cen": cen})
+    for r_ in sorted(_run_pc_jobs(cfg, jobs), key=lambda r: r["map_no"]):
+        m, pcs = r_["map_no"], r_["pcs"]
+        for r in r_["checks"]:
             ds = sorted({str(district_of[a]) for a, p in pcs.items() if p == r["pc"]})
             summary.append({"scenario_id": scenario["id"], "map_no": int(m), "pc_no": r["pc"], "acs": r["acs"],
                             "population": r["population"], "deviation": r["deviation"],
@@ -324,6 +317,67 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     run.write_table("pc_assignment", pd.DataFrame(assign, columns=["scenario_id", "map_no", "ac_id", "district_code",
                                                                      "pc_no"]))
     run.write_table("pc_summary", pd.DataFrame(summary))
+
+
+def pc_group_map(job: dict) -> dict:
+    """One map's Lok Sabha grouping (worker for stage_pc_grouping): group, number north to south, check."""
+    import random
+
+    import networkx as nx
+
+    from .pc import check_pcs, group_pcs
+    A = nx.Graph()
+    A.add_nodes_from(job["nodes"])
+    A.add_edges_from(job["edges"])
+    pcs = group_pcs(A, job["ac_pop"], job["sizes"], job["pc_quota"], job["tol"], random.Random(job["seed"]),
+                    job["max_attempts"], job["trees_per_cut"], district=job["district"],
+                    district_surcharge=job["d_sur"], old_pc=job["old_pc"], old_pc_surcharge=job["o_sur"])
+    if job["cen"]:                                # number seats north to south, zig-zag in bands (2008 practice)
+        cen: dict = {}
+        for a, c in job["cen"].items():
+            t = cen.setdefault(pcs[a], [0.0, 0.0, 0.0])
+            for i in range(3):
+                t[i] += c[i]
+        pts = {p_: (c[0] / c[2], c[1] / c[2]) for p_, c in cen.items() if c[2]}
+        band = lambda y: int((19.5 - y) // 0.75)                 # ~80 km latitude bands from the north
+        order = sorted(pts, key=lambda p_: (band(pts[p_][1]),
+                                            -pts[p_][0] if band(pts[p_][1]) % 2 == 0 else pts[p_][0]))
+        renum = {old: i + 1 for i, old in enumerate(order)}
+        pcs = {a: renum.get(p_, p_) for a, p_ in pcs.items()}
+    checks = check_pcs(A, job["ac_pop"], pcs, job["pc_quota"], job["tol"], job["sizes"])
+    for r in checks:
+        if not (r["legal"] and r["contiguous"]):
+            raise AssertionError(f"Map {job['map_no']}: PC {r['pc']} is not legal: {r}")
+    return {"map_no": job["map_no"], "pcs": pcs, "checks": checks}
+
+
+def _run_pc_jobs(cfg: Config, jobs: list[dict]) -> list[dict]:
+    """Group every map's ACs into PCs, one process per map (config ensemble.parallel_workers), with progress lines."""
+    import multiprocessing as mp
+    import os
+    import sys
+    import time
+
+    w = cfg.model.get("ensemble", {}).get("parallel_workers", "auto")
+    workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    t0, out = time.time(), []
+    step = max(1, len(jobs) // 10)
+
+    def tick(r):
+        out.append(r)
+        if len(out) % step == 0 or len(out) == len(jobs):
+            print(f"  maps grouped {len(out)}/{len(jobs)} ({time.time() - t0:.0f}s so far)", file=sys.stderr, flush=True)
+
+    print(f"Grouping {len(jobs)} maps into Lok Sabha seats on {min(workers, len(jobs))} workers - "
+          "please don't press Control+C", file=sys.stderr, flush=True)
+    if workers == 1 or len(jobs) <= 1:
+        for j in jobs:
+            tick(pc_group_map(j))
+        return out
+    with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
+        for r in pool.imap_unordered(pc_group_map, jobs, chunksize=1):
+            tick(r)
+    return out
 
 
 def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:

@@ -2,22 +2,26 @@
 # Rebuild every model stage for one scenario, then start the dashboard. One command, no pasting.
 #   scripts/rebuild.sh            -> base scenario, quick ensemble (a few minutes)
 #   scripts/rebuild.sh base full  -> full ensemble (much longer)
+#   scripts/rebuild.sh alt_dtol quick 4 -> start again at step 4 (keeps the earlier steps' saved runs)
 # Stops at the first stage that fails and says which one. Do not press Control+C while it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SC="${1:-base}"
 MODE="${2:-quick}"
+FROM="${3:-1}"
 PY=".venv/bin/python"
 [ -x "$PY" ] || PY="python3"
 Q=(); [ "$MODE" = "quick" ] && Q=(--quick)
 
 step() {   # step <number> <label> <args...>
   local n="$1" label="$2"; shift 2
+  if [ "$n" -lt "$FROM" ]; then echo "[$n/6] $label ... skipped (using the last saved run)"; return; fi
   echo ""
   echo "[$n/6] $label ... (started $(date +%H:%M:%S))"
   if ! "$PY" -m delimitation.pipeline "$@"; then
     echo ""
     echo "STOPPED at step $n ($label). Copy the lines above and send them to Claude."
+    echo "After a fix, start again from this step with: scripts/rebuild.sh $SC $MODE $n"
     exit 1
   fi
 }

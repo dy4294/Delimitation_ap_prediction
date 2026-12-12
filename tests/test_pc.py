@@ -69,3 +69,17 @@ def test_group_pcs_keeps_2008_cores_when_asked():
     for a, p in plan.items():
         groups.setdefault(p, set()).add(old[a])
     assert all(len(g) == 1 for g in groups.values())          # every new seat = one old seat
+
+
+def test_pc_group_map_worker_numbers_north_to_south():
+    """stage_pc_grouping's parallel worker: legal PCs, numbered from the north (higher y) down."""
+    pytest.importorskip("duckdb")                       # pipeline module imports the DuckDB store
+    from delimitation.pipeline import pc_group_map
+    A = nx.convert_node_labels_to_integers(nx.grid_2d_graph(7, 2))          # 14 ACs, rows 0..6
+    job = {"map_no": 0, "nodes": list(A.nodes), "edges": list(A.edges), "ac_pop": {a: 100 for a in A},
+           "sizes": {7: 2}, "pc_quota": 700, "tol": 0.10, "seed": 1, "max_attempts": 300, "trees_per_cut": 20,
+           "district": {a: "D" for a in A}, "d_sur": 0.0, "old_pc": None, "o_sur": 0.0,
+           "cen": {a: [80.0 * 100, (19.0 - a // 2 * 0.5) * 100, 100.0] for a in A}}   # AC 0 is furthest north
+    r = pc_group_map(job)
+    assert sorted(set(r["pcs"].values())) == [1, 2] and all(c["legal"] and c["contiguous"] for c in r["checks"])
+    assert r["pcs"][0] == 1 and r["pcs"][13] == 2
