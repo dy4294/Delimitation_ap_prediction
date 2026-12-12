@@ -132,8 +132,8 @@ def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str 
     left, mid, right = st.columns([5, 2.2, 1], vertical_alignment="bottom")
     with left:
         if compact:
-            st.markdown(f'<div class="ta-eyebrow">AP delimitation · {escape(title)} · scenario {escape(scenario)}</div>'
-                        f'<div class="ta-badges">{html}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="ta-compact"><span class="ta-eyebrow">AP delimitation · {escape(title)} · scenario '
+                        f'{escape(scenario)}</span>{html}</div>', unsafe_allow_html=True)
         else:
             theme.header(title, subtitle, eyebrow=f"AP delimitation · scenario {scenario}")
             st.markdown(f'<div class="ta-badges">{html}</div>', unsafe_allow_html=True)

@@ -158,10 +158,10 @@ if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
 
 with st.container(border=True, key="card_toolbar"):
-    t = st.columns([1.6, 1.2, 3.6, 1.4, 1.4], vertical_alignment="bottom")
-    t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
+    t = st.columns([1.3, 1.1, 4.6, 1.2, 1.3], vertical_alignment="bottom")
+    t[0].selectbox("Find a seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
-                   placeholder="e.g. Gurazala")
+                   placeholder="e.g. Gurazala", help="Today's constituency or a new seat")
     pick = t[1].selectbox("Area", [STATE] + list(names), key="map_area", format_func=lambda d: SHORT.get(d, d))
     remember_district(pick if pick != STATE else None, "map_area")
     code = None if pick == STATE else names[pick]
@@ -497,7 +497,7 @@ if code:
     # labels are placed in screen pixels at the zoom the map opens with (seat labels 14px bold, names 11px)
     fz = areas[selected] if selected is not None else areas
     fpts = [p for ring in fz["polygon"] for p in ring]
-    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=440 if not code else 430,
+    z = view_for([p[0] for p in fpts], [p[1] for p in fpts], width_px=880, height_px=540 if not code else 530,
                  pad=1.7 if selected is not None else 1.12)["zoom"]
     kx = 512 * 2 ** z / 360
     ky = kx / math.cos(math.radians(sum(p[1] for p in fpts) / len(fpts)))
@@ -589,7 +589,7 @@ if sel_ac and sel_ac.isdigit():
 focus = areas[selected] if selected is not None else areas
 pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=440 if not code else 430,
+view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=540 if not code else 530,
                                 pad=1.7 if selected is not None else 1.12))
 mark = ("Simulated map" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
@@ -798,12 +798,12 @@ with left:
         if foot:
             st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)
         try:
-            st.pydeck_chart(deck, height=440 if not code else 430, on_select="rerun", selection_mode="single-object", key="map_sel")
+            st.pydeck_chart(deck, height=540 if not code else 530, on_select="rerun", selection_mode="single-object", key="map_sel")
         except TypeError:                                    # older Streamlit without map selection
-            st.pydeck_chart(deck, height=440 if not code else 430)
+            st.pydeck_chart(deck, height=540 if not code else 530)
 
 with right:
-    with st.container(border=True, key="card_panel", height=540):
+    with st.container(border=True, key="card_panel", height=640):
         if seat_pick != "—" and seat_pick in seat_by_id.index:
             s = seat_by_id.loc[seat_pick]
             cat, k, tot = reserved_odds(s)

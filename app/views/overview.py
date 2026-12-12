@@ -67,16 +67,19 @@ if res:
 alloc = D.table("allocation", scenario)
 if len(alloc):
     st.markdown("#### Seats per district")
-    show = alloc[[c for c in ("district_name", "population", "seats_ac", "district_deviation", "feasibility")
+    show = alloc[[c for c in ("district_name", "seats_ac", "feasibility", "district_deviation", "population")
                   if c in alloc.columns]].sort_values("seats_ac", ascending=False)
     show = show.assign(district_deviation=show["district_deviation"] * 100)      # display only, as %
     show["district_name"] = show["district_name"].replace({"Ntr": "NTR", "Y.s.r. Kadapa": "Y.S.R. Kadapa"})
+    _short = cfg.raw.get("dashboard", {}).get("short_names", {})        # same district names as the other pages
+    show["district_name"] = show["district_name"].map(lambda n: _short.get(n, n))
     if "feasibility" in show:
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
                                                        "RED": "Outside ±10% of the state average"}).fillna(show["feasibility"])
     st.dataframe(indian(show), hide_index=True, width="stretch", height=(len(show) + 1) * 35 + 3, column_config={
-        "district_name": st.column_config.TextColumn("District", pinned=True), "population": st.column_config.NumberColumn("Population", width="small"),
-        "seats_ac": "Assembly seats",
+        "district_name": st.column_config.TextColumn("District", pinned=True, width="medium"),
+        "population": st.column_config.NumberColumn("Population", width="small"),
+        "seats_ac": st.column_config.NumberColumn("Assembly seats", width="small"),
         "district_deviation": st.column_config.NumberColumn("Avg seat vs state average", format="%+.1f%%"),
         "feasibility": "Feasibility"})
     st.caption(f"Avg seat vs state average: how far the district's average seat is from the state average seat. "
