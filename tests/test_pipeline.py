@@ -118,6 +118,12 @@ def test_seed_maps_stage_on_synthetic_graph(tmp_path):
     seats = pd.read_parquet(folder / "seed_seats.parquet")
     assert len(seats) == 266 and seats["legal"].all() and seats["contiguous"].all()
     assert seats["population"].sum() == d28["population"].sum()
+    # alt_dtol: the +/-10% is measured against each district's own average seat
+    folder = run_stage("seed_maps", "alt_dtol", sample=False, data_dir=tmp_path)
+    seats = pd.read_parquet(folder / "seed_seats.parquet")
+    assert len(seats) == 266 and seats["legal"].all() and seats["contiguous"].all()
+    davg = seats.groupby("district_code")["population"].transform("mean")
+    assert ((seats["population"] / davg - 1).abs() <= 0.10 + 1e-9).all()
 
 
 def test_ensemble_stage_on_synthetic_graph(tmp_path, monkeypatch):

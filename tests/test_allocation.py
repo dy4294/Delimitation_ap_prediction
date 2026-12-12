@@ -73,3 +73,14 @@ def test_f1b_assembly_total_is_a_multiple_of_lok_sabha_seats():
     assert assembly_total(175, 38) == 266                    # 262.5 -> 7 x 38 (Delimitation (Second) Bill 2026 s.8)
     assert assembly_total(175, 38, rule="as_is") == 263
     assert pc_composition(266, 38) == {7: 38, 6: 0}
+
+
+def test_seat_quotas_state_or_district_basis():
+    """tolerance_basis: the +/-10% is measured against the state average seat (base) or the district's own (alt_dtol)."""
+    from delimitation.allocation import seat_quotas
+    pops, seats = {"A": 604047, "B": 300000}, {"A": 3, "B": 2}
+    assert seat_quotas(pops, seats, 186380.0, "state") == {"A": 186380.0, "B": 186380.0}
+    q = seat_quotas(pops, seats, 186380.0, "district")
+    assert q["A"] == pytest.approx(201349) and q["B"] == 150000
+    with pytest.raises(ValueError):
+        seat_quotas(pops, seats, 1.0, "region")

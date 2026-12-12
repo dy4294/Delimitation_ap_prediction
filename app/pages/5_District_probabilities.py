@@ -23,7 +23,7 @@ st.set_page_config(page_title="District probabilities · AP Delimitation", page_
                    initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, scenario_sidebar  # noqa: E402
+from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
                                     seat_place_names)
@@ -262,6 +262,7 @@ token = (f"{runs_}|{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if '
          f"{int(seats['population'].sum())}|{seats['pc_no'].astype(str).str.cat()[:300]}|{D.has('district_pc_patterns')}")
 data = build(scenario, token)
 ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
+      "basis": scenario_basis(cfg, scenario),
       "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
       "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
       "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,

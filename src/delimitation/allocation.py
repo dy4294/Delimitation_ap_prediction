@@ -129,3 +129,17 @@ def pc_composition(n_ac: int, n_pc: int, allowed: tuple[int, int] = (6, 7)) -> d
     if rem != 0 or not 0 <= x_big <= n_pc:
         raise ValueError(f"{n_ac} ACs cannot form {n_pc} PCs of sizes {allowed}")
     return {big: x_big, small: n_pc - x_big}
+
+
+def seat_quotas(district_pop: dict, seats: dict, state_quota: float, basis: str = "state") -> dict:
+    """The seat size each district's +/-tolerance is measured against.
+
+    basis 'state'    -> the state average seat (population / seats) for every district (base; stricter).
+    basis 'district' -> each district's own average seat (district population / its seats), as the 2008
+                        Delimitation Commission Guidelines word the +/-10% rule (scenario alt_dtol).
+    """
+    if basis == "state":
+        return {c: float(state_quota) for c in seats}
+    if basis == "district":
+        return {c: float(district_pop[c]) / int(seats[c]) for c in seats}
+    raise ValueError(f"tolerance_basis must be 'state' or 'district', not {basis!r}")

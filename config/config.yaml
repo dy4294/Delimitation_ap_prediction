@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.22.0"
+version: "0.23.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -15,7 +15,8 @@ rules:
   rounding:           {value: half_up, status: ASSUMED, source: "The Bill is silent on fractions; half-up is assumed for both Lok Sabha (37.5 -> 38) and Assembly totals. 37 Lok Sabha seats is also arguable"}
   census_base:        {value: 2011, status: ASSUMED,   source: "Delimitation (Second) Bill s.2(e): latest census published as on the Act's commencement; Census 2027 (reference date 1 Mar 2027) cannot be published before then, so 2011 is near-certain; Parliament may specify otherwise"}
   district_map:       {value: 28,   status: ASSUMED,   source: "28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025; Census 2027 froze administrative boundaries on 31 Dec 2025). The Commission may use another base; 2011 figures re-tabulated onto today's districts"}
-  tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 Commission Guidelines: +/-10% of the DISTRICT average; this model applies it to the STATE average (stricter for most districts; open item)"}
+  tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 Commission Guidelines: +/-10% of the DISTRICT average; base applies it to the STATE average (stricter for most districts; open item). See tolerance_basis"}
+  tolerance_basis:    {value: state, status: ASSUMED,  source: "What the +/-10% is measured against. 'state' = state average seat (base; stricter). 'district' = the district's own average seat, as the 2008 Delimitation Commission Guidelines word it (scenario alt_dtol). Districts well above or below the state average (e.g. Alluri S.R., +8%) can keep mandals whole only under 'district'"}
   ac_per_pc_allowed:  {value: [6, 7], status: ASSUMED, source: "Sizes allowed when the Assembly total is not a multiple (263 / 38 = 6.92); with 266 every Lok Sabha seat has 7"}
   mandal_surcharge:   {value: 1.0, status: ASSUMED, source: "Mandal integrity: 2008 Delimitation Commission formed ACs from whole mandals where practicable. Map simulator adds this to the random weight of every link crossing a 2011 mandal line (region-aware ReCom, as GerryChain region_surcharge), so seats split mandals only when population limits force it. 0 = ignore mandals"}
   booth_to_mandal:    {value: [village, lgd_mandal, lgd_villages, printed_name, ac_spread], status: ASSUMED, source: "Past votes by 2011 mandal: each Form-20 booth placed by the first rule that works (mandal_votes.py); unplaceable booths reported, never guessed"}
@@ -128,6 +129,7 @@ model:
     - {id: base,     census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28}
     - {id: alt_13d,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 13}
     - {id: alt_263,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, ac_total_rule: as_is}
+    - {id: alt_dtol, census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, tolerance_basis: district}
 
 regions:   # for regional swing; map each district to one region in silver data
   - Uttarandhra
@@ -192,7 +194,7 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
 
 # First config version whose results are still current, per stage (default for the rest). Raise a stage's entry
 # only when a setting that stage uses changes; display-only changes (dashboard:) never make results stale.
-results_valid_from:
+results_valid_from:            # (0.23.0 only adds the tolerance_basis rule and scenario alt_dtol: base results stay current)
   default: "0.21.0"           # 266 Assembly seats (integral multiple of 38): every stage must be re-run
   mandals: "0.21.0"
   pc_grouping: "0.21.0"

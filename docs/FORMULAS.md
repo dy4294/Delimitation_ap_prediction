@@ -28,6 +28,23 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 ## Seed map (T3.1) in plain words
 Draw a random tree linking every building block of a district to a neighbour. Cutting one branch leaves two connected pieces, so cut off a branch holding a seat's worth of people (within ±10% of the state quota) whose leftover can still be shared into the remaining seats; repeat until the district has its seats. Every seat is contiguous by construction. `seed.seed_district`, stage `seed_maps`.
 
+## Size limit: state or district average (scenario alt_dtol, 2026-12-12) in plain words
+
+Every Assembly seat must be within ±10% (rule `tolerance`) of an average seat. *Which* average is rule
+`tolerance_basis` (ASSUMED), set per scenario:
+
+- `state` (scenario **base**): the state average seat, population ÷ 266 = 186,380. Stricter.
+- `district` (scenario **alt_dtol**): the district's own average seat, district population ÷ its seats, as the 2008
+  Delimitation Commission Guidelines word the rule. `allocation.seat_quotas()` gives the number per district; the seed
+  map and the map simulator use it for that district's limits.
+
+Why it matters: Alluri S.R. has 604,047 people and 3 seats, 201,349 per seat, 8% above the state average. Under
+`state` no division of its 11 whole mandals into 3 connected seats fits (every map must split a mandal by villages, so
+only a couple of sets appear); under `district` 8 whole-mandal divisions fit, including the reference plan's (whose
+Paderu seat is +13.8% of the state average but +5.4% of Alluri's). Seat sizes on the dashboard are still shown against
+the state average; `ensemble_maps.deviation_basis` holds the size against the scenario's own limit, and seats are not
+flagged red against the state average in alt_dtol.
+
 ## Map simulator (ReCom) in plain words
 Start with the legal seed map → pick a random border between two seats → merge those two seats → draw a random tree over the merged area and cut it where both halves are within ±10% of the state quota → repeat (config `model.ensemble`: 4 chains × 10,000 steps, keep every 10th after a 10% burn-in, store 1,000 maps per district). Seats never cross district lines; statewide map m = map m of every district. If the chains agree (R-hat < 1.05 on cut edges, population spread, highest SC / ST seat share) we have explored enough. Pure Python (`ensemble.recom_chain`), no GerryChain needed; stage `ensemble`, benchmark `delim --benchmark-ensemble`.
 

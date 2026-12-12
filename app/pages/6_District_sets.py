@@ -17,8 +17,8 @@ st.set_page_config(page_title="District sets · AP Delimitation", page_icon="�
                    initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import (config, data_or_stop, page_header, remember_district, scenario_sidebar,  # noqa: E402
-                    shared_district)
+from common import (config, data_or_stop, page_header, remember_district, scenario_basis,  # noqa: E402
+                    scenario_sidebar, shared_district)
 
 theme.inject()
 cfg = config()
@@ -56,7 +56,7 @@ dc = dnames[pick]
 
 
 @st.cache_data(show_spinner="Preparing the district…", max_entries=8)
-def build(scenario: str, token: str, dc: str) -> dict:  # noqa: C901
+def build(scenario: str, token: str, dc: str, basis: str = "state") -> dict:  # noqa: C901
     ds = D.table("district_sets", scenario)
     ds = ds[ds["district_code"] == dc]
     dist_ = D.districts(scenario)
@@ -130,10 +130,14 @@ def build(scenario: str, token: str, dc: str) -> dict:  # noqa: C901
         ph = ",".join("?" * len(maps_needed))
         asg = D._q(f"SELECT node_id, seat, map_no FROM gold.ensemble_assignment WHERE district_code = ? "
                    f"AND scenario_id = ? AND map_no IN ({ph})", (dc, scenario, *maps_needed))
+    row = dist_[dist_["district_code"] == dc].iloc[0]
+    dideal = float(row.population) / max(int(row.seats), 1)
+    limit = dideal if basis == "district" else ideal          # what the +/-tolerance is measured against
     for r in ds.sort_values("option").itertuples():
         seats = json.loads(r.seats)
         for s_ in seats:
-            s_["dev"] = _f(s_["pop"] / ideal - 1)
+            s_["dev"] = _f(s_["pop"] / limit - 1)
+            s_["devs"] = _f(s_["pop"] / ideal - 1)
         vseat = {}
         em = getattr(r, "example_map", None)
         if len(asg) and em is not None and not pd.isna(em):
@@ -145,16 +149,18 @@ def build(scenario: str, token: str, dc: str) -> dict:  # noqa: C901
                     vseat[node] = ix
         sets.append({"o": int(r.option), "seats": seats, "p": _f(r.p_sop), "pr": _f(r.p), "maps": int(r.maps),
                      "n": int(r.n_sets), "v": vseat})
-    row = dist_[dist_["district_code"] == dc].iloc[0]
     dist = {"c": dc, "n": SHORT.get(row.district_name, row.district_name), "full": row.district_name,
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
-    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "sets": sets, "dist": dist, "ideal": int(ideal)}
+    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "sets": sets, "dist": dist, "ideal": int(ideal),
+            "dideal": int(round(dideal)), "basis": basis}
 
 
 runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
-data = build(scenario, f"{runs_}|{cfg.version}", dc)
+basis = scenario_basis(cfg, scenario)
+data = build(scenario, f"{runs_}|{cfg.version}", dc, basis)
 ui = {"quick": bool(D.maps_from_quick_run(scenario)),
+      "basis": scenario_basis(cfg, scenario),
       "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
       "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
 TEMPLATE = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")

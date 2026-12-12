@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats, seat_totals,
+from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats, seat_quotas, seat_totals,
                          pc_composition, quota)
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
@@ -121,8 +121,11 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     G.add_nodes_from(nodes["node_id"])
     G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
     members = {c: nodes.loc[nodes["district_code"] == num[c], "node_id"].tolist() for c in pops}
+    q = quota(float(d["population"].sum()), seats_ac)
+    basis = str(scenario.get("tolerance_basis", cfg.rule("tolerance_basis") if "tolerance_basis" in cfg.rules else "state"))
     return {"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
-            "quota": quota(float(d["population"].sum()), seats_ac), "population": float(d["population"].sum()),
+            "quota": q, "population": float(d["population"].sum()), "basis": basis,
+            "quotas": seat_quotas(pops, seats, q, basis),
             "tolerance": scenario.get("tolerance", cfg.rule("tolerance")),
             "pop": dict(zip(nodes["node_id"], nodes["total_population"])),
             "region": (dict(zip(nodes["node_id"], nodes["mandal_2011_code"].astype(str)))
@@ -146,10 +149,10 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     assign, seat_rows = [], []
     for code, k in sorted(g["seats"].items()):
         H = g["G"].subgraph(g["members"][code]).copy()
-        plan = seed_district(H, g["pop"], k, g["quota"], g["tolerance"], random.Random(base_seed + g["num"][code]),
+        plan = seed_district(H, g["pop"], k, g["quotas"][code], g["tolerance"], random.Random(base_seed + g["num"][code]),
                              int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)),
                              region=g["region"], surcharge=g["surcharge"])
-        for r in check_plan(H, g["pop"], plan, g["quota"], g["tolerance"]):
+        for r in check_plan(H, g["pop"], plan, g["quotas"][code], g["tolerance"]):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
             seat_rows.append({"scenario_id": scenario["id"], "district_code": code, "seat_id": f"{code}-{r['seat']:02d}",
@@ -172,7 +175,7 @@ def ensemble_jobs(cfg: Config, g: dict, steps: int | None = None, chains: int | 
         nodes = g["members"][code]
         H = g["G"].subgraph(nodes)
         jobs.append({"district": code, "nodes": nodes, "edges": list(H.edges),
-                     "pop": {n: g["pop"][n] for n in nodes}, "seats": k, "quota": g["quota"],
+                     "pop": {n: g["pop"][n] for n in nodes}, "seats": k, "quota": g["quotas"][code],
                      "tolerance": g["tolerance"], "steps": int(steps or e.get("steps", 10000)),
                      "thin": int(e.get("thin", 10)), "burn_in": float(e.get("burn_in", 0.1)),
                      "keep": int(e.get("maps_kept_per_district", 1000)), "chains": int(chains or e.get("chains", 4)),
@@ -374,7 +377,8 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
         pc_rows.append(pc)
     ac = pd.concat(ac_rows, ignore_index=True)
     pc = pd.concat(pc_rows, ignore_index=True)
-    ac["deviation"] = ac["population"] / g["quota"] - 1
+    ac["deviation"] = ac["population"] / g["quota"] - 1                 # always against the state average seat
+    ac["deviation_basis"] = ac["population"] / ac["district"].map(g["quotas"]) - 1   # against what the limit uses
     pc["deviation"] = pc["population"] / (g["population"] / n_pc) - 1
     ac["women_probability"] = ac["category"].map(plan_ac["women_probability"])
     pc["women_probability"] = pc["category"].map(plan_pc["women_probability"])
@@ -386,7 +390,7 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     ac.insert(0, "scenario_id", scenario["id"])
     pc.insert(0, "scenario_id", scenario["id"])
     run.write_table("ensemble_maps", ac[["scenario_id", "map_no", "seat_id", "district", "pc_no", "population",
-                                         "deviation", "sc_share", "st_share", "category", "women_probability"]]
+                                         "deviation", "deviation_basis", "sc_share", "st_share", "category", "women_probability"]]
                     .rename(columns={"seat_id": "ac_id", "district": "district_code"}))
     run.write_table("pc_reservation", pc[["scenario_id", "map_no", "pc_no", "acs", "districts", "population",
                                           "deviation", "sc_share", "st_share", "category", "women_probability"]])

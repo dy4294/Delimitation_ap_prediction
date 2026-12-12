@@ -23,7 +23,7 @@ st.set_page_config(page_title="Seat explorer · AP Delimitation", page_icon="�
                    initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, scenario_sidebar  # noqa: E402
+from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
                                     seat_labels, seat_place_names)
 
@@ -370,6 +370,7 @@ tol = cfg.rules.get("tolerance")
 pc_tol = cfg.rules.get("pc_tolerance")
 acs_per = cfg.rules.get("ac_per_pc_allowed")
 ui = {
+      "basis": scenario_basis(cfg, scenario),
     "tol": float(tol.value) if tol else 0.10, "pctol": float(pc_tol.value) if pc_tol else 0.10,
     "acper": "–".join(str(x) for x in acs_per.value) if acs_per and isinstance(acs_per.value, (list, tuple)) else "6–7",
     "quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,

@@ -45,6 +45,19 @@ def data_or_stop() -> DashboardData:
     return D
 
 
+def scenario_basis(cfg, scenario: str) -> str:
+    """'state' or 'district': what a scenario's +/-tolerance is measured against (config tolerance_basis)."""
+    for sc in (cfg.model.get("mvp_ensemble_scenarios") or []) + (cfg.raw.get("scenarios") or []):
+        if isinstance(sc, dict) and sc.get("id") == scenario and "tolerance_basis" in sc:
+            return str(sc["tolerance_basis"])
+    r = cfg.rules.get("tolerance_basis")
+    return str(r.value) if r else "state"
+
+
+SCENARIO_LABELS = {"base": "base: ±10% of the state average seat", "alt_dtol": "alt_dtol: ±10% of each district's average seat",
+                   "alt_263": "alt_263: 263 Assembly seats", "alt_13d": "alt_13d: old 13 districts"}
+
+
 def scenario_sidebar(D: DashboardData, cfg) -> str:
     """Scenario picker (remembered across pages) + config summary. Stops the page if there is nothing to show."""
     scenarios = D.scenarios()
@@ -54,9 +67,11 @@ def scenario_sidebar(D: DashboardData, cfg) -> str:
     if st.session_state.get("scenario") not in scenarios:
         st.session_state["scenario"] = scenarios[0]
     with st.sidebar:
+        scenario = st.selectbox("Scenario", scenarios, key="scenario", format_func=lambda s: SCENARIO_LABELS.get(s, s),
+                                help="Rule sets in config/config.yaml. base: every Assembly seat within ±10% of the state "
+                                     "average seat. alt_dtol: within ±10% of its district's average seat, as the 2008 "
+                                     "Commission Guidelines word it. Only scenarios that have been run are listed.")
         with st.expander("Run details", expanded=False):
-            scenario = st.selectbox("Scenario", scenarios, key="scenario",
-                                    help="Rule sets defined in config/config.yaml; 'base' is the main one")
             st.markdown(f"Config version `{cfg.version}`")
             c = status_counts(cfg)
             st.markdown(f"Rules: {c['CONFIRMED']} confirmed · {c['PENDING']} pending · {c['ASSUMED']} assumed")
