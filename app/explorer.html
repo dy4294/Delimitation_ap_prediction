@@ -258,7 +258,7 @@ const fmt=n=>n==null?"—":Math.round(n).toLocaleString("en-IN");
 const lakh=n=>fmt(n);   // one number format everywhere (Indian grouping)
 const pct=(v,d=0)=>v==null?"—":(v>0&&v<.005&&d===0?"<1%":(100*v).toFixed(d)+"%");
 const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+"s")}`;
-const sgn=(v,d=1)=>v==null?"—":(Math.abs(100*v)<.5*Math.pow(10,-d)?(0).toFixed(d)+"%":(v>0?"+":"")+(100*v).toFixed(d)+"%");
+const sgn=(v,d=1)=>v==null?"—":(Math.abs(100*v)<.5*Math.pow(10,-d)?(0).toFixed(d)+"%":(v>0?"+":"−")+Math.abs(100*v).toFixed(d)+"%");
 const YRS=D.years, ELN={A:"Assembly",L:"Lok Sabha"};
 const S={view:"pc",dist:"",pc:0,ac:"",set:0,rf:"",colour:U.mode,year:YRS[YRS.length-1],party:U.party,el:(D.els[0]==="Lok Sabha"?"L":"A"),hl:null};
 const PC={};D.pcs.forEach(p=>PC[p.no]=p);
@@ -581,7 +581,7 @@ function mini(codesAll,setCodes,h){const b=bboxOf(codesAll);const pad=.06,w=b[2]
   const vb=[b[0]-w*pad,b[1]-hh*pad,w*(1+2*pad),hh*(1+2*pad)];let s=`<svg viewBox="${vb.join(" ")}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
   const IN=new Map(setCodes.map(x=>[x.c,x.part]));
   for(const c of codesAll){const m=D.mandals[c];if(!m)continue;const inn=IN.has(c);
-    for(const d of m.parts)s+=`<path d="${d}" ${inn?`style="fill:${S.colour==="seat"?"#344054":voteFill(c)}"`:'class="o"'}/>`+(inn&&IN.get(c)?`<path d="${d}" style="fill:url(#hatch);pointer-events:none"/>`:"")}
+    for(const d of m.parts)s+=`<path d="${d}" ${inn?`style="fill:${(f=>f===RS.GEN?"#98a2b3":f)(S.colour==="seat"?"#344054":voteFill(c))}"`:'class="o"'}/>`+(inn&&IN.get(c)?`<path d="${d}" style="fill:url(#hatch);pointer-events:none"/>`:"")}
   return s+"</svg>"}
 function majCells(c){const r=vrow(c);if(!r)return '<span class="muted">—</span>';const k=majClass(c);
   return `<span class="maj" title="majority in ${r[3]??"?"} of ${r[4]??"?"} elections">${[0,1,2].map(i=>`<i style="background:${(r[3]??0)>i?U.maj[3]:"#e4e7ec"}"></i>`).join("")}</span> <span class="num">${r[3]??"—"}/${r[4]??"—"}</span>`}

@@ -142,7 +142,7 @@ const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
-const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"")+(x*100).toFixed(1)+"%");
+const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"−")+Math.abs(x*100).toFixed(1)+"%");
 const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
 const M=D.mandals,V=D.villages,DS=D.dist,SETS=D.sets;
 const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat"};
