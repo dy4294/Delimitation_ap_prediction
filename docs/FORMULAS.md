@@ -227,3 +227,10 @@ towards whole mandals, compact and balanced seats (`sop_weighting`); seats that 
 Each set also keeps `example_map`, its highest-weighted map. Clicking a mandal zooms the map to its villages, coloured
 by their seat on that example map, so a split mandal shows which villages go where. The page loads one district at a
 time so village names can be drawn.
+
+**SC / ST per set (2026-12-12).** Reservation is decided on each statewide map, so the same set can carry an SC or
+ST seat on some maps and not others. The mandals stage stores, for every seat of every set (`district_sets` fields
+"sc" / "st") and every per-seat set (`seat_combos.p_sc` / `p_st`), the guideline-weighted share of the maps with that
+set on which the seat is SC / ST. The dashboard shows them as tags ("ST 100%", "SC 64%", "General"), a "Colour seats
+by: Reservation" view and an SC / ST filter on Divisions; colour mode "Reservation" and a "Reserved seats" filter on
+Seat explorer; and mode "Reserved seats" on Map & past votes.
