@@ -68,7 +68,11 @@ class DashboardData:
         con = duckdb.connect(str(db_path), read_only=True)      # the dashboard never writes
 
         def query(sql: str, params: tuple = ()) -> pd.DataFrame:
-            return con.execute(sql, list(params)).df()
+            cur = con.cursor()            # one cursor per call: two browser tabs re-running at once must not collide
+            try:
+                return cur.execute(sql, list(params)).df()
+            finally:
+                cur.close()
 
         names = query("SELECT table_schema || '.' || table_name AS t FROM information_schema.tables")["t"]
         return cls(query, set(names))
