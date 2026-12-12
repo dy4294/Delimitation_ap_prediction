@@ -18,6 +18,7 @@ import re
 
 import pandas as pd
 import pydeck as pdk
+from urllib.parse import quote
 import streamlit as st
 
 
@@ -589,15 +590,18 @@ pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
 view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=440 if not code else 430,
                                 pad=1.7 if selected is not None else 1.12))
-mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
+mark = ("Simulated map" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
 st.markdown(f"<style>div.st-key-card_map {{--map-mark: \"{mark}\";}}</style>", unsafe_allow_html=True)
 tooltip = {"html": "<b>{title}</b><br/>{sub}<br/>New seat: <b>{seat}</b><br/>{line1}<br/>{line2}<br/><i>{quality}</i>",
            "style": {"fontSize": "12px", "backgroundColor": "#1d2939", "color": "white", "borderRadius": "10px",
                      "padding": "8px 10px", "maxWidth": "280px"}}
-# Street-map tiles (CARTO): Streamlit draws its default street map even when none is asked for, so the tiles always
-# load; we pick the version without labels so district and seat labels stay readable.
-basemap = getattr(pdk.map_styles, "CARTO_LIGHT_NO_LABELS", None) or pdk.map_styles.CARTO_LIGHT
+# No street map: Andhra Pradesh only, on a plain light-blue background (an empty map style; Streamlit would otherwise
+# draw its default street map of all of India). Zooming out stops a little past the whole state.
+basemap = "data:application/json;charset=utf-8," + quote(json.dumps(
+    {"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef4fb"}}]},
+    separators=(",", ":")))
+view.min_zoom = max(0.0, float(view.zoom) - 1.0)
 deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap)
 
 # ---------------------------------------------------------------- legend
@@ -728,7 +732,7 @@ def goes_to(ac) -> list[tuple[str, float]]:
 
 
 def story_line() -> str:
-    illu = f"illustrative map, 1 of {n_maps} simulated" if n_maps else "illustrative map"
+    illu = f"shown map: 1 of {n_maps} simulated" if n_maps else "shown map"
     if seat_pick != "—" and seat_pick in seat_by_id.index:
         s_ = seat_by_id.loc[seat_pick]
         src = comes_from(seat_pick, 2)
@@ -1062,7 +1066,7 @@ with tab_ac:
         st.info("Search a current constituency above (e.g. Gurazala) to see which new seats its people move to.")
     else:
         moves, city = D.moves_of(scenario, sel_ac)
-        st.markdown(f"#### {ac_text(sel_ac)} today → new seats on the illustrative map")
+        st.markdown(f"#### {ac_text(sel_ac)} today → new seats on the shown map")
         if city:
             theme.alert(f"{city.split(' (')[0]} is mapped by census ward, and the census does not say which ward is in "
                         f"which 2008 constituency. This shows how the whole city is shared among new seats.", "info")
@@ -1092,7 +1096,7 @@ with tab_ac:
 
 with tab_about:
     st.markdown(f"""
-- **The map shown** is one *illustrative* simulated legal map for the whole state: of the {n_maps or 'simulated'} \
+- **The map shown** is one simulated legal map for the whole state: of the {n_maps or 'simulated'} \
 maps, the one whose seats' mandal sets are the most common under the Commission's guidelines (one statewide map, \
 because reservation and Lok Sabha seats are decided per statewide map). Seats stay inside a district, use whole mandals where population allows, and are \
 within ±10% of the average seat. It is not the Delimitation Commission's map and not a forecast of it. Seat numbers \
@@ -1115,7 +1119,7 @@ the simulated maps; the tab *Seat options* lists, per seat, the mandals always i
 - **Times first**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
 every time / most / some / never. "First" = most votes among the named parties and more than all other parties \
 combined. **NDA** = TDP + JSP + BJP in years they fought together (2014, 2024).
-- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. The street map underneath comes from CARTO / \
-OpenStreetMap (the browser fetches its tiles).
+- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. Andhra Pradesh only, with no street map \
+underneath.
 - The map opens on YSRCP's Assembly majorities (owner's choice for this internal tool). Every party, and the NDA \
 bloc, uses the same colours and the same rules. The tool describes possible maps; it does not recommend any.""")

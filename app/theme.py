@@ -41,14 +41,14 @@ CSS = """
 /* never override Streamlit's icon font (icons are font ligatures: overriding shows words like "arrow_right") */
 [data-testid="stIconMaterial"], span[class*="material-symbols"], .material-symbols-rounded {
   font-family: 'Material Symbols Rounded' !important; }
-.stApp { background: #f9fafb; color: #1d2939; }
+.stApp { background: linear-gradient(180deg,#e8f0fc 0%,#eef4fb 320px,#f1f6fc 100%); color: #1d2939; }
 .ta-title, .ta-sub, .ta-eyebrow, .ta-stat, .ta-kv, .ta-legend, .ta-alert, .ta-badge, .ta-bar { font-family: inherit; }
 /* tablet: columns wrap instead of squeezing controls */
 @media (max-width: 1100px) {
   div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
   div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: calc(50% - 1rem) !important; }
   div.st-key-mainrow div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 100% !important; }
-  div[data-testid="stButtonGroup"] > div { flex-wrap: wrap; row-gap: 4px; }
+  @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
   /* a column holding a segmented control gets the full row so its buttons stay on one line */
   div[data-testid="stColumn"]:has(div[data-testid="stButtonGroup"]) { min-width: 100% !important; }
 }
@@ -71,20 +71,27 @@ div.st-key-card_toolbar { container-type: inline-size; }
 div.st-key-card_map .ta-legend { padding-right: 72px; min-height: 44px; align-content: flex-start; }
 div.st-key-card_map [data-testid="stDeckGlJsonChart"] { position: relative; }
 div.st-key-card_map [data-testid="stDeckGlJsonChart"]::after {
-  content: var(--map-mark, "Illustrative simulated map - not official"); position: absolute; left: 8px; bottom: 8px;
+  content: var(--map-mark, "Simulated map"); position: absolute; left: 8px; bottom: 8px;
   background: rgba(255,255,255,.88); color: #475467; font-size: 11px; padding: 2px 6px; border-radius: 6px;
   pointer-events: none; z-index: 5; }
 .block-container { padding-top: 3.4rem; padding-bottom: 3rem; max-width: 1480px; }
-header[data-testid="stHeader"] { background: rgba(249,250,251,.97); backdrop-filter: blur(6px);
-  border-bottom: 1px solid #eaecf0; }
+header[data-testid="stHeader"] { background: #0a1a40; border-bottom: 3px solid #16a34a; }
+/* top menu on the navy bar: light text, active page in a white pill */
+header[data-testid="stHeader"] a, header[data-testid="stHeader"] a span, header[data-testid="stHeader"] [data-testid="stIconMaterial"] {
+  color: #dbeafe !important; }
+header[data-testid="stHeader"] a:hover { background: rgba(255,255,255,.10) !important; }
+header[data-testid="stHeader"] a[aria-current="page"], header[data-testid="stHeader"] a[aria-current="page"] span,
+header[data-testid="stHeader"] a[aria-current="page"] [data-testid="stIconMaterial"] {
+  background: #ffffff !important; color: #0a1a40 !important; }
+header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { color: #dbeafe; fill: currentColor; }
 /* no sidebar: the scenario picker sits in every page header */
 section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {
   display: none !important; }
 h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }
 
 /* cards: any st.container(border=True, key="card...") */
-div[class*="st-key-card"] { background: #fff; border: 1px solid #e4e7ec !important; border-radius: 12px;
-  padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+div[class*="st-key-card"] { background: #fff; border: 1px solid #d3e0f3 !important; border-radius: 12px;
+  padding: 18px 20px; box-shadow: 0 1px 3px rgba(10,26,64,.06); }
 div[data-testid="stMetric"] { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; padding: 14px 18px;
   box-shadow: 0 1px 2px rgba(16,24,40,.05); }
 div[data-testid="stMetricLabel"] p { color: #667085; font-size: .85rem; }
@@ -97,23 +104,33 @@ div[data-testid="stMetricValue"] { color: #1d2939; font-weight: 600; font-size: 
 .stButton button:hover { border-color: #1d4ed8; color: #1d4ed8; }
 a, .stPageLink a { color: #1d4ed8; }
 
-/* tabs (TailAdmin underline tabs) */
-.stTabs [data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid #e4e7ec; }
-.stTabs [data-baseweb="tab"] { padding: 8px 14px; color: #667085; font-weight: 500; }
-.stTabs [aria-selected="true"] { color: #1d4ed8; }
-.stTabs [data-baseweb="tab-highlight"] { background: #1d4ed8; }
-.stDataFrame { border: 1px solid #e4e7ec; border-radius: 12px; overflow: hidden; }
+/* tabs: a white bar of pills; the open tab is filled dark blue (Streamlit 1.68 uses role=tablist / role=tab) */
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap: 4px; background: #fff; border: 1px solid #d3e0f3;
+  border-radius: 12px; padding: 4px; box-shadow: 0 1px 3px rgba(10,26,64,.06); width: fit-content; max-width: 100%;
+  flex-wrap: wrap; }
+.stTabs [role="tab"] { padding: 7px 16px !important; color: #344054; font-weight: 600; border-radius: 9px !important;
+  height: auto; border: 0 !important; }
+.stTabs [role="tab"] p { font-weight: 600; }
+.stTabs [role="tab"]:hover { background: #eff6ff; color: #1d4ed8; }
+.stTabs [role="tab"][aria-selected="true"] { background: #1d4ed8 !important; color: #fff !important; }
+.stTabs [role="tab"][aria-selected="true"] p, .stTabs [role="tab"][aria-selected="true"] * { color: #fff !important; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+.stDataFrame { border: 1px solid #d3e0f3; border-radius: 12px; overflow: hidden; background: #fff; }
+/* section headings: a short green bar, the secondary accent */
+div[data-testid="stMarkdownContainer"] h4 { border-left: 4px solid #16a34a; padding-left: 10px; color: #0a1a40; }
 div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p { color: #475467; font-size: .85rem; }
 
+/* segmented controls never overflow their column: buttons wrap to a second line instead */
+@media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
 /* project components */
-.ta-eyebrow { font-size: .78rem; font-weight: 600; color: #1d4ed8; text-transform: uppercase; letter-spacing: .06em; }
+.ta-eyebrow { font-size: .78rem; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .06em; }
 .ta-title { font-size: 1.625rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
 .ta-sub { color: #475467; font-size: .92rem; margin-bottom: 4px; max-width: 980px; }
 .ta-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 6px 0 14px; }
-.ta-stat { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; padding: 18px 18px 16px;
+.ta-stat { background: #fff; border: 1px solid #d3e0f3; border-radius: 12px; padding: 18px 18px 16px;
   box-shadow: 0 1px 2px rgba(16,24,40,.05); }
-.ta-icon { width: 44px; height: 44px; border-radius: 12px; background: #f2f4f7; display: flex; align-items: center;
-  justify-content: center; margin-bottom: 14px; color: #344054; }
+.ta-icon { width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; display: flex; align-items: center;
+  justify-content: center; margin-bottom: 14px; color: #1d4ed8; }
 .ta-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
   stroke-linejoin: round; }
 .ta-label { color: #667085; font-size: .85rem; }

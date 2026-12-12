@@ -3,7 +3,7 @@
 <title>Seat explorer</title>
 <style>
 :root{
-  --ink:#101828;--ink2:#344054;--mut:#667085;--line:#e4e7ec;--line2:#f2f4f7;--bg:#f9fafb;--card:#fff;
+  --ink:#101828;--ink2:#344054;--mut:#667085;--line:#d3e0f3;--line2:#f2f4f7;--bg:#f9fafb;--card:#fff;
   --brand:#1d4ed8;--brand2:#eff6ff;--brand3:#dbeafe;--sel:#f79009;--sc:#6941c6;--st:#b54708;--warn:#b54708;--bad:#b42318;
   --r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
 }
@@ -183,6 +183,8 @@ body.present .pnav{display:flex}
 @media(max-width:700px){.tw th,.tw td{white-space:nowrap}}
 details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.notes>summary::-webkit-details-marker{display:none}details.notes>summary h3{display:inline;margin:0}details.notes>summary:after{content:"▾ show";font-size:12px;color:#1d4ed8;font-weight:600;margin-left:auto}details.notes[open]>summary:after{content:"▴ hide"}details.notes[open]>summary{margin-bottom:8px}
 .legend span{white-space:nowrap}
+.hero{box-shadow:inset 0 -4px 0 #16a34a}
+.card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
 </style></head>
 <body>
 <div id="app">
@@ -191,7 +193,7 @@ details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:ce
       <div class="pnav"><button class="hbtn" id="prev" aria-label="Previous">‹</button><span id="pos" class="num" style="font-weight:700"></span><button class="hbtn" id="next" aria-label="Next">›</button></div>
       <button class="hbtn" id="present" title="Presentation mode (P)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H4zM8 20h8M12 16v4"/></svg><span>Present</span></button>
     </div>
-    <div class="eyebrow" id="eyebrow">Andhra Pradesh · illustrative simulated map</div>
+    <div class="eyebrow" id="eyebrow">Andhra Pradesh · simulated map</div>
     <h1 id="title"></h1>
     <div class="sub" id="sub"></div>
     <div class="crumbs" id="crumbs"></div>
@@ -467,7 +469,7 @@ function head(){
        [`${D.one_dist} of ${D.pcs.length}`,"Lok Sabha seats inside one district"],[fmt(D.idealpc),"average Lok Sabha seat (people)"]];}
   $("title").textContent=t;$("sub").innerHTML=sub;
   $("kpis").innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c||""}"><b class="num">${b}</b><span>${s}</span></div>`).join("");
-  $("mark").textContent="Illustrative simulated map · not official"+(U.quick?" · QUICK test run":"");
+  $("mark").textContent="Simulated map"+(U.quick?" · QUICK test run":"");
   $("pos").textContent=S.ac?`Set ${S.set+1} / ${D.acs[S.ac].sets.length}`:S.pc?`LS ${S.pc} / ${D.pcs.length}`:"";
 }
 
@@ -737,7 +739,7 @@ try{window.parent.document.addEventListener("fullscreenchange",()=>{if(!window.p
 
 /* ---------------- notes ---------------- */
 $("notes").innerHTML=[
- `<b>One illustrative simulated map</b> is drawn (the statewide map whose Assembly seats' mandal sets are the most common under this model's rules). It is not the Delimitation Commission's map and not a forecast. Seat names and numbers are our labels: Lok Sabha seats by today's constituency giving them most people, Assembly seats by district and number.`,
+ `<b>One simulated map</b> is drawn (the statewide map whose Assembly seats' mandal sets are the most common under this model's rules). It is not the Delimitation Commission's map and not a forecast. Seat names and numbers are our labels: Lok Sabha seats by today's constituency giving them most people, Assembly seats by district and number.`,
  `<b>Possible mandals and sets</b> come from ${D.nmaps} simulated legal maps: Assembly seats inside one district, contiguous, villages never split, within ±${Math.round(U.tol*100)}% of ${U.basis==="district"?"their district's average seat (scenario alt_dtol; sizes shown are against the state average "+fmt(D.idealac)+")":"the average "+fmt(D.idealac)+" people"}; Lok Sabha seats of ${U.acper} whole Assembly seats within ±${Math.round(U.pctol*100)}%. A seat is followed across maps by its core village (Assembly) or its largest Assembly seat (Lok Sabha). <b>Chance</b> = share of maps, weighting maps that keep mandals whole, are compact and balanced.`,
  `<b>A mandal counts in a seat</b> when at least 10% of its people are in it; "part" when it is split. `+(D.has_set_pop?"Set populations are the seat's real people on the maps with that set.":"Set populations need the latest data step for sets with split mandals (shown as n/a until then).")+(D.has_pc_odds?"":" Lok Sabha seats show the shown map only until the latest data step is run."),
  `<b>Votes</b>: 2014 / 2019 / 2024 booths are placed in their 2011 mandal; * marks mandals whose figure is mostly the constituency's average. 2024 Assembly comes from constituency totals. "Not on ballot" = the party did not stand there (alliance seat-sharing), never shown as 0%. Set and seat shares are votes-weighted estimates over their mandals (split mandals by their share in the seat).`,

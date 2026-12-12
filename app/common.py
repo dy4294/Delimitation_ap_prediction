@@ -108,7 +108,6 @@ def status_badges(D: DashboardData, scenario: str, cfg) -> tuple[str, list[str]]
     if stale:
         badges.append(theme.badge("Older results", "light"))
         notes.append(f"Made before a setting they use changed: {', '.join(stale)}. Re-run those steps.")
-    badges.append(theme.badge("Illustrative · not official", "info"))
     notes.append("Seats, numbers and maps are simulations under assumed rules (see Rules & runs). They are "
                  "not the Delimitation Commission's map and recommend no boundary.")
     return " ".join(badges), notes
