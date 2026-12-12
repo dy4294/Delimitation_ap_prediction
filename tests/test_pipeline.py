@@ -204,9 +204,10 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         assert per.sum(axis=1).eq(n).all() and all(per[c].eq(rc[(lvl, c)]).all() for c in ("SC", "ST", "GEN"))
     assert (pd.read_parquet(folder / "reservation_district_range.parquet").eval("p05 <= mean <= p95")).all()
     mandals = sorted({r_["mandal_2011_code"] for r_ in rows})                                     # test votes
-    mv = pd.DataFrame([{"year": y, "mandal_code": m, "district_code": 9000 + int(m[:3]), "YSRCP": 40 + int(m[3:]),
-                        "TDP": 50, "JSP": 0, "BJP": 0, "INC": 0, "OTHER_PARTIES": 10 - int(m[3:]), "valid_votes": 100}
-                       for y in (2019, 2024) for m in mandals])
+    k = 1000                                    # votes in the thousands, so mandal-years pass the coverage check
+    mv = pd.DataFrame([{"year": y, "mandal_code": m, "district_code": 9000 + int(m[:3]), "YSRCP": (40 + int(m[3:])) * k,
+                        "TDP": 50 * k, "JSP": 0, "BJP": 0, "INC": 0, "OTHER_PARTIES": (10 - int(m[3:])) * k,
+                        "valid_votes": 100 * k} for y in (2019, 2024) for m in mandals])
     mv.to_parquet(silver / "mandal_votes.parquet", index=False)
     folder = run_stage("mandals", "base", sample=False, data_dir=tmp_path, config_path=small)       # district page
     ov = pd.read_parquet(folder / "district_overview.parquet")

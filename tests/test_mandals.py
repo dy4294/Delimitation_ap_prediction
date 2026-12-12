@@ -282,3 +282,10 @@ def test_district_sets_and_seat_combos_carry_reservation_shares():
     assert first[0]["sc"] == pytest.approx(0.5) and first[0]["st"] == 0 and first[1]["sc"] == 0
     assert second[0]["st"] == 1 and second[1]["sc"] == 1
     assert "sc" not in json.loads(district_sets(pd.DataFrame(rows)).iloc[0]["seats"])[0]   # no categories, no field
+
+
+def test_party_record_with_no_usable_votes_is_empty_not_an_error():
+    from delimitation.mandals import party_record
+    v = pd.DataFrame({"mandal_code": ["a"], "year": [2024], "election": ["Assembly"], "valid_votes": [0], "TDP": [0]})
+    out = party_record(v, ["mandal_code"], ["TDP"])
+    assert out.empty and {"party", "wins", "majorities"} <= set(out.columns)

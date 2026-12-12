@@ -589,6 +589,9 @@ def party_record(votes: pd.DataFrame, key: list[str], parties: list[str], blocs:
         r = r.merge(wide.reset_index(), on=key + ["election"], how="left")
         r.insert(len(key), "party", p)
         rows.append(r)
+    if not rows:                                   # no usable votes at all (e.g. every mandal-year below coverage)
+        return pd.DataFrame(columns=key + ["party", "election", "years", "wins", "majorities", "close",
+                                           "years_won", "years_majority", "years_close"])
     out = pd.concat(rows, ignore_index=True)
     for c in ("wins", "majorities", "close"):
         out[c] = out[c].astype(int)
