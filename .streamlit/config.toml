@@ -1,0 +1,10 @@
+# Hosted dashboard only (deploy branch). Locally scripts/dashboard.sh passes the same theme as flags
+# (a config.toml stopped Streamlit 1.68 starting on macOS).
+[theme]
+primaryColor = "#1d4ed8"
+backgroundColor = "#eef4fb"
+secondaryBackgroundColor = "#f2f4f7"
+textColor = "#1d2939"
+
+[browser]
+gatherUsageStats = false
