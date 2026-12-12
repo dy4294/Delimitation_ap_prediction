@@ -232,7 +232,7 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     folder = run_stage("benchmark", "base", sample=False, data_dir=tmp_path, config_path=small)
     bs = pd.read_parquet(folder / "benchmark_summary.parquet").set_index("check")
     assert bs.loc["mandals_matched", "reference"] == len(feats)
-    assert bs.loc["people_same_ac_pct", "reference"] == pytest.approx(100, abs=0.01)
+    assert bs.loc["people_same_ac_max_pct", "reference"] == pytest.approx(100, abs=0.01)
     assert bs.loc["ac_total", "reference"] == 266
     ba = pd.read_parquet(folder / "benchmark_ac.parquet")
     assert len(ba) == 266 and (ba["maps_exact"] >= 1).all()

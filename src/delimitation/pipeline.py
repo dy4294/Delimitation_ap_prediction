@@ -605,6 +605,13 @@ def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     banks = cfg.rule("krishna_banks")
     north, south = {B.norm(x) for x in banks["north"]}, {B.norm(x) for x in banks["south"]}
     tol = float(scenario.get("tolerance", cfg.rule("tolerance")))
+    from .reservation import reservation_plan
+    tot = nodes[["total_population", "sc_population", "st_population"]].sum()
+    women = float(cfg.rule("women_share"))
+    r_ac = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, ac_total, women)["counts"]
+    r_pc = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, pc_total, women)["counts"]
+    targets = {"ac_total": ac_total, "pc_total": pc_total, "ac_sc": r_ac["SC"], "ac_st": r_ac["ST"],
+               "pc_sc": r_pc["SC"], "pc_st": r_pc["ST"]}
     out: dict[str, list] = {}
     for pid in plans["reference_plans"]["plan_id"]:
         pick = lambda k: plans[k][plans[k]["plan_id"] == pid].drop(columns=["plan_id"])
@@ -612,7 +619,7 @@ def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
                            ours, t["ensemble_maps"], t["pc_reservation"], t["ac_mandals"], t["predicted_seats"],
                            t.get("map_sop_weights"), names, ac_total, pc_total,
                            float(nodes["total_population"].sum()), tol, north, south,
-                           float(cfg.rule("set_member_share")), cfg.rule("mandal_name_aliases"))
+                           float(cfg.rule("set_member_share")), cfg.rule("mandal_name_aliases"), targets)
         for k, v in r.items():
             out.setdefault(k, []).append(v)
     for k, v in out.items():

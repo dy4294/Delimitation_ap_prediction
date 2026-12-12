@@ -80,6 +80,22 @@ def test_best_overlap_upper_bound_inside_split_mandals():
     assert ov["o"] == "x" and ov["shared"] == 130 and ov["overlap_ref"] == pytest.approx(130 / 150)
 
 
+def test_best_overlap_is_one_to_one():
+    ref = pd.DataFrame({"mandal_code": ["a", "a"], "r": [1, 2], "people": [60, 40]})
+    our = pd.DataFrame({"mandal_code": ["a"], "o": ["x"], "people": [100]})
+    ov = B.best_overlap(ref, our, "r", "o").set_index("r")
+    assert ov.loc[1, "o"] == "x" and pd.isna(ov.loc[2, "o"]) and ov.loc[2, "shared"] == 0
+
+
+def test_summary_targets_and_equal_split_caveat():
+    ens = pd.DataFrame({"ac_st": [15, 15], "pc_max_abs_dev_pct": [8.0, 9.0]})
+    s = B.summary_table({"ac_st": 14, "pc_max_abs_dev_pct": 5.0}, ens, targets={"ac_st": 15},
+                        approx_balance=True).set_index("check")
+    assert s.loc["ac_st", "better"] == "ours" and s.loc["ac_st", "target"] == 15
+    assert s.loc["pc_max_abs_dev_pct", "better"] == "approx"
+    assert s.loc["pc_sc", "better"] == "n/a"
+
+
 def test_plan_checks_counts_rules():
     ac = pd.DataFrame({"ac_no": [1, 2, 3, 4], "pc_no": [1, 1, 2, 2], "population": [100, 100, 130, 70],
                        "district_key": ["ntr", "guntur", "x", "x"], "category": ["SC", "GEN", "ST", "GEN"]})
@@ -123,7 +139,8 @@ def test_compare_plan_end_to_end():
     assert s.loc["pc_krishna_crossing", "reference"] == 1 and s.loc["pc_krishna_crossing", "ours_mean"] == 1
     a = r["benchmark_ac"].set_index("ac_no")
     assert a.loc[1, "p_exact"] == pytest.approx(0.5)      # {A, B} on map 0 only
-    assert a.loc[1, "ac_id"] == "D1-01" and a.loc[1, "overlap_ref"] == pytest.approx(1.0)
+    assert a.loc[1, "ac_id"] == "D1-01" and a.loc[1, "overlap_ref_max"] == pytest.approx(1.0)
+    assert a.loc[1, "overlap_ref"] == pytest.approx(125 / 150)   # half of B spread evenly: 50 x 50 / 100
     assert r["benchmark_mandal"]["same_ac"].all()
     assert set(r) == {"benchmark_summary", "benchmark_ac", "benchmark_pc", "benchmark_mandal", "benchmark_district",
                       "benchmark_match"}

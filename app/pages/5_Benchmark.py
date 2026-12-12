@@ -82,6 +82,17 @@ def build(scenario: str, pid: str, token: str) -> dict:  # noqa: C901
     dist_ = D.districts(scenario)
     dname = dict(zip(dist_["district_code"], dist_["district_name"]))
     dshort = {k: _short(v) for k, v in dname.items()}
+    long_short = {str(v).lower(): dshort.get(k, v) for k, v in dname.items()}
+    sd = lambda n: long_short.get(str(n).lower(), _short(n))  # noqa: E731   plan's district name -> short name
+
+    def shorten(text) -> str:
+        """'Ntr (7 AC), Y.S.R. Kadapa (2 AC)' -> 'NTR (7 AC), Kadapa (2 AC)' (the dashboard's short district names)."""
+        out = []
+        for part in str(text or "").split(","):
+            nm, _, rest = part.strip().partition(" (")
+            out.append(sd(nm) + (f" ({rest}" if rest else ""))
+        return ", ".join(o for o in out if o)
+
     labels = seat_labels(seats_, dshort)
     mand = D.table("mandal_seats", scenario)
     mname = {c: str(n).split(" H/O")[0].split(" H/o")[0].title() for c, n in zip(mand["mandal_code"], mand["mandal_name"])}
@@ -156,7 +167,7 @@ def build(scenario: str, pid: str, token: str) -> dict:  # noqa: C901
     for r in rs.itertuples():
         if r.kind == "mandal":
             rm.append({"c": code_by_name.get((r.mandal_name, r.district_name)), "n": str(r.mandal_name).split(" H/O")[0],
-                       "d": _short(r.district_name), "ac": int(r.ac_no), "pc": int(r.pc_no), "p": r.path})
+                       "d": sd(r.district_name), "ac": int(r.ac_no), "pc": int(r.pc_no), "p": r.path})
         elif r.kind == "frame":
             w_, h_ = str(r.path).split()
             frame = (float(w_), float(h_))
@@ -187,18 +198,20 @@ def build(scenario: str, pid: str, token: str) -> dict:  # noqa: C901
     ref_ac = {}
     for r in bac.itertuples():
         ref_ac[int(r.ac_no)] = {
-            "n": r.ac_name, "pc": int(r.pc_no), "d": _short(r.district_name), "res": r.category, "pop": int(r.population),
+            "n": r.ac_name, "pc": int(r.pc_no), "d": sd(r.district_name), "res": r.category, "pop": int(r.population),
             "dev": _f(r.deviation_pct, 2), "set": [c for c in str(r.ref_set or "").split(";") if c],
             "best": [c for c in str(r.best_set or "").split(";") if c], "pex": _f(r.p_exact, 3), "pcl": _f(r.p_close, 3),
             "bj": _f(r.best_jaccard, 3), "mx": int(r.maps_exact or 0), "maps": int(r.maps or 0),
-            "our": r.ac_id if isinstance(r.ac_id, str) else None,
+            "our": r.ac_id if isinstance(r.ac_id, str) else None, "ovx": _f(getattr(r, "overlap_ref_max", None), 3),
+            "nm": int(getattr(r, "n_mandals", 0) or 0),
             "oset": [c for c in str(getattr(r, "our_set", "") or "").split(";") if c], "ov": _f(r.overlap_ref, 3), "ou": _f(r.overlap_union, 3),
             "agr": r.agreement, "txt": r.mandals_text}
     ref_pc = {}
     for r in bpc.itertuples():
         ref_pc[int(r.pc_no)] = {"n": r.pc_name, "res": r.category, "pop": int(r.population), "dev": _f(r.deviation_pct, 2),
-                                "dist": r.districts, "kr": bool(r.crosses_krishna), "nd": int(r.n_districts),
+                                "dist": shorten(r.districts), "kr": bool(r.crosses_krishna), "nd": int(r.n_districts),
                                 "our": int(r.our_pc) if _f(r.our_pc) is not None else None, "ov": _f(r.overlap_ref, 3),
+                                "ovx": _f(getattr(r, "overlap_ref_max", None), 3),
                                 "ou": _f(r.overlap_union, 3), "pcl": _f(r.p_close, 3), "bj": _f(r.best_jaccard, 3),
                                 "acs": sorted(a for a, v in ref_ac.items() if v["pc"] == int(r.pc_no))}
     n_ref_pc = max(ref_pc) if ref_pc else 38
@@ -227,7 +240,7 @@ def build(scenario: str, pid: str, token: str) -> dict:  # noqa: C901
 
     mandals = {}
     for r in bm.itertuples():
-        mandals[r.mandal_code] = {"n": mname.get(r.mandal_code, str(r.mandal_name).title()), "d": _short(r.district_name),
+        mandals[r.mandal_code] = {"n": mname.get(r.mandal_code, str(r.mandal_name).title()), "d": sd(r.district_name),
                                   "pop": int(r.population or 0), "rac": int(r.ac_no), "rpc": int(r.pc_no),
                                   "oac": r.ac_id if isinstance(r.ac_id, str) else None,
                                   "opc": int(r.our_pc) if _f(r.our_pc) is not None else None,
@@ -235,6 +248,7 @@ def build(scenario: str, pid: str, token: str) -> dict:  # noqa: C901
     rows = []
     for r in s.itertuples():
         rows.append({"k": r.check, "l": r.label, "u": r.unit, "rule": r.rule, "ref": _f(r.reference, 2),
+                     "t": _f(getattr(r, "target", None), 0),
                      "m": _f(getattr(r, "ours_mean", None), 2), "lo": _f(getattr(r, "ours_p05", None), 2),
                      "hi": _f(getattr(r, "ours_p95", None), 2), "sh": _f(getattr(r, "ours_shown", None), 2),
                      "b": r.better})

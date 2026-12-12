@@ -151,12 +151,13 @@ def jaccard(a: frozenset, b: frozenset) -> float:
 
 
 def set_agreement(ref_sets: pd.Series, our_sets: pd.Series, map_weight: dict | None = None,
-                  close: float = 0.8) -> pd.DataFrame:
+                  close: float = 0.8, ref_district: dict | None = None) -> pd.DataFrame:
     """For every reference seat: how often our simulator draws the same mandal set.
 
     ref_sets: index ref unit -> frozenset; our_sets: MultiIndex (map_no, ac_id) -> frozenset, from all maps.
     map_weight: {(district_code, map_no): weight} (guideline weights, summing to 1 per district) or None (equal).
-    The district of an our-seat is the part of ac_id before the last '-'.
+    A map's weight is taken from the reference seat's own district (ref_district: unit -> district_code), else from
+    the district of the best-matching seat (the part of ac_id before the last '-'); 1 / maps when unknown.
     Returns ref unit, maps, maps_exact, p_exact, p_close (best Jaccard >= close), best_jaccard (weighted mean of the
     best Jaccard per map), best_set (the most common best-matching set, ';'-joined)."""
     by_map = defaultdict(list)                    # map_no -> [(district, set)]
@@ -180,7 +181,8 @@ def set_agreement(ref_sets: pd.Series, our_sets: pd.Series, map_weight: dict | N
                 jj = jaccard(rs, s)
                 if jj > best:
                     best, bset, bdist = jj, s, dist
-            w = 1.0 if map_weight is None or bdist is None else float(map_weight.get((bdist, m), 1.0 / len(maps)))
+            dkey = (ref_district or {}).get(unit) or bdist
+            w = 1.0 / len(maps) if map_weight is None else float(map_weight.get((dkey, m), 1.0 / len(maps)))
             tot += w
             jsum += w * best
             if best >= 0.999:
@@ -197,22 +199,42 @@ def set_agreement(ref_sets: pd.Series, our_sets: pd.Series, map_weight: dict | N
     return pd.DataFrame(rows)
 
 
-def best_overlap(ref_people: pd.DataFrame, our_people: pd.DataFrame, ref_unit: str, our_unit: str) -> pd.DataFrame:
-    """Match each reference seat to the seat of ours sharing most people.
+def best_overlap(ref_people: pd.DataFrame, our_people: pd.DataFrame, ref_unit: str, our_unit: str,
+                 mandal_pop: pd.Series | None = None) -> pd.DataFrame:
+    """Match reference seats to seats of ours one to one (each of our seats used once), by people shared.
 
-    Both frames: mandal_code, <unit>, people. Inside a mandal split by either plan the pieces' exact villages are
-    unknown, so shared people = min(ref piece, our piece) summed over mandals (an upper bound).
-    Returns ref_unit, our_unit, shared, ref_people, our_people, overlap_ref (shared / ref seat), overlap_union."""
+    Both frames: mandal_code, <unit>, people. Inside a mandal split by either plan the villages of each piece are
+    unknown, so two estimates are kept: shared_max = min(ref piece, our piece) (upper bound) and shared = ref piece x our
+    piece / mandal people (pieces spread evenly; the central estimate). mandal_pop defaults to the sum of the
+    reference pieces. Greedy matching on `shared`, largest first; a reference seat left without a free partner gets
+    none. Returns ref_unit, our_unit, shared, shared_max, ref_people, our_people, overlap_ref, overlap_ref_max,
+    overlap_union."""
     j = ref_people.merge(our_people, on="mandal_code", suffixes=("_ref", "_our"))
-    j["shared"] = np.minimum(j["people_ref"], j["people_our"])
-    s = j.groupby([ref_unit, our_unit])["shared"].sum().reset_index()
+    mp = mandal_pop if mandal_pop is not None else ref_people.groupby("mandal_code")["people"].sum()
+    tot = j["mandal_code"].map(mp).astype(float)
+    j["shared"] = (j["people_ref"] * j["people_our"] / tot.where(tot > 0)).fillna(0.0)
+    j["shared"] = np.minimum(j["shared"], np.minimum(j["people_ref"], j["people_our"]))
+    j["shared_max"] = np.minimum(j["people_ref"], j["people_our"])
+    s = j.groupby([ref_unit, our_unit])[["shared", "shared_max"]].sum().reset_index()
+    s = s.sort_values(["shared", "shared_max"], ascending=False)
+    used_r, used_o, keep = set(), set(), []
+    for i, r in zip(s.index, s.itertuples(index=False)):
+        a, b = getattr(r, ref_unit), getattr(r, our_unit)
+        if a not in used_r and b not in used_o:
+            used_r.add(a)
+            used_o.add(b)
+            keep.append(i)
+    s = s.loc[keep]
     rt = ref_people.groupby(ref_unit)["people"].sum()
     ot = our_people.groupby(our_unit)["people"].sum()
-    s = s.sort_values("shared", ascending=False).drop_duplicates(ref_unit)
+    s = s.set_index(ref_unit).reindex(rt.index).rename_axis(ref_unit).reset_index()
+    s["shared"] = s["shared"].fillna(0.0)
+    s["shared_max"] = s["shared_max"].fillna(0.0)
     s["ref_people"] = s[ref_unit].map(rt)
     s["our_people"] = s[our_unit].map(ot)
     s["overlap_ref"] = s["shared"] / s["ref_people"]
-    s["overlap_union"] = s["shared"] / (s["ref_people"] + s["our_people"] - s["shared"])
+    s["overlap_ref_max"] = s["shared_max"] / s["ref_people"]
+    s["overlap_union"] = s["shared"] / (s["ref_people"] + s["our_people"].fillna(0) - s["shared"])
     return s.reset_index(drop=True)
 
 
@@ -264,15 +286,15 @@ def ensemble_checks(maps: pd.DataFrame, pcr: pd.DataFrame, am: pd.DataFrame, tot
 
 
 CHECKS = [  # key, label, unit, better ('low' / 'high' / 'target'), rule text
-    ("ac_total", "Assembly seats", "seats", "target", "Delimitation (Second) Bill 2026 s.8 proviso: a multiple of the Lok Sabha seats (266 = 38 x 7)"),
-    ("pc_total", "Lok Sabha seats", "seats", "target", "Bill s.10: 25 x 1.5 = 37.5 -> 38"),
+    ("ac_total", "Assembly seats", "seats", "target", "Delimitation (Second) Bill 2026 s.8 proviso: a multiple of the Lok Sabha seats (266 = 38 × 7)"),
+    ("pc_total", "Lok Sabha seats", "seats", "target", "Bill s.10: 25 × 1.5 = 37.5 → 38"),
     ("ac_sc", "SC Assembly seats", "seats", "target", "Art 332: in proportion to the SC population"),
     ("ac_st", "ST Assembly seats", "seats", "target", "Art 332: in proportion to the ST population"),
     ("pc_sc", "SC Lok Sabha seats", "seats", "target", "Art 330: in proportion to the SC population"),
     ("pc_st", "ST Lok Sabha seats", "seats", "target", "Art 330: in proportion to the ST population"),
-    ("pc_max_abs_dev_pct", "Largest Lok Sabha deviation", "%", "low", "Within +/-10% of the state average"),
-    ("ac_beyond_tol_state", "Assembly seats beyond +/-10% (state average)", "seats", "low", "Stricter test used by this model"),
-    ("ac_beyond_tol_district", "Assembly seats beyond +/-10% (district average)", "seats", "low", "2008 Commission guideline"),
+    ("pc_max_abs_dev_pct", "Largest Lok Sabha deviation", "%", "low", "Within ±10% of the state average"),
+    ("ac_beyond_tol_state", "Assembly seats beyond ±10% (state average)", "seats", "low", "Our model's own test: within ±10% of the state average"),
+    ("ac_beyond_tol_district", "Assembly seats beyond ±10% (district average)", "seats", "low", "2008 Commission guideline: within ±10% of the district average"),
     ("pc_one_district", "Lok Sabha seats inside one district", "seats", "high", "2008 practice: a seat inside one district where practicable"),
     ("pc_three_plus_districts", "Lok Sabha seats over 3+ districts", "seats", "low", "2008 practice"),
     ("pc_krishna_crossing", "Lok Sabha seats across the Krishna", "seats", "low", "No 2008 AP Lok Sabha seat crossed the Krishna"),
@@ -280,23 +302,41 @@ CHECKS = [  # key, label, unit, better ('low' / 'high' / 'target'), rule text
 ]
 
 
-def summary_table(ref: dict, ens: pd.DataFrame, shown: dict | None = None) -> pd.DataFrame:
-    """One row per check: reference value, ours mean / p05 / p95 across maps (and on the shown map if given), and
-    which plan does better on the rule ('reference', 'ours', 'same', 'n/a')."""
+BALANCE = ("pc_max_abs_dev_pct", "ac_beyond_tol_state", "ac_beyond_tol_district")
+
+
+def summary_table(ref: dict, ens: pd.DataFrame, shown: dict | None = None, targets: dict | None = None,
+                  approx_balance: bool = False) -> pd.DataFrame:
+    """One row per check: reference value, ours mean / p05 / p95 across maps (and on the shown map if given), and the
+    verdict ('better'):
+      target rules (seat counts): 'same' (both meet the legal target), 'reference' / 'ours' (only that plan meets it),
+        'differs' (neither); target = targets[k] (from the Bill and the population shares), else our range
+      other rules: 'same' (reference inside our 5th-95th percentile range), 'reference' / 'ours' (closer to the rule)
+      'approx': balance rules when the reference splits mandals in equal parts (its figures are not village-based)
+      'n/a': this model has no value for the rule in this run."""
     rows = []
     for k, label, unit, better, rule in CHECKS:
-        v = ens[k].astype(float) if k in ens else pd.Series(dtype=float)
+        v = ens[k].astype(float).dropna() if k in ens else pd.Series(dtype=float)
         mean = float(v.mean()) if len(v) else np.nan
         lo, hi = (float(np.percentile(v, 5)), float(np.percentile(v, 95))) if len(v) else (np.nan, np.nan)
         r = ref.get(k, np.nan)
-        if better == "target" or pd.isna(r) or pd.isna(mean):
-            verdict = "same" if (not pd.isna(r) and lo <= r <= hi and better == "target") else (
-                "differs" if better == "target" and not pd.isna(r) else "n/a")
+        t = (targets or {}).get(k)
+        if pd.isna(r) or pd.isna(mean):
+            verdict = "n/a"
+        elif better == "target":
+            if t is None:
+                verdict = "same" if lo <= r <= hi else "differs"
+            else:
+                ref_ok, our_ok = r == t, lo == t and hi == t
+                verdict = {(True, True): "same", (True, False): "reference", (False, True): "ours",
+                           (False, False): "differs"}[(ref_ok, our_ok)]
+        elif approx_balance and k in BALANCE:
+            verdict = "approx"
         elif better == "low":
             verdict = "same" if lo <= r <= hi else ("reference" if r < lo else "ours")
         else:
             verdict = "same" if lo <= r <= hi else ("reference" if r > hi else "ours")
-        rows.append({"check": k, "label": label, "unit": unit, "rule": rule, "reference": r,
+        rows.append({"check": k, "label": label, "unit": unit, "rule": rule, "reference": r, "target": t,
                      "ours_mean": mean, "ours_p05": lo, "ours_p95": hi,
                      "ours_shown": (shown or {}).get(k, np.nan), "better": verdict})
     return pd.DataFrame(rows)
@@ -359,12 +399,13 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
                  ac_mandals: pd.DataFrame, predicted_seats: pd.DataFrame, weights: pd.DataFrame | None,
                  district_names: dict, n_ac: int, n_pc: int, total: float, tol: float,
                  north: set[str], south: set[str], min_share: float = 0.10,
-                 aliases: dict | None = None) -> dict[str, pd.DataFrame]:
+                 aliases: dict | None = None, targets: dict | None = None) -> dict[str, pd.DataFrame]:
     """Everything the Benchmark page shows for one reference plan (all inputs already loaded).
 
     ours_mandals: mandal_code, mandal_name, district_name, population (our 2011 people per mandal);
     ensemble_maps / pc_reservation / ac_mandals: all simulated maps; predicted_seats: the shown map (ac_id, map_no,
     district_code, pc_no, population, category); weights: map_sop_weights (district_code, map_no, weight).
+    targets: legal seat counts for this population ({ac_total, pc_total, ac_sc, ac_st, pc_sc, pc_st}).
     Returns benchmark_summary, benchmark_ac, benchmark_pc, benchmark_mandal, benchmark_district, benchmark_match."""
     pa, pp, pma = plan_ac.copy(), plan_pc.copy(), plan_mandal_ac.copy()
     # 1. our mandal codes for the plan's mandals
@@ -373,10 +414,14 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
     our_pop = ours_mandals.set_index("mandal_code")["population"]
     pma["people"] = pma["share_of_mandal"] * pma["mandal_code"].map(our_pop).fillna(0)
     ok = pma[pma["mandal_code"].notna()]
+    # does the plan split mandals in equal parts (1/2, 1/3 ...) rather than by village populations?
+    sp = pma[pma["share_of_mandal"] < 0.999]
+    n_parts = sp.groupby(["mandal_name", "district_name"])["ac_no"].transform("size")
+    equal_splits = bool(len(sp)) and float(((sp["share_of_mandal"] - 1 / n_parts).abs() < 0.005).mean()) >= 0.9
 
     # 2. rule checks: the plan on its own population figures, ours on every map and on the shown map
     pa["district_key"] = pa["district_name"].map(norm)
-    ref = plan_checks(pa, pp, ok, float(pa["population"].sum()), n_ac, n_pc, tol, north, south)
+    ref = plan_checks(pa, pp, ok, float(pa["population"].sum()), len(pa), len(pp), tol, north, south)  # its own counts
     em = ensemble_maps.copy()
     em["district_key"] = em["district_code"].map(lambda c: norm(district_names.get(c, c)))
     ens = ensemble_checks(em, pc_reservation, ac_mandals, total, n_ac, n_pc, tol, north, south)
@@ -387,10 +432,12 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
     shown = plan_checks(ps.rename(columns={"ac_id": "ac_no"}), pd.DataFrame({"category": []}),
                         pd.DataFrame({"mandal_code": [], "share_of_mandal": []}), total, n_ac, n_pc, tol, north, south)
     shown["split_mandals"] = int(((shown_split["n"] > 1) | (shown_split["s"] < 0.999)).sum())
-    for k in ("pc_total", "pc_sc", "pc_st"):
-        shown[k] = np.nan
     shown["pc_total"] = float(ps["pc_no"].nunique())
-    summary = summary_table(ref, ens, shown)
+    shown_map = int(ps["map_no"].mode().iloc[0]) if "map_no" in ps and len(ps) else None
+    pcr_s = pc_reservation[pc_reservation["map_no"] == shown_map] if shown_map is not None else pc_reservation.iloc[:0]
+    for k, c in (("pc_sc", "SC"), ("pc_st", "ST")):
+        shown[k] = float((pcr_s["category"] == c).sum()) if len(pcr_s) else np.nan
+    summary = summary_table(ref, ens, shown, targets, approx_balance=equal_splits)
 
     # 3. Assembly seats: same mandal set across maps, and the shown-map seat sharing most people
     ref_sets = member_sets(ok.rename(columns={"ac_no": "unit"}), "unit", min_share)
@@ -398,24 +445,30 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
     our_sets = member_sets(am, ["map_no", "ac_id"], min_share)
     mw = None if weights is None or weights.empty else {(r.district_code, int(r.map_no)): float(r.weight)
                                                         for r in weights.itertuples(index=False)}
-    agree = set_agreement(ref_sets, our_sets, mw).rename(columns={"ref_unit": "ac_no"})
+    code_of = {norm(v): k for k, v in district_names.items()}
+    ref_dist = dict(zip(pa["ac_no"], pa["district_key"].map(code_of)))
+    agree = set_agreement(ref_sets, our_sets, mw, ref_district=ref_dist).rename(columns={"ref_unit": "ac_no"})
     our_people = shown_am.rename(columns={"population": "people"})[["mandal_code", "ac_id", "people"]]
-    ov = best_overlap(ok[["mandal_code", "ac_no", "people"]], our_people, "ac_no", "ac_id")
+    ov = best_overlap(ok[["mandal_code", "ac_no", "people"]], our_people, "ac_no", "ac_id", our_pop)
     bac = pa.drop(columns=["district_key"]).merge(agree, on="ac_no", how="left").merge(
-        ov[["ac_no", "ac_id", "shared", "ref_people", "overlap_ref", "overlap_union"]], on="ac_no", how="left")
+        ov[["ac_no", "ac_id", "shared", "shared_max", "ref_people", "overlap_ref", "overlap_ref_max", "overlap_union"]],
+        on="ac_no", how="left")
     shown_sets = member_sets(shown_am.rename(columns={"population": "people"}), "ac_id", min_share)
     bac["ref_set"] = bac["ac_no"].map(lambda n: ";".join(sorted(ref_sets.get(n, frozenset()))))
     bac["our_set"] = bac["ac_id"].map(lambda a: ";".join(sorted(shown_sets.get(a, frozenset()))) if isinstance(a, str) else "")
     bac["n_mandals"] = bac["ac_no"].map(lambda n: len(ref_sets.get(n, ())))
-    bac["agreement"] = np.select([bac["p_exact"] >= 0.5, bac["overlap_union"] >= 0.8, bac["overlap_union"] >= 0.5],
-                                 ["Same set", "Close", "Partly"], "Different")
+    # one measure (our maps): the same mandals / close / partly / different; a seat inside one city mandal has a
+    # trivial one-mandal set, so it is labelled apart and left out of the set headline
+    bac["agreement"] = np.select([bac["n_mandals"] <= 1, bac["p_exact"] >= 0.5, bac["p_close"] >= 0.5,
+                                  bac["best_jaccard"] >= 0.5],
+                                 ["Inside one mandal", "Same mandals", "Close", "Partly"], "Different")
 
     # 4. Lok Sabha seats: people overlap with the shown map, and mandal sets across maps
     ref_pc = ok.groupby(["mandal_code", "pc_no"], as_index=False).agg(people=("people", "sum"),
                                                                       share_of_mandal=("share_of_mandal", "sum"))
     our_pc_shown = our_people.merge(ps[["ac_id", "pc_no"]], on="ac_id").groupby(
         ["mandal_code", "pc_no"], as_index=False)["people"].sum().rename(columns={"pc_no": "our_pc"})
-    ovp = best_overlap(ref_pc[["mandal_code", "pc_no", "people"]], our_pc_shown, "pc_no", "our_pc")
+    ovp = best_overlap(ref_pc[["mandal_code", "pc_no", "people"]], our_pc_shown, "pc_no", "our_pc", our_pop)
     pcs_all = ac_mandals.merge(ensemble_maps[["map_no", "ac_id", "pc_no"]], on=["map_no", "ac_id"])
     pcs_all = pcs_all.groupby(["map_no", "pc_no", "mandal_code"], as_index=False).agg(
         people=("population", "sum"), share_of_mandal=("share_of_mandal", "sum"))
@@ -424,7 +477,7 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
                              member_sets(pcs_all, ["map_no", "pc_id"], min_share), None, close=0.8)
     bpc = pp.merge(agree_pc.rename(columns={"ref_unit": "pc_no"})[["pc_no", "p_exact", "p_close", "best_jaccard"]],
                    on="pc_no", how="left").merge(
-        ovp[["pc_no", "our_pc", "overlap_ref", "overlap_union"]], on="pc_no", how="left")
+        ovp[["pc_no", "our_pc", "overlap_ref", "overlap_ref_max", "overlap_union"]], on="pc_no", how="left")
     acd = pa.groupby("pc_no")["district_key"].agg(set)
     bpc["crosses_krishna"] = bpc["pc_no"].map(lambda n: bool(acd.get(n, set()) & north) and bool(acd.get(n, set()) & south))
     bpc["n_districts"] = bpc["pc_no"].map(lambda n: len(acd.get(n, ())))
@@ -443,7 +496,6 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
     bm["population"] = bm["mandal_code"].map(our_pop)
 
     # 6. districts
-    code_of = {norm(v): k for k, v in district_names.items()}
     pa["district_code"] = pa["district_key"].map(code_of)
     dist = pd.DataFrame({"district_code": sorted(set(ps["district_code"]))})
     dist["district_name"] = dist["district_code"].map(district_names)
@@ -467,13 +519,22 @@ def compare_plan(plan_id: str, plan_ac: pd.DataFrame, plan_pc: pd.DataFrame, pla
     dist["ref_pc_touching"] = dist["district_code"].map(lambda c: int(sum(1 for s in ref_pc_d if c in s)))
 
     # 7. headline agreement rows
-    extra = [("people_same_ac_pct", "People in the same Assembly seat", "%",
-              bac["shared"].sum() / bac["ref_people"].sum() * 100),
-             ("people_same_pc_pct", "People in the same Lok Sabha seat", "%",
-              (ovp["overlap_ref"] * ovp["ref_people"]).sum() / ovp["ref_people"].sum() * 100),
-             ("ref_ac_sets_drawn", "Reference Assembly mandal sets our simulator draws at least once", "seats",
-              int((bac["maps_exact"] > 0).sum())),
-             ("ref_ac_same_set_mean_pct", "Average chance of the reference mandal set", "%", bac["p_exact"].mean() * 100),
+    multi = bac[bac["n_mandals"] > 1]
+    rp = bac["ref_people"].sum()
+    pp_ = ovp["ref_people"].sum()
+    extra = [("people_same_ac_pct", "People in the same Assembly seat (central estimate)", "%", bac["shared"].sum() / rp * 100),
+             ("people_same_ac_max_pct", "People in the same Assembly seat (upper bound)", "%",
+              bac["shared_max"].sum() / rp * 100),
+             ("people_same_pc_pct", "People in the same Lok Sabha seat (central estimate)", "%",
+              ovp["shared"].sum() / pp_ * 100),
+             ("people_same_pc_max_pct", "People in the same Lok Sabha seat (upper bound)", "%",
+              ovp["shared_max"].sum() / pp_ * 100),
+             ("ref_ac_multi", "Reference Assembly seats made of 2+ mandals", "seats", int(len(multi))),
+             ("ref_ac_sets_drawn", "…of which our model draws the exact mandal set at least once", "seats",
+              int((multi["maps_exact"] > 0).sum())),
+             ("ref_ac_same_set_mean_pct", "Average share of our maps drawing the reference mandal set", "%",
+              multi["p_exact"].mean() * 100 if len(multi) else np.nan),
+             ("ref_equal_splits", "Reference splits mandals in equal parts (not by village)", "flag", float(equal_splits)),
              ("mandals_matched", "Reference mandals matched to ours by name", "mandals", int(match["mandal_code"].notna().sum()))]
     summary = pd.concat([summary, pd.DataFrame([{"check": k, "label": l, "unit": u, "rule": "Agreement", "reference": v,
                                                  "better": "n/a"} for k, l, u, v in extra])], ignore_index=True)

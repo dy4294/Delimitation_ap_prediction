@@ -6,7 +6,7 @@
   --ink:#101828;--ink2:#344054;--mut:#667085;--line:#e4e7ec;--line2:#f2f4f7;--card:#fff;
   --brand:#465fff;--brand2:#eef1ff;--brand3:#dde3ff;--sc:#c11574;--st:#067647;--warn:#b54708;--bad:#b42318;--good:#067647;
   --r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
-  --same:#12b76a;--close:#7cd4a8;--part:#fdb022;--diff:#f04438;
+  --sel:#f79009;
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent;color:var(--ink);
@@ -23,7 +23,13 @@ h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.01em}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
 .kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
 .kpi b{display:block;font-size:22px;line-height:1.15;font-weight:700}
-.kpi span{font-size:12px;color:#c9d2f2}
+.kpi span{font-size:13px;color:#d7defa}
+.qbadge{display:inline-block;background:#fef0c7;color:#93370d;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;margin-top:10px}
+.take{margin-top:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 14px;font-size:14.5px;line-height:1.5}
+.take b{color:#fff}.diffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:10px}
+.diffs div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:7px 11px;font-size:13px;color:#d7defa}
+.diffs b{color:#fff;display:block;font-size:13.5px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:8px;top:8px;z-index:99;background:#fff;padding:6px 10px;border-radius:8px}
 .kpi.g b{color:#9ff0cf}.kpi.a b{color:#ffd59a}
 /* toolbar */
 .toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0 10px;padding:10px 12px;position:sticky;top:0;z-index:10}
@@ -50,6 +56,7 @@ button:focus-visible,tr.r:focus-visible,select:focus-visible{outline:3px solid #
 .mapsvg.drag{cursor:grabbing}
 .mapsvg path.m{stroke:#fff;stroke-width:.5;vector-effect:non-scaling-stroke}
 .mapsvg path.m.out{opacity:.35}
+.mapsvg.has-sel path.m{opacity:.6}
 .mapsvg path.m.hov{stroke:#101828;stroke-width:1.8}
 .zoom{position:absolute;right:14px;top:42px;display:flex;flex-direction:column;gap:4px}
 .zoom button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:17px;font-weight:600;box-shadow:var(--sh)}
@@ -97,16 +104,22 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 .notes{padding:12px 16px}.notes ul{margin:6px 0 0;padding-left:18px;max-width:120ch;color:var(--ink2)}.notes li{margin:4px 0}
 .warnq{background:#fffaeb;border:1px solid #fedf89;color:#93370d;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:13px}
 @media(max-width:1000px){.maps{grid-template-columns:1fr}.cmp .grid{grid-template-columns:1fr}.mid{flex-direction:row;flex-wrap:wrap}.mid .big{flex:1 1 120px}}
-@media(max-width:600px){.hero h1{font-size:20px}.mapsvg{height:min(52vh,380px)}.toolbar{position:static}}
+@media(max-width:600px){.hero h1{font-size:20px}.mapsvg{height:min(56vh,420px)}.toolbar{position:static}.zoom button,.seg button,.reset{min-height:44px}.zoom button{width:44px;height:44px}}
+.tw.all{max-height:none}
+.a-Inside{background:var(--line2);color:var(--ink2)}.p-approx{background:#fffaeb;color:#b54708}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div id="app">
   <header class="hero">
-    <div class="eyebrow">Benchmark · reference plan vs this model</div>
+    <div class="eyebrow" id="eyebrow">Benchmark</div>
     <h1 id="title"></h1>
     <div class="sub" id="sub"></div>
     <div class="kpis" id="kpis"></div>
+    <div id="qb"></div>
+    <div class="take" id="take"></div>
+    <div class="diffs" id="diffs"></div>
   </header>
+  <a class="skip" href="#tac">Skip to the seat tables</a>
 
   <div class="toolbar card" role="toolbar" aria-label="Benchmark controls">
     <div class="fld"><label for="dsel">District</label><select id="dsel" class="sel"></select></div>
@@ -120,24 +133,24 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
     <div class="card mapcard"><h3><span>Reference plan</span><small id="lref"></small></h3>
       <svg class="mapsvg" id="mref" role="img" aria-label="Reference plan map"></svg>
       <div class="zoom"><button data-z="in" data-m="ref" aria-label="Zoom in">+</button><button data-z="out" data-m="ref" aria-label="Zoom out">−</button><button data-z="fit" data-m="ref" aria-label="Fit">⤢</button></div></div>
-    <div class="card mapcard"><h3><span>This model · shown map</span><small id="lour"></small></h3>
+    <div class="card mapcard"><h3><span>Our model · shown map</span><small id="lour"></small></h3>
       <svg class="mapsvg" id="mour" role="img" aria-label="This model's shown map"></svg>
       <div class="zoom"><button data-z="in" data-m="our" aria-label="Zoom in">+</button><button data-z="out" data-m="our" aria-label="Zoom out">−</button><button data-z="fit" data-m="our" aria-label="Fit">⤢</button></div></div>
   </div>
   <div class="legend" id="legend"></div>
 
-  <div class="card cmp" id="cmp"></div>
+  <div class="card cmp" id="cmp" aria-live="polite"></div>
 
   <section class="section"><div class="hd"><div><h3>Rule by rule</h3><p id="rulesub"></p></div></div>
     <div class="card tw"><table id="tsum"></table></div></section>
 
-  <section class="section"><div class="hd"><div><h3>District by district</h3><p>Click a district to zoom both maps and list its seats below. "People in the same seat": share of the reference plan's people whose Assembly seat matches a seat on our shown map (the seat sharing most people).</p></div></div>
-    <div class="card tw"><table id="tdist"></table></div></section>
+  <section class="section"><div class="hd"><div><h3>District by district</h3><p>Click a district to zoom both maps and list its seats below. "People in the same seat": share of the reference plan's people who are also in our model's matching Assembly seat on the shown map (central estimate).</p></div></div>
+    <div class="card tw all"><table id="tdist"></table></div></section>
 
-  <section class="section"><div class="hd"><div><h3 id="achd">Assembly seats</h3><p>Each reference seat next to our closest seat. "Same mandal set": how often our simulator draws exactly these mandals as one seat (maps weighted by the Commission's guidelines). Click a row to compare it on the maps.</p></div></div>
+  <section class="section"><div class="hd"><div><h3 id="achd">Assembly seats</h3><p>Each reference seat next to our model's matching seat on the shown map. "Same mandals": share of our model's maps that draw exactly these mandals as one seat (weighted by the Commission's guidelines; the map count is unweighted). "People shared": central estimate to upper bound, because the villages of each piece of a split mandal are not known. Seats that share split mandals list the same mandals. Click a row to compare it on the maps.</p></div></div>
     <div class="card tw"><table id="tac"></table></div></section>
 
-  <section class="section"><div class="hd"><div><h3 id="pchd">Lok Sabha seats</h3><p>Reference Lok Sabha seats, the districts they take Assembly seats from, and our closest Lok Sabha seat.</p></div></div>
+  <section class="section"><div class="hd"><div><h3 id="pchd">Lok Sabha seats</h3><p>Reference Lok Sabha seats, the districts they take Assembly seats from, and our model's matching Lok Sabha seat on the shown map. "Close mandals": share of our model's maps with a seat that has at least 80% of the same mandals. Click a row to see both seats on the maps.</p></div></div>
     <div class="card tw"><table id="tpc"></table></div></section>
 
   <section class="section card notes"><h3>How to read this</h3><ul id="notes"></ul></section>
@@ -161,21 +174,31 @@ for(const [c,m] of Object.entries(D.om)){if(m.ac)(OSEAT[m.ac]=OSEAT[m.ac]||[]).p
 const mandName=c=>(M[c]||{}).n||c;
 
 /* ---------------- header */
+const SUM=Object.fromEntries(D.sum.map(r=>[r.k,r]));
+const sv=k=>(SUM[k]||{}).ref;
+const RULES=D.sum.filter(r=>r.rule!=="Agreement");
 function head(){
-  const S_=Object.fromEntries(D.sum.map(r=>[r.k,r]));
-  const g=k=>(S_[k]||{}).ref;
-  const ruleRows=D.sum.filter(r=>r.rule!=="Agreement");
-  const nRef=ruleRows.filter(r=>r.b==="reference").length,nOur=ruleRows.filter(r=>r.b==="ours").length;
-  $("title").textContent=`${D.plan.name} vs this model`;
-  $("sub").innerHTML=`The reference plan is <b>one finished map</b>. This model is <b>${fmt(D.nmaps)} simulated legal maps</b> (5th–95th percentile shown), of which the <b>shown map</b> is the most typical. Both use 2011 census mandals; the reference plan's own population figures are used for its rule checks.${U.quick?' <b style="color:#ffd59a">Quick run: few maps, ranges are rough.</b>':''}`;
-  const k=[["g",pct((g("people_same_ac_pct")??0)/100),"people in the same Assembly seat"],
-           ["g",pct((g("people_same_pc_pct")??0)/100),"people in the same Lok Sabha seat"],
-           ["",`${fmt(g("ref_ac_sets_drawn"))} of ${fmt(Object.keys(RAC).length)}`,"reference mandal sets our simulator also draws"],
-           ["a",`${nRef} · ${nOur}`,"rules where the reference · this model is closer"]];
+  const nRef=RULES.filter(r=>r.b==="reference").length,nOur=RULES.filter(r=>r.b==="ours").length,nAll=RULES.filter(r=>r.b!=="n/a").length;
+  const multi=sv("ref_ac_multi"),drawn=sv("ref_ac_sets_drawn");
+  $("eyebrow").textContent=`Benchmark · ${D.plan.name}`;
+  $("title").textContent="Reference plan vs our model: how close are the two maps?";
+  $("sub").innerHTML=`The <b>reference plan</b> is one finished map (${Object.keys(RPC).length} Lok Sabha · ${Object.keys(RAC).length} Assembly seats). <b>Our model</b> is ${fmt(D.nmaps)} simulated legal maps; the <b>shown map</b> is the typical one used on the other pages. Both use 2011 census mandals.`;
+  const rng=(a,b)=>a==null?"–":`${Math.round(a)}–${Math.round(b??a)}%`;
+  const k=[["g",rng(sv("people_same_ac_pct"),sv("people_same_ac_max_pct")),"of people are in the same Assembly seat in both maps"],
+           ["g",rng(sv("people_same_pc_pct"),sv("people_same_pc_max_pct")),"of people are in the same Lok Sabha seat"],
+           ["",`${fmt(drawn)} of ${fmt(multi)}`,`reference Assembly seats (2+ mandals) whose exact mandals our model also draws${multi?" ("+Math.round(drawn/multi*100)+"%)":""}`],
+           ["a",`${nRef} vs ${nOur}`,`rules where the reference plan vs our model is closer (of ${nAll} checked)`]];
   $("kpis").innerHTML=k.map(([c,v,l])=>`<div class="kpi ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
-  $("rulesub").textContent=`Reference: one number. This model: the shown map and the range across ${fmt(D.nmaps)} maps. "Closer to the rule" compares the reference with our 5th–95th percentile range.`;
+  $("qb").innerHTML=U.quick?`<span class="qbadge">Quick run: ${fmt(D.nmaps)} maps per district, ranges are rough</span>`:"";
+  // one-line takeaway + top differences (all computed from the tables, no judgement on which plan is right)
+  const ds=D.dists.filter(d=>d.ppl!=null).sort((a,b)=>a.ppl-b.ppl);
+  const worst=ds.slice(0,4).map(d=>d.n),best=ds.slice(-3).reverse().map(d=>d.n);
+  const ac=sv("people_same_ac_pct"),pc=sv("people_same_pc_pct");
+  $("take").innerHTML=`<b>In short:</b> about <b>${ac==null?"–":Math.round(ac/10)} in 10</b> people land in the same Assembly seat under both maps and <b>${pc==null?"–":Math.round(pc/10)} in 10</b> in the same Lok Sabha seat. The maps differ most in <b>${worst.join(", ")}</b> and agree most in <b>${best.join(", ")}</b>.`;
+  const gaps=RULES.filter(r=>r.b==="reference"||r.b==="ours"||r.b==="differs").map(r=>{const o=r.sh??r.m;return{r,gap:Math.abs((r.ref??0)-(o??0))/Math.max(1,Math.abs(o??1))}}).sort((a,b)=>b.gap-a.gap).slice(0,4);
+  $("diffs").innerHTML=gaps.map(({r})=>`<div><b>${esc(r.l)}</b>Reference ${num(r.ref,r.u)} · our shown map ${num(r.sh??r.m,r.u)}${r.t!=null?` · legal target ${num(r.t,r.u)}`:""}</div>`).join("");
+  $("rulesub").textContent=`Reference plan: one number. Our model: the shown map, and the range across ${fmt(D.nmaps)} maps (5th to 95th percentile). For seat counts, the legal target comes from the Bill and the 2011 SC / ST shares of present-day AP. "Closer to the rule" is about the guideline only, not about which plan is right.`;
 }
-
 /* ---------------- maps */
 function MapView(id,W,H){
   const svg=$(id);const gm=document.createElementNS(NS,"g"),gl=document.createElementNS(NS,"g"),go=document.createElementNS(NS,"g");
@@ -234,115 +257,143 @@ function fillOur(c){const a=(D.om[c]||{}).ac,m=M[c];
   if(S.mode==="pc"){const p=(OAC[a]||{}).pc;return (OPC[p]||{}).col||"#ddd"}if(S.mode==="ac")return (OAC[a]||{}).col||"#ddd";
   if(!m)return AGR.none;return m.sac?AGR.same:m.spc?AGR.pc:AGR.diff}
 function outline(map,codes,parts){map.go.innerHTML="";if(!codes.length)return;const d=codes.flatMap(parts).join("");
-  for(const [w,col] of [[6,"#fff"],[3.2,"#0c1a3d"]]){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);
+  for(const [w,col] of [[7,"#fff"],[3.6,"#f79009"]]){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);
     e.setAttribute("style",`fill:none;stroke:${col};stroke-width:${w};stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none`);map.go.appendChild(e)}
   for(const c of codes){for(const e0 of (map.EL[c]||[])){const e=document.createElementNS(NS,"path");e.setAttribute("d",e0.getAttribute("d"));
-    e.setAttribute("style",`fill:${e0.style.fill};stroke:#fff;stroke-width:.5;vector-effect:non-scaling-stroke;pointer-events:none`);map.go.appendChild(e)}}}
+    e.setAttribute("style",`fill:${e0.style.fill};stroke:#fff;stroke-width:.5;opacity:1;vector-effect:non-scaling-stroke;pointer-events:none`);map.go.appendChild(e)}}}
 function paint(){
   for(const [k,els] of Object.entries(R.EL)){const f=fillRef(k),out=S.dist&&!inDist(k)&&M[k];for(const e of els){e.style.fill=f;e.classList.toggle("out",!!out)}}
   for(const [c,els] of Object.entries(O.EL)){const f=fillOur(c),out=S.dist&&!inDist(c);for(const e of els){e.style.fill=f;e.classList.toggle("out",!!out)}}
-  const a=S.ac!=null?RAC[S.ac]:null;
-  outline(R,a?(a.set.length?a.set:(RSEAT[S.ac]||[])):[],c=>(R.EL[c]||[]).map(e=>e.getAttribute("d")));
-  outline(O,a&&a.our?(a.oset&&a.oset.length?a.oset:(OSEAT[a.our]||[])):[],c=>(D.om[c]||{parts:[]}).parts);
-  for(const m of [R,O]){if(m.Lac)m.Lac.style.display=S.mode==="pc"&&!S.dist&&S.ac==null?"none":""}
+  const a=S.ac!=null?RAC[S.ac]:null,p=S.pc!=null?RPC[S.pc]:null;
+  let rc=[],oc=[];
+  if(a){rc=a.set.length?a.set:(RSEAT[S.ac]||[]);oc=a.our?(a.oset&&a.oset.length?a.oset:(OSEAT[a.our]||[])):[]}
+  else if(p){rc=p.acs.flatMap(x=>(RAC[x]||{}).set||[]);oc=p.our!=null?(OPC[p.our]||{acs:[]}).acs.flatMap(x=>OSEAT[x]||[]):[]}
+  outline(R,rc,c=>(R.EL[c]||[]).map(e=>e.getAttribute("d")));
+  outline(O,oc,c=>(D.om[c]||{parts:[]}).parts);
+  R.svg.classList.toggle("has-sel",rc.length>0);O.svg.classList.toggle("has-sel",oc.length>0);
+  for(const m of [R,O]){if(m.Lac)m.Lac.style.display=S.mode==="pc"&&!S.dist&&S.ac==null&&S.pc==null?"none":""}
   legend()}
 function legend(){let h="";
-  if(S.mode==="pc")h=`<span><b>Same colour = same Lok Sabha seat.</b> Each of our seats takes the colour of the reference seat it shares most people with.</span>`;
-  else if(S.mode==="ac")h=`<span><b>Same colour = same Assembly seat</b> (our seat coloured like the reference seat it shares most people with).</span>`;
-  else h=`<span><i style="background:${AGR.same}"></i>Same Assembly seat in both</span><span><i style="background:${AGR.pc}"></i>Different Assembly seat, same Lok Sabha seat</span><span><i style="background:${AGR.diff}"></i>Different Lok Sabha seat</span><span><i style="background:${AGR.none}"></i>Not in the reference plan</span>`;
-  h+=`<span><span class="ln"></span>Lok Sabha line</span><span><span class="ln t"></span>Assembly line</span><span><span class="ln d"></span>District line</span><span class="muted">Drag to pan · Ctrl/⌘ + scroll or double-click to zoom · click a mandal to compare its seats</span>`;
+  if(S.mode==="pc")h=`<span><b>Same colour = same Lok Sabha seat.</b> Each of our model's seats takes the colour of the reference seat it shares most people with.</span>`;
+  else if(S.mode==="ac")h=`<span><b>Same colour = same Assembly seat</b> (our model's seat coloured like the reference seat it shares most people with).</span>`;
+  else h=`<span><i style="background:${AGR.same}"></i>Main seat matches in both maps</span><span><i style="background:${AGR.pc}"></i>Different Assembly seat, matching Lok Sabha seat</span><span><i style="background:${AGR.diff}"></i>Different Lok Sabha seat</span><span><i style="background:${AGR.none}"></i>Not in the reference plan</span>`;
+  h+=`<span><span class="ln"></span>Lok Sabha line</span><span><span class="ln t"></span>Assembly line</span><span><span class="ln d"></span>District line</span><span class="muted">${matchMedia("(pointer: coarse)").matches?"Drag to pan · pinch to zoom · tap a mandal to compare its seats":"Drag to pan · Ctrl/⌘ + scroll or double-click to zoom · click a mandal to compare its seats"}</span><span><i style="background:#fff;border:2px solid #f79009"></i>Selected seat</span>`;
   $("legend").innerHTML=h}
 let HOV=null;
 function setHover(k){if(HOV===k)return;for(const m of [R,O])(m.EL[HOV]||[]).forEach(e=>e.classList.remove("hov"));HOV=k;for(const m of [R,O])(m.EL[k]||[]).forEach(e=>e.classList.add("hov"))}
 function hover(t,x,y){const k=t&&t.dataset?t.dataset.k:null;setHover(k);const tip=$("tip");if(!k){tip.style.display="none";return}
   const m=M[k],f=t._f;let h;
   if(m){const ra=RAC[m.rac]||{},oa=OAC[m.oac]||{},rp=RPC[m.rpc]||{},op=OPC[m.opc]||{};
-    h=`<b>${esc(m.n)}</b> <span class="s">· ${esc(m.d)} · ${fmt(m.pop)} people${m.rsp?" · split in the reference":""}</span><br>
-      <span class="s">Reference:</span> ${esc(ra.n||"–")} · LS ${m.rpc} ${esc(rp.n||"")}<br>
-      <span class="s">This model:</span> ${esc(oa.n||"–")} · LS ${m.opc??"–"} ${esc(op.n||"")}<br>
-      ${m.sac?'<span class="ok">Same Assembly seat in both</span>':m.spc?'<span class="s">Different Assembly seat, same Lok Sabha seat</span>':'<span class="no">Different Lok Sabha seat</span>'}`}
-  else if(f){h=`<b>${esc(f.n)}</b> <span class="s">· ${esc(f.d)}</span><br>Reference: AC ${f.ac} · LS ${f.pc}<br><span class="s">Not matched to a 2011 mandal of this model</span>`}
-  else{const a=(D.om[k]||{}).ac;h=`<b>${esc(k)}</b><br>This model: ${esc((OAC[a]||{}).n||"–")}<br><span class="s">Not in the reference plan</span>`}
+    const also=Object.entries(RAC).filter(([n,a])=>+n!==m.rac&&a.set.includes(k)).map(([n,a])=>a.n);
+    h=`<b>${esc(m.n)}</b> <span class="s">· ${esc(m.d)} · ${fmt(m.pop)} people</span><br>
+      <span class="s">Reference:</span> ${esc(ra.n||"–")} <span class="s">(Lok Sabha: ${esc(rp.n||"–")})</span><br>
+      <span class="s">Our model:</span> ${esc(oa.n||"–")} <span class="s">(Lok Sabha: ${esc(op.n||"–")})</span><br>
+      ${also.length?`<span class="s">Split in the reference; also in ${esc(also.join(", "))}</span><br>`:""}
+      ${m.sac?'<span class="ok">Its main seats match</span>':m.spc?'<span class="s">Different Assembly seat, matching Lok Sabha seat</span>':'<span class="no">Different Lok Sabha seat</span>'}`}
+  else if(f){h=`<b>${esc(f.n)}</b> <span class="s">· ${esc(f.d)}</span><br>Reference seat ${f.ac} · Lok Sabha ${f.pc}<br><span class="s">No matching 2011 mandal in our model</span>`}
+  else{const a=(D.om[k]||{}).ac;h=`<b>${esc(k)}</b><br>Our model: ${esc((OAC[a]||{}).n||"–")}<br><span class="s">Not in the reference plan</span>`}
   tip.innerHTML=h;tip.style.display="block";const w=tip.offsetWidth,hh=tip.offsetHeight;
   tip.style.left=Math.min(x+14,innerWidth-w-8)+"px";tip.style.top=(y+14+hh>innerHeight?y-hh-10:y+14)+"px"}
 function clickFeature(t){const k=t.dataset.k;const m=M[k];let rac=null;
   if(t.dataset.side==="ref")rac=m?m.rac:(t._f||{}).ac;
   else if(m)rac=m.rac;
-  if(rac!=null)selectAC(rac,true)}
-function selectAC(n,scroll){S.ac=n;const a=RAC[n];render();
+  if(rac!=null){S.from=m?k:null;selectAC(rac,true)}}
+function selectAC(n,scroll){S.ac=n;S.pc=null;const a=RAC[n];render();
   if(a){R.fit(bbox(R,a.set.length?a.set:(RSEAT[n]||[]),"ref"),.25);O.fit(bbox(O,[...a.set,...(a.oset||[])],"our"),.2)}
-  if(scroll)$("cmp").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"})}
+  if(scroll&&innerWidth<1000)$("cmp").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}
+function selectPC(n){S.pc=n;S.ac=null;render();const p=RPC[n];if(!p)return;
+  const rc=p.acs.flatMap(a=>(RAC[a]||{}).set||[]),oc=p.our!=null?(OPC[p.our]||{acs:[]}).acs.flatMap(a=>OSEAT[a]||[]):[];
+  R.fit(bbox(R,rc,"ref"),.1);O.fit(bbox(O,[...rc,...oc],"our"),.1);
+  if(innerWidth<1000)$("mref").scrollIntoView({behavior:"smooth",block:"start"})}
 function fitDist(){if(S.dist){const codes=Object.keys(M).filter(inDist);R.fit(bbox(R,codes,"ref"));O.fit(bbox(O,codes,"our"))}else{R.fit([0,0,D.RW,D.RH],.02);O.fit([0,0,D.W,D.H],.02)}}
 document.querySelectorAll(".zoom button").forEach(b=>b.onclick=()=>{const m=b.dataset.m==="ref"?R:O;const r=m.svg.getBoundingClientRect();
   if(b.dataset.z==="fit"){S.ac!=null?selectAC(S.ac):fitDist();return}m.zoomAt(r.left+r.width/2,r.top+r.height/2,b.dataset.z==="in"?.6:1.6)});
 
 /* ---------------- comparison panel */
+const rng2=(a,b)=>a==null?"–":(b!=null&&Math.round(b*100)!==Math.round(a*100)?`${Math.round(a*100)}–${Math.round(b*100)}%`:pct(a));
+const mapsTxt=a=>a.maps?`${a.mx} of ${a.maps} maps`:"";
 function cmp(){const el=$("cmp");const a=S.ac!=null?RAC[S.ac]:null;
-  if(!a){el.innerHTML=`<div class="eye">Compare one seat</div><h2>Click a mandal on either map, or a row in the Assembly table</h2><p class="muted" style="margin:6px 0 0">You will see the reference seat next to the seat of ours sharing most of its people, which mandals they share, and how often our simulator draws exactly the reference mandal set.</p>`;return}
+  if(S.pc!=null&&!a){const p=RPC[S.pc],o=OPC[p.our]||{};
+    el.innerHTML=`<div class="eye">Reference Lok Sabha seat ${S.pc}</div><h2>${esc(p.n)}<span class="tag ${p.res}">${p.res==="GEN"?"General":p.res}</span></h2>
+      <dl class="kv" style="max-width:520px"><dt>Districts</dt><dd>${esc(p.dist)}</dd><dt>Across the Krishna</dt><dd>${p.kr?"Yes":"No"}</dd><dt>Our model's matching seat</dt><dd>${p.our!=null?p.our+". "+esc(o.n||""):"–"}</dd><dt>People shared</dt><dd>${rng2(p.ov,p.ovx)}</dd><dt>Our maps with a close seat (≥ 80% same mandals)</dt><dd>${pct(p.pcl)}</dd></dl>
+      <div class="chips">${p.acs.map(n=>`<button class="chip" data-ac="${n}" style="cursor:pointer">${n}. ${esc((RAC[n]||{}).n)}</button>`).join("")}</div>`;
+    el.querySelectorAll("[data-ac]").forEach(b=>b.onclick=()=>selectAC(+b.dataset.ac));return}
+  if(!a){el.innerHTML=`<div class="eye">Compare one seat</div><h2>Click a mandal on either map, or a row in the seat tables</h2><p class="muted" style="margin:6px 0 0">You will see the reference seat next to our model's matching seat, which mandals they share, and how often our model draws exactly the reference mandals.</p>`;return}
   const o=OAC[a.our]||null,rset=new Set(a.set),oset=new Set(a.oset&&a.oset.length?a.oset:(OSEAT[a.our]||[]));
   const both=[...rset].filter(c=>oset.has(c)),onlyR=[...rset].filter(c=>!oset.has(c)),onlyO=[...oset].filter(c=>!rset.has(c));
   const chips=(arr,cls)=>arr.length?arr.map(c=>`<span class="chip ${cls}">${esc(mandName(c))}</span>`).join(""):'<span class="empty">none</span>';
   const pc=RPC[a.pc]||{};
+  const others=S.from?Object.entries(RAC).filter(([n,x])=>+n!==S.ac&&x.set.includes(S.from)):[];
   let say;
-  if(a.pex>=.5)say=`Our simulator draws <b>exactly this mandal set</b> on ${pct(a.pex)} of maps: a strong match.`;
-  else if(a.mx>0)say=`Our simulator draws this exact set on <b>${a.mx} of ${a.maps}</b> maps (${pct(a.pex)} after weighting). It usually draws a different set: see "only in" below.`;
-  else if(a.pcl>0)say=`Our simulator never draws this exact set, but draws a <b>close set</b> (≥ 80% the same mandals) on ${pct(a.pcl)} of maps.`;
-  else say=`Our simulator <b>never draws</b> this mandal set or anything close (best match ${pct(a.bj)} of the same mandals on average).`;
-  el.innerHTML=`<div class="grid">
+  if(a.nm<=1)say=`This reference seat lies <b>inside one mandal</b> (a city split into several seats), so comparing mandal sets says little: look at people shared instead.`;
+  else if(a.pex>=.5)say=`Our model draws <b>exactly these mandals</b> as one seat on ${pct(a.pex)} of its maps (weighted; ${mapsTxt(a)}): a strong match.`;
+  else if(a.mx>0)say=`Our model draws exactly these mandals on <b>${mapsTxt(a)}</b> (${pct(a.pex)} weighted). It usually groups them differently: see "only in" below.`;
+  else if(a.pcl>0)say=`Our model never draws exactly these mandals, but draws a <b>close set</b> (≥ 80% the same mandals) on ${pct(a.pcl)} of its maps.`;
+  else say=`Our model <b>never draws</b> these mandals together, or anything close (on average ${pct(a.bj)} of the mandals overlap with its nearest seat).`;
+  el.innerHTML=`${others.length?`<div class="insight" style="margin:0 0 10px">${esc(mandName(S.from))} is split in the reference plan. Showing seat ${S.ac}; it is also in ${others.map(([n,x])=>`<button class="chip" data-ac="${n}" style="cursor:pointer">${n}. ${esc(x.n)}</button>`).join(" ")}</div>`:""}
+  <div class="grid">
     <div><div class="eye">Reference seat ${S.ac}</div><h2>${esc(a.n)}<span class="tag ${a.res}">${a.res==="GEN"?"General":a.res}</span></h2>
-      <dl class="kv"><dt>District</dt><dd>${esc(a.d)}</dd><dt>Lok Sabha</dt><dd>${a.pc} · ${esc(pc.n||"")}</dd><dt>People (plan's figure)</dt><dd>${fmt(a.pop)}</dd><dt>Deviation (state average)</dt><dd>${sgn(a.dev)}</dd><dt>Mandals in its set</dt><dd>${a.set.length}</dd></dl>
+      <dl class="kv"><dt>District</dt><dd>${esc(a.d)}</dd><dt>Lok Sabha</dt><dd>${a.pc} · ${esc(pc.n||"")}</dd><dt>People (plan's figure)</dt><dd>${fmt(a.pop)}</dd><dt>± from the state average</dt><dd>${sgn(a.dev)}</dd><dt>Mandals</dt><dd>${a.set.length}</dd></dl>
       <div class="muted" style="font-size:12.5px">${esc(a.txt||"")}</div></div>
     <div class="mid">
-      <div class="big"><b>${pct(a.ov)}</b><span>of its people are in our closest seat</span></div>
-      <div class="big"><b>${pct(a.pex)}</b><span>chance of the exact same mandal set</span></div>
-      <div class="big"><b>${pct(a.pcl)}</b><span>chance of a close set (≥ 80%)</span></div>
+      <div class="big"><b>${rng2(a.ov,a.ovx)}</b><span>of its people are in our model's matching seat</span></div>
+      <div class="big"><b>${a.nm<=1?"–":pct(a.pex)}</b><span>of our maps draw exactly these mandals${a.maps&&a.nm>1?` (${mapsTxt(a)})`:""}</span></div>
+      <div class="big"><b>${a.nm<=1?"–":pct(a.pcl)}</b><span>of our maps draw a close set (≥ 80% same mandals)</span></div>
       <div><span class="pill a-${esc((a.agr||"").split(" ")[0])}">${esc(a.agr||"")}</span></div></div>
-    <div><div class="eye">Our closest seat</div>${o?`<h2>${esc(o.n)}<span class="tag ${o.res}">${o.res==="GEN"?"General":o.res}</span></h2>
-      <dl class="kv"><dt>District</dt><dd>${esc(D.dn[o.dc]||o.dc)}</dd><dt>Lok Sabha</dt><dd>${o.pc} · ${esc((OPC[o.pc]||{}).n||"")}</dd><dt>People (2011)</dt><dd>${fmt(o.pop)}</dd><dt>Deviation (state average)</dt><dd>${o.dev==null?"–":sgn(o.dev*100)}</dd><dt>Code</dt><dd>${esc(o.code)}</dd></dl>`:'<h2 class="muted">No overlapping seat</h2>'}</div>
+    <div><div class="eye">Our model's matching seat (shown map)</div>${o?`<h2>${esc(o.n)}<span class="tag ${o.res}">${o.res==="GEN"?"General":o.res}</span></h2>
+      <dl class="kv"><dt>District</dt><dd>${esc(D.dn[o.dc]||o.dc)}</dd><dt>Lok Sabha</dt><dd>${o.pc} · ${esc((OPC[o.pc]||{}).n||"")}</dd><dt>People (2011)</dt><dd>${fmt(o.pop)}</dd><dt>± from the state average</dt><dd>${o.dev==null?"–":sgn(o.dev*100)}</dd><dt>Code</dt><dd>${esc(o.code)}</dd></dl>`:'<h2 class="muted">No matching seat</h2><p class="muted">Every seat of ours that shares people with it is already matched to another reference seat.</p>'}</div>
   </div>
   <div class="insight">${say}</div>
   <div style="margin-top:10px"><b>In both</b><div class="chips">${chips(both,"both")}</div></div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:8px">
     <div><b>Only in the reference seat</b><div class="chips">${chips(onlyR,"only")}</div></div>
-    <div><b>Only in our seat</b><div class="chips">${chips(onlyO,"only")}</div></div></div>`}
+    <div><b>Only in our model's seat</b><div class="chips">${chips(onlyO,"only")}</div></div></div>`;
+  el.querySelectorAll("[data-ac]").forEach(b=>b.onclick=()=>{S.from=null;selectAC(+b.dataset.ac)})}
 
 /* ---------------- tables */
-const BL={reference:["p-ref","Reference"],ours:["p-ours","This model"],same:["p-same","Same"],differs:["p-diff","Differs"],"n/a":["p-na","–"]};
-function num(v,u){if(v==null)return"–";if(u==="%")return Number(v).toFixed(1)+"%";return Number.isInteger(v)?fmt(v):Number(v).toFixed(1)}
-function tsum(){const rows=D.sum.filter(r=>r.rule!=="Agreement");
-  $("tsum").innerHTML=`<thead><tr><th>Check</th><th class="n">Reference plan</th><th class="n">This model · shown map</th><th class="n">This model · across maps</th><th>Closer to the rule</th><th>Rule</th></tr></thead><tbody>${
-    rows.map(r=>{const [c,l]=BL[r.b]||BL["n/a"];return`<tr><td><b>${esc(r.l)}</b></td><td class="n">${num(r.ref,r.u)}</td><td class="n">${num(r.sh,r.u)}</td><td class="n">${num(r.m,r.u)} <span class="muted">(${num(r.lo,r.u)}–${num(r.hi,r.u)})</span></td><td><span class="pill ${c}">${l}</span></td><td class="w">${esc(r.rule)}</td></tr>`}).join("")}</tbody>`}
+const BL={reference:["p-ref","Reference plan"],ours:["p-ours","Our model"],same:["p-same","Same"],differs:["p-diff","Neither meets it"],approx:["p-approx","Approximate"],"n/a":["p-na","Not in this run"]};
+function num(v,u){if(v==null)return"–";if(u==="%")return Number(v).toFixed(1)+"%";return fmt(Math.round(v))}
+function tsum(){
+  $("tsum").innerHTML=`<thead><tr><th>Check</th><th class="n">Reference plan</th><th class="n">Our model · shown map</th><th class="n">Our model · across maps</th><th class="n">Legal target</th><th title="Which plan is closer to the guideline. Not a judgement on which plan is right.">Closer to the rule ⓘ</th><th>Rule</th></tr></thead><tbody>${
+    RULES.map(r=>{const [c,l]=BL[r.b]||BL["n/a"];const na=r.b==="n/a";
+      const note=r.b==="approx"?" The reference splits mandals in equal parts, not by villages, so its balance figures are approximate.":"";
+      return`<tr><td><b>${esc(r.l)}</b></td><td class="n">${num(r.ref,r.u)}</td><td class="n">${na&&r.sh==null?'<span class="muted">not in this run</span>':num(r.sh,r.u)}</td><td class="n">${na?'<span class="muted">not in this run</span>':`${num(r.m,r.u)} <span class="muted">(${num(r.lo,r.u)}–${num(r.hi,r.u)})</span>`}</td><td class="n">${r.t==null?'<span class="muted">–</span>':num(r.t,r.u)}</td><td><span class="pill ${c}">${l}</span></td><td class="w">${esc(r.rule+note)}</td></tr>`}).join("")}</tbody>`}
 function tdist(){
-  $("tdist").innerHTML=`<thead><tr><th>District</th><th class="n">Assembly seats · reference</th><th class="n">· ours</th><th class="n">Ref. seats beyond ±${Math.round(U.tol*100)}% (district avg)</th><th class="n">Ref. split mandals</th><th class="n">Ref. Lok Sabha seats inside · touching</th><th>People in the same seat</th><th>Avg chance of the ref. set</th></tr></thead><tbody>${
-    D.dists.map(d=>`<tr class="r${S.dist===d.n?" on":""}" tabindex="0" data-d="${esc(d.n)}"><td><b>${esc(d.n)}</b></td><td class="n">${d.rac}</td><td class="n">${d.oac}${d.oac!==d.rac?' <span class="pill p-diff">≠</span>':""}</td><td class="n">${d.rbt||'<span class="muted">0</span>'}</td><td class="n">${d.rsm}</td><td class="n">${d.rin} · ${d.rtouch}</td><td><span class="meter"><i style="width:${d.ppl??0}%"></i></span>${d.ppl==null?"–":d.ppl.toFixed(0)+"%"}</td><td><span class="meter"><i style="width:${d.same??0}%"></i></span>${d.same==null?"–":d.same.toFixed(0)+"%"}</td></tr>`).join("")}</tbody>`;
+  $("tdist").innerHTML=`<thead><tr><th>District</th><th class="n">Assembly seats (reference / ours)</th><th class="n">Reference seats beyond ±${Math.round(U.tol*100)}% of district average</th><th class="n">Mandals the reference splits</th><th class="n">Reference Lok Sabha seats (wholly inside / partly in)</th><th title="Central estimate">People in the same seat</th><th title="Average share of our maps drawing the reference seat's exact mandals">Reference mandals drawn by our model</th></tr></thead><tbody>${
+    D.dists.map(d=>`<tr class="r${S.dist===d.n?" on":""}" tabindex="0" data-d="${esc(d.n)}"><td><b>${esc(d.n)}</b></td><td class="n">${d.rac} / ${d.oac}${d.oac!==d.rac?' <span class="pill p-diff" title="Different number of seats">differs</span>':""}</td><td class="n">${d.rbt||'<span class="muted">0</span>'}</td><td class="n">${d.rsm}</td><td class="n">${d.rin} / ${d.rtouch-d.rin}</td><td><span class="meter"><i style="width:${d.ppl??0}%"></i></span>${d.ppl==null?"–":d.ppl.toFixed(0)+"%"}</td><td><span class="meter"><i style="width:${d.same??0}%"></i></span>${d.same==null?"–":d.same.toFixed(0)+"%"}</td></tr>`).join("")}</tbody>`;
   $("tdist").querySelectorAll("tr.r").forEach(tr=>{const go=()=>{setDist(S.dist===tr.dataset.d?"":tr.dataset.d)};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
 function tac(){const list=Object.entries(RAC).filter(([n,a])=>!S.dist||a.d===S.dist).sort((x,y)=>+x[0]-+y[0]);
   $("achd").textContent=`Assembly seats${S.dist?" · "+S.dist:""} (${list.length})`;
-  $("tac").innerHTML=`<thead><tr><th>Reference seat</th><th class="n">LS</th><th>Category</th><th class="n">People</th><th class="n">Deviation</th><th>Mandals (reference)</th><th>Our closest seat</th><th class="n">People shared</th><th>Same mandal set</th><th>Agreement</th></tr></thead><tbody>${
-    list.map(([n,a])=>{const o=OAC[a.our]||{};return`<tr class="r${+n===S.ac?" on":""}" tabindex="0" data-n="${n}"><td><b>${n}. ${esc(a.n)}</b></td><td class="n">${a.pc}</td><td><span class="tag ${a.res}" style="margin:0">${a.res==="GEN"?"General":a.res}</span></td><td class="n">${fmt(a.pop)}</td><td class="n" style="color:${Math.abs(a.dev||0)>U.tol*100?"var(--bad)":"inherit"}">${sgn(a.dev)}</td><td class="w">${esc(a.set.map(mandName).join(", "))}</td><td>${esc(o.n||"–")} <span class="muted">${esc(o.code||"")}</span></td><td class="n">${pct(a.ov)}</td><td><span class="meter"><i style="width:${(a.pex||0)*100}%"></i></span>${pct(a.pex)}${a.mx?` <span class="muted">(${a.mx}/${a.maps})</span>`:""}</td><td><span class="pill a-${esc((a.agr||"").split(" ")[0])}">${esc(a.agr||"")}</span></td></tr>`}).join("")}</tbody>`;
-  $("tac").querySelectorAll("tr.r").forEach(tr=>{const go=()=>selectAC(+tr.dataset.n,true);tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
+  if(!list.length){$("tac").innerHTML=`<tbody><tr><td class="muted">No reference seats in this district.</td></tr></tbody>`;return}
+  $("tac").innerHTML=`<thead><tr><th>Reference seat</th><th class="n">LS</th><th>Category</th><th class="n">People</th><th class="n">± state avg</th><th>Mandals (reference)</th><th>Our model's matching seat</th><th class="n" title="Central estimate to upper bound">People shared</th><th>Same mandals in our maps</th><th>Match</th></tr></thead><tbody>${
+    list.map(([n,a])=>{const o=OAC[a.our]||{};return`<tr class="r${+n===S.ac?" on":""}" tabindex="0" data-n="${n}"><td><b>${n}. ${esc(a.n)}</b></td><td class="n">${a.pc}</td><td><span class="tag ${a.res}" style="margin:0">${a.res==="GEN"?"General":a.res}</span></td><td class="n">${fmt(a.pop)}</td><td class="n" style="color:${Math.abs(a.dev||0)>U.tol*100?"var(--bad)":"inherit"}">${sgn(a.dev)}</td><td class="w">${esc(a.set.map(mandName).join(", "))}</td><td>${esc(o.n||"–")} <span class="muted">${esc(o.code||"")}</span></td><td class="n">${rng2(a.ov,a.ovx)}</td><td>${a.nm<=1?'<span class="muted">one mandal</span>':`<span class="meter"><i style="width:${(a.pex||0)*100}%"></i></span>${pct(a.pex)} <span class="muted">· ${mapsTxt(a)}</span>`}</td><td><span class="pill a-${esc((a.agr||"").split(" ")[0])}">${esc(a.agr||"")}</span></td></tr>`}).join("")}</tbody>`;
+  $("tac").querySelectorAll("tr.r").forEach(tr=>{const go=()=>{S.from=null;selectAC(+tr.dataset.n,true)};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
 function tpc(){const list=Object.entries(RPC).filter(([n,p])=>!S.dist||p.acs.some(a=>(RAC[a]||{}).d===S.dist)).sort((x,y)=>+x[0]-+y[0]);
   $("pchd").textContent=`Lok Sabha seats${S.dist?" touching "+S.dist:""} (${list.length})`;
-  $("tpc").innerHTML=`<thead><tr><th>Reference seat</th><th>Category</th><th class="n">People</th><th class="n">Deviation</th><th>Districts (Assembly seats)</th><th>Across the Krishna</th><th>Our closest Lok Sabha seat</th><th class="n">People shared</th><th>Close mandal set</th></tr></thead><tbody>${
-    list.map(([n,p])=>{const o=OPC[p.our]||{};return`<tr><td><b>${n}. ${esc(p.n)}</b></td><td><span class="tag ${p.res}" style="margin:0">${p.res==="GEN"?"General":p.res}</span></td><td class="n">${fmt(p.pop)}</td><td class="n">${sgn(p.dev)}</td><td class="w">${esc(p.dist)}</td><td>${p.kr?'<span class="pill p-diff">Yes</span>':'<span class="muted">No</span>'}</td><td>${p.our!=null?`${p.our}. ${esc(o.n||"")}`:"–"}</td><td class="n">${pct(p.ov)}</td><td><span class="meter"><i style="width:${(p.pcl||0)*100}%"></i></span>${pct(p.pcl)}</td></tr>`}).join("")}</tbody>`}
-function notes(){const S_=Object.fromEntries(D.sum.map(r=>[r.k,r]));const matched=(S_.mandals_matched||{}).ref;
+  $("tpc").innerHTML=`<thead><tr><th>Reference seat</th><th>Category</th><th class="n">People</th><th class="n">± state avg</th><th>Districts (Assembly seats)</th><th>Across the Krishna</th><th>Our model's matching seat</th><th class="n" title="Central estimate to upper bound">People shared</th><th>Close mandals in our maps</th></tr></thead><tbody>${
+    list.map(([n,p])=>{const o=OPC[p.our]||{};return`<tr class="r${+n===S.pc?" on":""}" tabindex="0" data-n="${n}"><td><b>${n}. ${esc(p.n)}</b></td><td><span class="tag ${p.res}" style="margin:0">${p.res==="GEN"?"General":p.res}</span></td><td class="n">${fmt(p.pop)}</td><td class="n">${sgn(p.dev)}</td><td class="w">${esc(p.dist)}</td><td>${p.kr?'<span class="pill p-diff">Yes</span>':'<span class="muted">No</span>'}</td><td>${p.our!=null?`${p.our}. ${esc(o.n||"")}`:"–"}</td><td class="n">${rng2(p.ov,p.ovx)}</td><td><span class="meter"><i style="width:${(p.pcl||0)*100}%"></i></span>${pct(p.pcl)}</td></tr>`}).join("")}</tbody>`;
+  $("tpc").querySelectorAll("tr.r").forEach(tr=>{const go=()=>selectPC(+tr.dataset.n);tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
+function notes(){const matched=sv("mandals_matched");
   $("notes").innerHTML=[
-    `<b>What is compared.</b> The reference plan is one map. This model is ${fmt(D.nmaps)} simulated legal maps; ranges are the 5th–95th percentile across them, and the <b>shown map</b> is the one the other pages use.`,
-    `<b>Same seat.</b> Each reference seat is matched to the seat on our shown map that shares most of its people. Inside a mandal split by either plan the exact villages of each piece are not known, so "people shared" is an upper bound.`,
-    `<b>Same mandal set.</b> A mandal is in a seat's set if at least 10% of its people are in the seat, or it gives at least 10% of the seat's people (the Seat explorer's rule). Which part of a split mandal is meant is ignored.`,
-    `<b>Rules.</b> Each plan is checked on its own population figures. "Across the Krishna" means a Lok Sabha seat with Assembly seats in districts on both banks (NTR / Krishna vs Guntur / Palnadu / Bapatla); no 2008 AP seat crossed it.`,
-    `<b>Mandal names.</b> ${fmt(matched)} reference mandals were matched to this model's 2011 mandals by name within the district. Mandals that could not be matched are grey on the right map and listed by the pipeline.`,
+    `<b>What is compared.</b> The reference plan is one map. Our model is ${fmt(D.nmaps)} simulated legal maps; ranges are the 5th to 95th percentile across them, and the <b>shown map</b> is the one the other pages use.`,
+    `<b>Matching seats.</b> Each reference seat is paired with one seat of our shown map, the one sharing most people; no seat of ours is used twice. Inside a mandal split by either plan the villages of each piece are not known, so "people shared" is a range: from spreading each piece evenly (central estimate) to the most the pieces could overlap (upper bound).`,
+    `<b>Same mandals.</b> A mandal belongs to a seat if at least 10% of its people are in the seat, or it gives at least 10% of the seat's people (the Seat explorer's rule). Which part of a split mandal is meant is ignored. Seats inside one city mandal are left out of this measure.`,
+    `<b>Rules.</b> Each plan is checked on its own population figures and its own number of seats.${sv("ref_equal_splits")?" The reference plan splits mandals in equal parts (halves, thirds), not by villages, so its balance figures are approximate.":""} "Across the Krishna" means a Lok Sabha seat with Assembly seats in districts on both banks; no 2008 AP seat crossed it.`,
+    `<b>Mandal names.</b> ${fmt(matched)} reference mandals were matched to our model's 2011 mandals by name within the district. Mandals that could not be matched are grey on the maps.`,
     `<b>Neutral.</b> This page describes how two maps differ. It does not say which one the Commission will draw.`].map(x=>`<li>${x}</li>`).join("")}
 
 /* ---------------- toolbar, search */
-function setDist(n){S.dist=n;$("dsel").value=n;if(S.ac!=null&&n&&(RAC[S.ac]||{}).d!==n)S.ac=null;render();fitDist()}
+function setDist(n){S.dist=n;$("dsel").value=n;if(S.ac!=null&&n&&(RAC[S.ac]||{}).d!==n)S.ac=null;S.pc=null;render();fitDist()}
 $("dsel").innerHTML=`<option value="">All 28 districts</option>`+D.dists.map(d=>`<option value="${esc(d.n)}">${esc(d.n)}</option>`).join("");
 $("dsel").onchange=e=>setDist(e.target.value);
 document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;document.querySelectorAll("#mode button").forEach(x=>x.setAttribute("aria-pressed",x===b));paint()});
-$("reset").onclick=()=>{S.ac=null;setDist("")};
-const IDX=[...Object.entries(M).map(([c,m])=>({t:m.n,s:`mandal · ${m.d}`,go:()=>selectAC(m.rac,true)})),
+$("reset").onclick=()=>{S.ac=null;S.pc=null;S.from=null;$("q").value="";setDist("")};
+const IDX=[...Object.entries(M).flatMap(([c,m])=>{const seats=Object.entries(RAC).filter(([n,a])=>a.set.includes(c));
+    if(seats.length<=1)return[{t:m.n,s:`mandal · ${m.d}`,go:()=>{S.from=c;selectAC(m.rac,true)}}];
+    return seats.map(([n,a])=>({t:m.n,s:`mandal, part in reference seat ${n} ${a.n}`,go:()=>{S.from=c;selectAC(+n,true)}}))}),
   ...Object.entries(RAC).map(([n,a])=>({t:a.n,s:`reference seat ${n} · ${a.d}`,go:()=>selectAC(+n,true)})),
-  ...Object.entries(OAC).map(([id,o])=>({t:o.n,s:`our seat · ${D.dn[o.dc]||""}`,go:()=>{const n=Object.entries(RAC).find(([k,a])=>a.our===id);if(n)selectAC(+n[0],true)}})),
+  ...Object.entries(RPC).map(([n,p])=>({t:p.n,s:`reference Lok Sabha seat ${n}`,go:()=>selectPC(+n)})),
+  ...Object.entries(OAC).map(([id,o])=>({t:o.n,s:`our model's seat · ${D.dn[o.dc]||""}`,go:()=>{const n=Object.entries(RAC).find(([k,a])=>a.our===id);if(n)selectAC(+n[0],true)}})),
   ...D.dists.map(d=>({t:d.n,s:"district",go:()=>setDist(d.n)}))];
 let hits=[],hi=0;
 $("q").addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();const r=$("res");if(!q){r.style.display="none";return}
