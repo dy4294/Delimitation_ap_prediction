@@ -109,6 +109,10 @@ table.rt{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(--brand2)}
 .notes{padding:12px 16px}.notes ul{margin:6px 0 0;padding-left:18px;max-width:120ch;color:var(--ink2)}.notes li{margin:4px 0}
 .hidden{display:none!important}
+.chipc{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.bar{min-width:0}.bar>span:first-child{min-width:0;overflow-wrap:anywhere}
+.more{margin-top:6px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-weight:600;cursor:pointer;min-height:34px}
+#secst .section,#secst>.hd{padding:0 2px}
 @media(max-width:1100px){.main{grid-template-columns:1fr}aside{max-height:none}}
 @media(max-width:600px){.hero h1{font-size:20px}#map{height:min(55vh,400px)}.toolbar{position:static}.seg button,.sel,.navb button{min-height:44px}.zoom button{width:44px;height:44px}.strip{grid-auto-columns:78%}.rt .hm{display:none}.lists{grid-template-columns:1fr}}
 .fbtn{display:none}@media(max-width:600px){.fbtn{display:block;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:700}.toolbar.closed .fld:not(:first-child){display:none}}
@@ -162,11 +166,14 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 <section class="section hidden" id="secst">
   <div class="hd"><div><h3>State plans: how AP's 28 districts can form 38 Lok Sabha seats</h3>
     <p id="stintro"></p></div></div>
+  <div class="insight" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px 18px">
+    <div><span class="chipc" style="background:#7a5af8"></span><b>Exact district plans</b>: like a hand-drawn plan, every legal way to pair districts into Lok Sabha seats (7 Assembly seats from at most 2 neighbouring districts), counted at district level with average seat sizes.</div>
+    <div><span class="chipc" style="background:#465fff"></span><b>Simulated maps</b>: actual seat lines from thousands of village-level maps that also keep 2008 Lok Sabha cores and may use 3 districts, so they share more seats. The <b>shown map</b> is the most typical one.</div></div>
   <div class="grid3" id="ststats"></div>
   <div class="lists wide" id="stlists"></div>
   <div class="section"><div class="hd"><div><h3 style="font-size:16px">All 38 Lok Sabha seats of the shown map</h3><p>Click a row to see the seat on the map. Flags mark seats that cross the Krishna or take Assembly seats from 3+ districts.</p></div></div>
     <div class="card tw"><table class="rt" id="pctbl"></table></div></div>
-  <div class="section"><div class="hd"><div><h3 style="font-size:16px">The best-balanced exact plan</h3><p>Among the district-level plans with the fewest two-district seats, the one whose largest Lok Sabha seat is closest to the average (district-average Assembly seats). Which Assembly seats go where is decided by the simulated maps.</p></div></div>
+  <div class="section"><div class="hd"><div><h3 style="font-size:16px">The best-balanced exact plan</h3><p>Among the district-level plans with the fewest two-district seats, the one whose largest Lok Sabha seat is closest to the average (district-average Assembly seats). Click a row to light up its districts on the map. Which Assembly seats go where is decided by the simulated maps.</p></div></div>
     <div class="card tw"><table class="rt" id="besttbl"></table></div></div>
 </section>
 
@@ -222,6 +229,7 @@ function paint(){
   const pcAc=(S.view==="pc"||S.view==="st")&&S.pc!=null?new Set(P[S.pc].acs):null;
   for(const [c,els] of Object.entries(EL)){const m=M[c],here=m.dc===S.dist;let fill,cls="m";
     if(S.view!=="st"&&!here&&!(pcAc&&pcAc.has(m.ac)))cls+=" out";
+    if(S.view==="st"&&S.bestD&&!S.bestD.includes(m.dc))cls+=" out";
     if(S.colour==="pc")fill=(P[m.pc]||{}).col||"#ddd";else if(S.colour==="kw")fill=kwCol(m.kw);
     else if(S.colour==="res")fill=RESC[(S.view==="st"?(P[m.pc]||{}).res:(A[m.ac]||{}).res)||"GEN"];
     else if(S.colour==="dev")fill=devCol(S.view==="st"?(P[m.pc]||{}).dev:(A[m.ac]||{}).dev);
@@ -239,7 +247,10 @@ function outline(){go.innerHTML="";let codes=[];
   for(const c of codes){for(const e0 of (EL[c]||[])){const e=document.createElementNS(NS,"path");e.setAttribute("d",e0.getAttribute("d"));
     const part=S.set&&codesOf(S.set.s).find(x=>x.c===c&&x.part);
     e.setAttribute("style",`fill:${e0.style.fill};stroke:#fff;stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none${part?";fill-opacity:.55":""}`);go.appendChild(e)}}}
-function labels(){gt.innerHTML="";if(S.view==="st"&&S.pc==null)return;const k=VB[2]/Math.max(svg.clientWidth,1);const list=distCodes(S.dist).sort((a,b)=>M[b].pop-M[a].pop);
+function labels(){gt.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1);
+  if(S.view==="st"&&S.pc==null){for(const [n,p] of Object.entries(P)){const ms=Object.values(M).filter(m=>m.pc===+n&&m.cx!=null);if(!ms.length)continue;
+      const w=ms.reduce((a,m)=>a+Math.max(m.pop,1),0),x=ms.reduce((a,m)=>a+m.cx*Math.max(m.pop,1),0)/w,y=ms.reduce((a,m)=>a+m.cy*Math.max(m.pop,1),0)/w;
+      const t=document.createElementNS(NS,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("class","lab");t.style.fontSize=(13*k)+"px";t.style.strokeWidth=(3.5*k)+"px";t.style.fontWeight="800";t.textContent=n;gt.appendChild(t)}return}const list=distCodes(S.dist).sort((a,b)=>M[b].pop-M[a].pop);
   const placed=[],cw=svg.clientWidth,ch=svg.clientHeight;
   for(const c of list){const m=M[c];if(m.cx==null)continue;const px=(m.cx-VB[0])/VB[2]*cw,py=(m.cy-VB[1])/VB[3]*ch,hw=m.n.length*3.2+4;
     if(px<0||py<0||px>cw||py>ch)continue;if(placed.some(([x,y,w])=>Math.abs(x-px)<w+hw&&Math.abs(y-py)<14))continue;placed.push([px,py,hw]);
@@ -300,7 +311,7 @@ function mini(dc,setCodes,col,extraCodes){const codes=distCodes(dc).concat(extra
 function deep(hex){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=n&255;const l=(r*299+g*587+b*114)/1000;if(l>170){r=Math.round(r*.72);g=Math.round(g*.72);b=Math.round(b*.72)}return`rgb(${r},${g},${b})`}
 
 /* ---------- header */
-function head(){const d=DI[S.dist];const pcs=new Set(d.acs.map(a=>A[a].pc));
+function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pcs=new Set(d.acs.map(a=>A[a].pc));
   const wholeTop=(d.cw||[]).slice().sort((a,b)=>b[1]-a[1])[0];
   $("eyebrow").textContent=`District probabilities · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
   $("title").textContent=`${d.n}: ${d.seats} Assembly seats, worth ${d.wpc.toFixed(2)} Lok Sabha seats`;
@@ -367,7 +378,7 @@ function pcSection(){const d=DI[S.dist];const pcs=[...new Set(d.acs.map(a=>A[a].
     <div class="card box"><h4>Lok Sabha seats touching ${esc(d.n)}</h4>${bars(d.ct,k=>`${k} seat${k===1?"":"s"}`)}</div>
 `;
   const po=(PL.do||{})[S.dist]||[];
-  const exactBox=PL.s?`<div class="card box"><h4>In the exact district plans (${fmt(PL.s.plans)} plans with the fewest two-district seats)</h4>${po.map(([w,sh,p,n])=>`<div class="bar"><span>${w} whole${sh.length?" · "+sh.map(([a,e])=>`${a} with ${esc(dn(e))}`).join(" · "):""}<small>${fmt(n)} plans</small></span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")||'<p class="muted">–</p>'}<p class="muted" style="font-size:12.5px">District-level count: each Lok Sabha seat takes 7 Assembly seats from at most 2 neighbouring districts. "4 with Kurnool" = 4 Assembly seats from ${esc(DI[S.dist].n)} share a seat with Kurnool.</p></div>`:"";
+  const exactBox=PL.s?`<div class="card box"><h4><span class="chipc" style="background:#7a5af8"></span>If districts are paired by hand (${fmt(PL.s.plans)} exact plans)</h4>${po.map(([w,sh,p,n])=>`<div class="bar"><span>${w} whole${sh.length?" · "+sh.map(([a,e])=>`${a} with ${esc(dn(e))}`).join(" · "):""}</span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")||'<p class="muted">–</p>'}<p class="muted" style="font-size:12.5px">District-level count: each Lok Sabha seat takes ${(PL.s&&PL.s.size)||PCSIZE} Assembly seats from at most 2 neighbouring districts. "4 with Kurnool" = 4 Assembly seats from ${esc(DI[S.dist].n)} share a seat with Kurnool.</p></div>`:"";
   $("pclists").innerHTML=exactBox+`<div class="card box"><h4>Possible shapes: how its ${d.seats} Assembly seats split into Lok Sabha seats</h4>${d.pat.map(([l,p,n])=>`<div class="bar"><span>${esc(l)}<small>${n} of ${D.nmaps} maps</small></span><div class="t"><div class="f" style="width:${(p||0)*100}%"></div></div><span class="v">${pct(p)}</span></div>`).join("")}</div>
     <div class="card box"><h4>Neighbours it shares a Lok Sabha seat with</h4>${d.par.length?d.par.map(([c,p,n,h,t])=>`<div class="bar"><span>${esc(dn(c))}<small>per shared Lok Sabha seat, on average ${h.toFixed(1)} Assembly seats from ${esc(d.n)} + ${t.toFixed(1)} from ${esc(dn(c))} (other districts may add seats)</small></span><div class="t"><div class="f" style="width:${(p||0)*100}%"></div></div><span class="v">${pct(p)}</span></div>`).join(""):'<p class="muted">Never: every Lok Sabha seat here is whole on all maps.</p>'}</div>`;
   $("pccards").innerHTML=pcs.map(pc=>{const p=P[pc],here=p.acs.filter(a=>A[a].dc===S.dist);
@@ -390,6 +401,16 @@ function pcPanel(){const el=$("panel"),d=DI[S.dist];
     ${p.ao.slice(0,20).map(([a,q,n])=>`<div class="bar"><span>${esc((A[a]||{}).n||a)}<small>${esc(dn((A[a]||{}).dc))}</small></span><div class="t"><div class="f" style="width:${(q||0)*100}%"></div></div><span class="v">${pct(q)}</span></div>`).join("")||'<p class="muted">Not in this run.</p>'}`}
 
 /* ---------- State plans */
+function stateHead(){const pcs=Object.values(P),one=pcs.filter(p=>p.dist.length===1).length,maxdev=Math.max(...pcs.map(p=>Math.abs(p.dev||0)));
+  const rc={SC:0,ST:0};pcs.forEach(p=>{if(rc[p.res]!=null)rc[p.res]++});const s=PL.s,size=(s&&s.size)||PCSIZE;
+  $("eyebrow").textContent=`State plans · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps`;
+  $("title").textContent=`Andhra Pradesh redrawn: ${D.npc} Lok Sabha seats, each made of ${size} Assembly seats`;
+  $("sub").innerHTML=s?`If a Lok Sabha seat may take Assembly seats from at most 2 neighbouring districts, <b>at least ${s.fewest_shared}</b> must be shared between two districts; <b>${fmt(s.plans)}</b> district-level plans reach that, ${fmt(s.plans_within_tight)} within ±${Math.round(s.tight*100)}%. The shown map below is one simulated map with real seat lines.`:"The shown map below is one simulated map with real seat lines.";
+  const k=[[`${D.npc} · ${D.nac}`,"Lok Sabha · Assembly seats",""],[`${one} of ${D.npc}`,"Lok Sabha seats inside one district","shown map"],
+    [rc.SC||rc.ST?`${rc.SC} SC · ${rc.ST} ST`:"–","Lok Sabha seats reserved",rc.SC||rc.ST?"shown map":"not in this run"],[`±${(maxdev*100).toFixed(1)}%`,"largest Lok Sabha deviation","shown map"],
+    ...(s?[[`${s.fewest_shared}`,"fewest two-district seats","exact district plans"],[fmt(s.plans),"plans with that many",`${fmt(s.plans_within_tight)} within ±${Math.round(s.tight*100)}%`]]:[])];
+  $("kpis").innerHTML=k.map(([v,l,x])=>`<div class="kpi"><b>${v}</b><span>${l}</span>${x?`<small>${x}</small>`:""}</div>`).join("");
+  $("qb").innerHTML=U.quick?`<span class="qbadge">Quick run: ${fmt(D.nmaps)} maps</span>`:""}
 const PL=D.plans||{};
 function stateSection(){const s=PL.s;
   const pcs=Object.entries(P).map(([k,v])=>[+k,v]).sort((a,b)=>a[0]-b[0]);
@@ -397,15 +418,18 @@ function stateSection(){const s=PL.s;
   const rc={SC:0,ST:0};pcs.forEach(([,p])=>{if(rc[p.res]!=null)rc[p.res]++});
   $("stintro").innerHTML=s?`Each Lok Sabha seat is ${s.size||PCSIZE} whole Assembly seats. If a seat may take Assembly seats from at most 2 neighbouring districts, <b>no plan can have fewer than ${s.fewest_shared} two-district seats</b>, so at most ${s.one_district_pcs} of ${s.pcs} stay inside one district. There are <b>${fmt(s.plans)} such plans</b>${s.capped?" (list capped)":""}; ${fmt(s.plans_within_tight)} keep every Lok Sabha seat within ±${Math.round(s.tight*100)}%.`:`The exact district-level count is not in this run: re-run the mandals step.`;
   const pairsAll=(PL.dp||[]).filter(x=>x[2]>=.9999);
-  $("ststats").innerHTML=`<div class="card box"><h4>Shown map</h4><dl class="kv"><dt>Lok Sabha · Assembly seats</dt><dd>${D.npc} · ${D.nac}</dd><dt>Inside one district</dt><dd>${one} of ${D.npc}</dd><dt>Reserved Lok Sabha</dt><dd>${rc.SC||rc.ST?`${rc.SC} SC · ${rc.ST} ST`:"not computed"}</dd><dt>Largest Lok Sabha deviation</dt><dd>±${(maxdev*100).toFixed(1)}%</dd></dl></div>`+
-    (s?`<div class="card box"><h4>Exact district plans</h4><dl class="kv"><dt>Fewest two-district seats</dt><dd>${s.fewest_shared}</dd><dt>Plans with exactly that</dt><dd>${fmt(s.plans)}</dd><dt>…within ±${Math.round(s.tol*100)}%</dt><dd>${fmt(s.plans_within_tol)}</dd><dt>…within ±${Math.round(s.tight*100)}%</dt><dd>${fmt(s.plans_within_tight)}</dd><dt>Best plan's largest deviation</dt><dd>±${(s.best_max_dev*100).toFixed(1)}%</dd></dl></div>
-    <div class="card box"><h4>Our simulated maps</h4><dl class="kv"><dt>Two-district (or more) seats</dt><dd>${s.ens_shared_mean!=null?Math.round(s.ens_shared_mean):"–"} <span class="muted">(${s.ens_shared_p05!=null?Math.round(s.ens_shared_p05):"–"}–${s.ens_shared_p95!=null?Math.round(s.ens_shared_p95):"–"})</span></dd><dt>Maps with every seat in ≤ 2 districts</dt><dd>${pct(s.ens_maps_max2)}</dd><dt>Maps</dt><dd>${fmt(s.ens_maps)}</dd></dl><p class="muted" style="font-size:12.5px">The simulated maps keep 2008 cores and allow 3 districts in a seat, so they share more seats than the minimum.</p></div>`:"");
-  $("stlists").innerHTML=s?`<div class="card box"><h4>District pairs that share a Lok Sabha seat (share of the ${fmt(s.plans)} plans)</h4>${pairsAll.length?`<div class="insight" style="margin-top:0">In <b>every</b> plan: ${pairsAll.map(x=>`${esc(dn(x[0]))} + ${esc(dn(x[1]))}`).join(", ")}.</div>`:""}${(PL.dp||[]).slice(0,24).map(([a,b,p,n])=>`<div class="bar"><span>${esc(dn(a))} + ${esc(dn(b))}<small>${fmt(n)} plans</small></span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")}</div>
-    <div class="card box"><h4>Most common shared seats, with Assembly seats from each side</h4>${(PL.pp||[]).slice(0,24).map(([a,x,b,y,p])=>`<div class="bar"><span>${x} ${esc(dn(a))} + ${y} ${esc(dn(b))}</span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")}</div>`:"";
+  $("ststats").innerHTML=`<div class="card box"><h4><span class="chipc" style="background:#465fff"></span>Shown map (one simulated map)</h4><dl class="kv"><dt>Lok Sabha · Assembly seats</dt><dd>${D.npc} · ${D.nac}</dd><dt>Inside one district</dt><dd>${one} of ${D.npc}</dd><dt>Reserved Lok Sabha</dt><dd title="${rc.SC||rc.ST?"":"The reservation step is not in this run"}">${rc.SC||rc.ST?`${rc.SC} SC · ${rc.ST} ST`:"–"}</dd><dt>Largest Lok Sabha deviation</dt><dd>±${(maxdev*100).toFixed(1)}%</dd></dl></div>`+
+    (s?`<div class="card box"><h4><span class="chipc" style="background:#7a5af8"></span>Exact district plans</h4><dl class="kv"><dt>Fewest two-district seats</dt><dd>${s.fewest_shared}</dd><dt>Plans with exactly that</dt><dd>${fmt(s.plans)}</dd><dt>…within ±${Math.round(s.tol*100)}%</dt><dd>${fmt(s.plans_within_tol)}</dd><dt>…within ±${Math.round(s.tight*100)}%</dt><dd>${fmt(s.plans_within_tight)}</dd><dt>Best plan's largest deviation</dt><dd>±${(s.best_max_dev*100).toFixed(1)}%</dd></dl></div>
+    <div class="card box"><h4><span class="chipc" style="background:#465fff"></span>Our simulated maps</h4><dl class="kv"><dt>Two-district (or more) seats</dt><dd>${s.ens_shared_mean!=null?Math.round(s.ens_shared_mean):"–"} <span class="muted">(${s.ens_shared_p05!=null?Math.round(s.ens_shared_p05):"–"}–${s.ens_shared_p95!=null?Math.round(s.ens_shared_p95):"–"})</span></dd><dt>Maps with every seat in ≤ 2 districts</dt><dd>${pct(s.ens_maps_max2)}</dd><dt>Maps</dt><dd>${fmt(s.ens_maps)}</dd></dl><p class="muted" style="font-size:12.5px">The simulated maps keep 2008 cores and allow 3 districts in a seat, so they share more seats than the minimum.</p></div>`:"");
+  const lim=S.stAll?999:8;
+  $("stlists").innerHTML=s?`<div class="card box"><h4>District pairs that share a Lok Sabha seat (share of the ${fmt(s.plans)} plans)</h4>${pairsAll.length?`<div class="insight" style="margin-top:0">In <b>every</b> plan: ${pairsAll.map(x=>`${esc(dn(x[0]))} + ${esc(dn(x[1]))}`).join(", ")}.</div>`:""}${(PL.dp||[]).slice(0,lim).map(([a,b,p,n])=>`<div class="bar" title="${fmt(n)} of ${fmt(s.plans)} plans"><span>${esc(dn(a))} + ${esc(dn(b))}</span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")}</div>
+    <div class="card box"><h4>Most common shared seats, with Assembly seats from each side</h4>${(PL.pp||[]).slice(0,lim).map(([a,x,b,y,p])=>`<div class="bar"><span>${x} ${esc(dn(a))} + ${y} ${esc(dn(b))}</span><div class="t"><div class="f" style="width:${(p||0)*100}%;background:#7a5af8"></div></div><span class="v">${pct(p)}</span></div>`).join("")}</div>`+`<div style="grid-column:1/-1"><button class="more" id="stmore">${S.stAll?"Show fewer":"Show all pairs"}</button></div>`:"";
+  if($("stmore"))$("stmore").onclick=()=>{S.stAll=!S.stAll;stateSection();fitFrame()};
   $("pctbl").innerHTML=`<thead><tr><th class="n">#</th><th>Seat (shown map)</th><th>Category</th><th class="n">People</th><th class="n">± state avg</th><th>Districts (Assembly seats)</th><th>Assembly seats</th></tr></thead><tbody>${pcs.map(([n,p])=>`<tr class="r${S.pc===n?" on":""}" tabindex="0" data-pc="${n}"><td class="n">${n}</td><td><b>${esc(p.n)}</b>${(p.flags||[]).map(f=>` <span class="tag" style="background:#fffaeb;color:#b54708;margin:0 0 0 4px">${esc(f)}</span>`).join("")}</td><td>${resTag(p.res)}</td><td class="n">${fmt(p.pop)}</td><td class="n" style="color:${Math.abs(p.dev||0)>U.pctol?"var(--bad)":"inherit"}">${sgn(p.dev)}</td><td>${p.dist.map(([c,k])=>`${esc(dn(c))} (${k})`).join(" + ")}</td><td class="w">${p.acs.map(a=>esc(A[a].n)).join(", ")}</td></tr>`).join("")}</tbody>`;
-  $("pctbl").querySelectorAll("tr.r").forEach(tr=>{const go_=()=>{S.pc=+tr.dataset.pc;render(false);fit()};tr.onclick=go_;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go_()}}});
-  $("besttbl").innerHTML=(PL.best||[]).length?`<thead><tr><th class="n">#</th><th>Districts (Assembly seats from each)</th><th class="n">People (estimate)</th><th class="n">± state avg</th></tr></thead><tbody>${PL.best.map(([n,a,x,b,y,pop,dv])=>`<tr><td class="n">${n}</td><td>${esc(dn(a))} (${x})${b?` + ${esc(dn(b))} (${y})`:" · whole"}</td><td class="n">${fmt(pop)}</td><td class="n">${sgn(dv)}</td></tr>`).join("")}</tbody>`:`<tbody><tr><td class="muted">Not in this run.</td></tr></tbody>`;
-  $("pctbl").closest(".section").scrollLeft=0}
+  $("pctbl").querySelectorAll("tr.r").forEach(tr=>{const go_=()=>{S.pc=+tr.dataset.pc;S.bestD=null;S.bestRow=null;render(false);fit();svg.scrollIntoView({behavior:smooth(),block:"nearest"})};tr.onclick=go_;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go_()}}});
+  $("besttbl").innerHTML=(PL.best||[]).length?`<thead><tr><th class="n">#</th><th>Districts (Assembly seats from each)</th><th class="n" style="width:140px">People (estimate)</th><th class="n" style="width:110px">± state avg</th></tr></thead><tbody>${PL.best.map(([n,a,x,b,y,pop,dv])=>`<tr class="r${S.bestRow===n?" on":""}" tabindex="0" data-best="${n}" data-d="${a}|${b||""}"><td class="n">${n}</td><td>${esc(dn(a))} (${x})${b?` + ${esc(dn(b))} (${y})`:" · whole"}</td><td class="n">${fmt(pop)}</td><td class="n">${sgn(dv)}</td></tr>`).join("")}</tbody>`:`<tbody><tr><td class="muted">Not in this run.</td></tr></tbody>`;
+  $("besttbl").querySelectorAll("tr.r").forEach(tr=>{const go_=()=>{S.bestRow=+tr.dataset.best;S.pc=null;S.bestD=tr.dataset.d.split("|").filter(Boolean);render(false);
+      zoomTo(fitBox(bboxOf(Object.keys(M).filter(c=>S.bestD.includes(M[c].dc))),.1));if(innerWidth<1100||true)svg.scrollIntoView({behavior:smooth(),block:"nearest"})};tr.onclick=go_;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go_()}}})}
 function statePanel(){const el=$("panel"),s=PL.s;
   el.innerHTML=`<div class="eye">State plans</div><h2>${D.npc} Lok Sabha · ${D.nac} Assembly seats</h2>
     ${s?`<div class="insight">At least <b>${s.fewest_shared}</b> Lok Sabha seats must take Assembly seats from two districts; <b>${fmt(s.plans)}</b> plans reach that.</div>`:""}
@@ -419,7 +443,7 @@ function table(){const list=seatList();$("tblhd").textContent=`All Assembly seat
 function notes(){$("notes").innerHTML=[
   `<b>Seats per district.</b> Assembly seats are shared out by population (largest remainder, at least one per district); ${fmt(D.nac)} seats in all, ${fmt(D.npc)} Lok Sabha seats of 7 Assembly seats each. Ideal sizes: ${fmt(D.idealac)} people per Assembly seat, ${fmt(D.idealpc)} per Lok Sabha seat (2011).`,
   `<b>Sets.</b> The simulator draws ${fmt(D.nmaps)} legal maps per district (contiguous, within ±${Math.round(U.tol*100)}% of the state average, villages never split). Each seat of the shown map is followed across maps by its core, and the mandal set it has on each map is counted. Chances are weighted towards maps that keep mandals whole, are compact and balanced, as the 2008 Commission did. Up to 10 sets per seat are stored; rarer sets are summed as "rarer sets".`,
-  `<b>Lok Sabha groupings.</b> Every simulated statewide map groups the ${fmt(D.nac)} Assembly seats into ${fmt(D.npc)} Lok Sabha seats of ${D.nac%D.npc?"6 or 7":D.nac/D.npc}, keeping 2008 Lok Sabha cores and district lines where possible. A grouping is counted per district on every map; each map counts once.`,
+  `<b>Lok Sabha groupings.</b> Every simulated statewide map groups the ${fmt(D.nac)} Assembly seats into ${fmt(D.npc)} Lok Sabha seats of ${sizeTxt}, keeping 2008 Lok Sabha cores and district lines where possible. A grouping is counted per district on every map; each map counts once.`,
   `<b>Following a seat.</b> A seat is followed across maps by its core village. On some maps two seats of the shown map fall into the same simulated seat, so the sets of different seats in a district can overlap: read each seat's chances on their own.`,
   `<b>Weighted vs plain counts.</b> A set's chance is weighted; "k of ${fmt(D.nmaps)} maps" is the plain count. Where they differ by more than 20 points the card says so. ${DI[S.dist]&&DI[S.dist].ess?`In ${esc(DI[S.dist].n)} the weights leave about ${Math.round(DI[S.dist].ess)} effective maps.`:""}`,
   `<b>Where it could be wrong.</b> The Commission may weigh revenue divisions, rivers, hills and roads more than the simulator does, use the district average for the ±10% test, or use a newer census. ${U.quick?"This is a quick run with few maps, so chances are rough.":""}`,
@@ -435,13 +459,16 @@ function selectSet(a,o){S.set={a,o,s:A[a].sets.find(x=>x.o===o)};S.seat=a;render
   zoomTo(fitBox(bboxOf(codesOf(S.set.s).map(x=>x.c).concat(Object.keys(M).filter(c=>M[c].ac===a))),.3));
   if(innerWidth<1100)svg.scrollIntoView({behavior:smooth(),block:"start"})}
 function selectPC(pc){S.pc=pc;S.set=null;if(S.view!=="pc")setView("pc",true);render(false);fit()}
-function setView(v,quiet){if(v==="st"||S.view==="st")S.pc=null;S.view=v;S.set=null;if(v==="ac")S.pc=null;syncToolbar();if(!quiet){render(false);fit()}}
+function setView(v,quiet){if(v==="st"||S.view==="st"){S.pc=null;S.bestD=null;S.bestRow=null}
+  if(v==="st"&&(S.colour==="ac"||S.colour==="kw"))setColour("pc");if(v!=="st"&&S.view==="st"&&S.colour==="pc")setColour("ac");S.view=v;S.set=null;if(v==="ac")S.pc=null;syncToolbar();if(!quiet){render(false);fit()}}
 function setDist(dc){S.dist=dc;S.seat="";S.only="";S.set=null;S.pc=null;syncToolbar();render(true)}
 function syncToolbar(){$("dsel").value=S.dist;
   document.querySelectorAll("#view button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===S.view));
   $("fseat").classList.toggle("hidden",S.view!=="ac");$("fmin").classList.toggle("hidden",S.view!=="ac");
   $("secac").classList.toggle("hidden",S.view!=="ac");$("secpc").classList.toggle("hidden",S.view!=="pc");
-  $("secst").classList.toggle("hidden",S.view!=="st");$("sectbl").classList.toggle("hidden",S.view==="st");
+  $("secst").classList.toggle("hidden",S.view!=="st");
+  document.querySelector('#colour button[data-v="kw"]').classList.toggle("hidden",S.view==="st");
+  document.querySelector('#colour button[data-v="ac"]').classList.toggle("hidden",S.view==="st");$("sectbl").classList.toggle("hidden",S.view==="st");
   $("ssel").innerHTML=`<option value="">All ${DI[S.dist].seats} seats</option>`+seatList().map(a=>`<option value="${a}">${esc(A[a].n)} · ${esc(A[a].code)}</option>`).join("");$("ssel").value=S.only||""}
 $("dsel").innerHTML=D.dists.map(d=>`<option value="${d.c}">${esc(d.n)} · ${d.seats} seats</option>`).join("");
 $("dsel").onchange=e=>setDist(e.target.value);
@@ -452,7 +479,8 @@ $("ssel").onchange=e=>{S.only=e.target.value;if(S.only)selectSeat(S.only,false,t
 document.querySelectorAll("#view button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
 document.querySelectorAll("#minp button").forEach(b=>b.onclick=()=>{S.minp=+b.dataset.v;document.querySelectorAll("#minp button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   if(S.set&&(S.set.s.p||0)<S.minp)S.set=null;render(false)});
-document.querySelectorAll("#colour button").forEach(b=>b.onclick=()=>{S.colour=b.dataset.v;document.querySelectorAll("#colour button").forEach(x=>x.setAttribute("aria-pressed",x===b));paint()});
+function setColour(v){S.colour=v;document.querySelectorAll("#colour button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.v===v))}
+document.querySelectorAll("#colour button").forEach(b=>b.onclick=()=>{setColour(b.dataset.v);paint()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&e.target.tagName!=="SELECT"&&(S.set||S.seat||S.pc!=null)){S.set=null;S.seat="";S.pc=null;syncToolbar();render(false);fit()}});
 function render(refit){
   const keep={},ae=document.activeElement,fsel=ae&&ae.dataset?(ae.dataset.o?`.setcard[data-a="${ae.dataset.a}"][data-o="${ae.dataset.o}"]`:ae.dataset.seat?`[data-seat="${ae.dataset.seat}"]`:ae.dataset.pc?`[data-pc="${ae.dataset.pc}"]`:null):null;
