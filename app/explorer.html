@@ -556,7 +556,7 @@ function wholeTxt(d){const n=d.acs.length,k=Math.floor(n/6);
 function bar(l,v,col,note,raw){return `<div class="bar"><span title="${esc(l)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l)}</span><span class="t"><span class="f" style="display:block;width:${Math.min(100,100*v)}%;background:${col}"></span></span><span class="v num">${raw?note:pct(v)}</span></div>`}
 
 /* ---------------- insights (plain sentences) ---------------- */
-function insightState(){const two=D.two?` Across ${D.two[2]} maps, ${D.two[0]}–${D.two[1]} Lok Sabha seats cross a district line.`:"";
+function insightState(){const two=D.two?` Lok Sabha seats that cross a district line: ${D.two[0]} to ${D.two[1]} (fewest to most across all ${D.two[2]} maps).`:"";
   return `<b>${D.nac} Assembly seats</b> of about ${fmt(D.idealac)} people each, grouped into <b>${D.pcs.length} Lok Sabha seats</b> of ${U.acper} Assembly seats.${two}`+(D.always.length?` District pairings on every map: ${esc(D.always.join(", "))}.`:"")}
 function insightPC(p){const core=p.mo.filter(x=>x[1]>=.9).length,lik=p.mo.filter(x=>x[1]>=.5&&x[1]<.9).length,poss=p.mo.filter(x=>x[1]<.5).length;
   const join=p.ao.filter(([id,pr])=>!p.acs.includes(id)&&pr>=.2).length;

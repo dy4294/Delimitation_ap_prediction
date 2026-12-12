@@ -29,8 +29,8 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
                 f'<div class="ta-sub">{kw} of {len(m_)} mandals stay whole on most maps. Each row: how often the mandal '
                 f'is kept in one seat, how many seats it touches, and how often its main seat is reserved.</div></div>',
                 unsafe_allow_html=True)
-    st.caption(f"Ranges: 5th–95th percentile across {int(d['maps'])} simulated maps. The simulator keeps mandals whole "
-               f"where population allows (2008 Commission practice; whole-mandal preference "
+    st.caption(f"Seats it touches: mean (5th–95th percentile across {int(d['maps'])} simulated maps). The simulator keeps mandals whole "
+               f"where population allows (2008 Commission practice; whole-mandal preference: "
                f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). Mandals "
                f"bigger than one seat, or cities, are split by necessity. Which mandals go together, as whole divisions: the "
                f"**Divisions** tab; seats with past votes: **Seat explorer**.")

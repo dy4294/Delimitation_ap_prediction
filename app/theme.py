@@ -104,7 +104,8 @@ header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { colo
   .ta-row .ta-badge { font-size: .7rem; padding: 1px 7px; }
   .ta-title { font-size: 1.35rem !important; }
   [data-testid="stExpandSidebarButton"] { box-shadow: 0 0 0 2px #93c5fd; }
-  div[data-testid="stColumn"] { min-width: 100% !important; }
+  div[data-testid="stColumn"], div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 100% !important; flex: 1 1 100% !important; }
+  [data-testid="stSidebarCollapseButton"] * { opacity: 1 !important; color: #dbeafe !important; }
 }
 h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }
 
@@ -250,11 +251,11 @@ def chip(colour: str, label: str = "", style: str = "") -> str:
     return f'<span><span class="ta-chip" style="background:{colour};{style}"></span>{escape(label)}</span>'
 
 
-def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str:
+def bar_html(label: str, n: int, total: int, colour: str, note: str = "", value: str | None = None) -> str:
     w = 0 if not total else round(100 * n / total)
     return (f'<div class="ta-bar"><span title="{escape(label)}" style="flex:0 0 42%;min-width:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(label)}</span><div class="t" style="min-width:40px"><div class="f" '
             f'style="width:{w}%;background:{colour}"></div></div><span style="flex:0 0 auto;min-width:28px;text-align:right">'
-            f'<b>{n}</b>{note}</span></div>')
+            f'{value if value is not None else f"<b>{n}</b>"}{note}</span></div>')
 
 
 def stack_html(parts: list[tuple[str, str, float]], note: str = "") -> str:
