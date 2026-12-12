@@ -225,7 +225,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     ps = pd.read_parquet(folder / "predicted_seats.parquet")
     assert len(ps) == 266 and ps["map_no"].nunique() == 1 and ps["pc_no"].nunique() == 38
     pv = pd.read_parquet(folder / "predicted_seat_votes.parquet")
-    assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].between(0, 1).all()
+    assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].dropna().between(0, 1).all()
+    assert pv.loc[pv["party"].isin(["YSRCP", "TDP"]), "share"].notna().any()   # parties not on the ballot stay empty
 
     # F16 benchmark: a "reference plan" that is exactly our shown map must agree with it completely
     shown = am.merge(ps[["map_no", "ac_id"]], on=["map_no", "ac_id"])
