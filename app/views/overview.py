@@ -42,7 +42,7 @@ theme.stats([
     {"label": "Simulated maps", "value": fmt(h["maps"]), "icon": "map", "note": "legal maps from the ensemble"},
 ])
 st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Act is not yet notified) and on "
-           f"rounding half up {BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}. "
+           f"rounding half up ({BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}). "
            f"{fmt(h['seats_ac'])} Assembly seats assume the Bill's s.8 multiple-of-Lok-Sabha proviso prevails; read with "
            f"s.10's +50% alone it could be 262 or 263 (scenario alt_263).")
 
@@ -75,7 +75,7 @@ if len(alloc):
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
                                                        "RED": "Outside ±10% of the state average"}).fillna(show["feasibility"])
     st.dataframe(indian(show), hide_index=True, width="stretch", height=(len(show) + 1) * 35 + 3, column_config={
-        "district_name": "District", "population": st.column_config.NumberColumn("Population"),
+        "district_name": st.column_config.TextColumn("District", pinned=True), "population": st.column_config.NumberColumn("Population", width="small"),
         "seats_ac": "Assembly seats",
         "district_deviation": st.column_config.NumberColumn("Avg seat vs state average", format="%+.1f%%"),
         "feasibility": "Feasibility"})

@@ -158,7 +158,7 @@ if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
 
 with st.container(border=True, key="card_toolbar"):
-    t = st.columns([1.7, 1.3, 3.9, 1.5, 1.1], vertical_alignment="bottom")
+    t = st.columns([1.6, 1.2, 3.6, 1.4, 1.4], vertical_alignment="bottom")
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
                    placeholder="e.g. Gurazala")
@@ -176,7 +176,8 @@ with st.container(border=True, key="card_toolbar"):
         st.session_state["map_year"] = max(yrs)
     year = st.session_state["map_year"] if mode == "Vote share" else None
     short = {"Lok Sabha": "LS", "Assembly": "Assembly"}.get(election, election)
-    with t[4].popover(f"{short} {year or '14–24'}", width="stretch", disabled=mode in SEAT_MODES,
+    t[4].markdown('<div style="font-size:14px;color:#31333f;margin-bottom:6px">Election</div>', unsafe_allow_html=True)
+    with t[4].popover(f"{short} · {year or '2014–24'}", width="stretch", disabled=mode in SEAT_MODES,
                       help="Election and year"):
         election = st.segmented_control("Election", ["Lok Sabha", "Assembly"], key="map_election",
                                         default=dash.get("default_election", "Lok Sabha")) or election
@@ -923,7 +924,7 @@ with right:
                 top = max(g[1] for g in gain) or 1
                 st.markdown("<div class='ta-label' style='margin-top:10px'>Seats per district: about today → new "
                             "(most gain first)</div>" +
-                            "".join(theme.bar_html(f"{n} {t}→", k, top, "#1d4ed8", "") for n, k, t in gain),
+                            "".join(theme.bar_html(n, k, top, "#1d4ed8", "", value=f"{t} → <b>{k}</b>") for n, k, t in gain),
                             unsafe_allow_html=True)
             st.caption("Click the map or search to select a seat.")
             if code and len(seats):

@@ -7,7 +7,7 @@ from __future__ import annotations
 import streamlit as st
 
 import theme
-from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar
+from common import config, data_or_stop, inr, page_header, scenario_basis, scenario_sidebar
 from delimitation.dashboard import rule_status_table
 
 theme.inject()
@@ -89,9 +89,29 @@ with st.container(border=True, key="card_rules"):
             return f"×{float(v):g}"
         s = str(v)
         if s.startswith(("dict (", "list (")):
-            return s.split("(", 1)[1].rstrip(")") + " (see config)"
-        return vals.get(s, s.replace("_", " "))
+            return s.split("(", 1)[1].rstrip(")")
+        if s.startswith("{") and ":" in s:                      # a small mapping, e.g. {'A': 'B'} -> A → B
+            return "; ".join(" → ".join(x.strip(" '\"") for x in kv.split(":", 1))
+                             for kv in s.strip("{}").split(",") if ":" in kv)
+        if s in vals:
+            return vals[s]
+        try:
+            f = float(s)
+        except ValueError:
+            t = s.replace("_", " ")
+            return t[:1].upper() + t[1:]
+        if f == 1.0 and "." in s:
+            return "On"
+        if 0 < f < 1:
+            return f"{f:.0%}"
+        if f.is_integer() and abs(f) >= 10000:              # counts, not years (2011)
+            return inr(int(f))
+        return s
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
+    _tech = rs["rule"].str.startswith(("results_qa_", "plan_", "pc_continuity", "pc_district_preference")) | \
+        rs["rule"].isin(["set_member_share", "mandal_name_aliases", "mandal_surcharge", "seat_vote_weights",
+                         "booth_to_mandal"])
+    rs_tech, rs = rs[_tech].copy(), rs[~_tech].copy()
     rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
     _order = {"Confirmed": 0, "Pending": 1, "Assumed": 2}
     rs = rs.sort_values("status", key=lambda c: c.map(_order).fillna(3), kind="stable")
@@ -103,5 +123,11 @@ with st.container(border=True, key="card_rules"):
     st.dataframe(rs[["rule", "value", "status"]].style.map(lambda v: _rt.get(str(v).upper(), ""), subset=["status"])
                  .format({"status": lambda v: str(v).title()}), hide_index=True, width="stretch", height=(len(rs) + 1) * 35 + 3,
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
-    st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
-               "assumption until the Act or Commission says otherwise.")
+    st.caption("Pending = passed but not in force; Assumed = our working assumption until the Act or Commission "
+               "says otherwise.")
+    with st.expander(f"Model tuning (technical, {len(rs_tech)} settings)"):
+        rs_tech["rule"] = rs_tech["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
+        st.dataframe(rs_tech[["rule", "value", "status"]], hide_index=True, width="stretch",
+                     height=(len(rs_tech) + 1) * 35 + 3,
+                     column_config={"rule": "Setting", "value": "Value", "status": "Status"})
+        st.caption("Sources and notes for every setting: config/config.yaml.")

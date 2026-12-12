@@ -20,4 +20,6 @@ nav = st.navigation([
     st.Page("views/map.py", title="Map & past votes", icon=":material/layers:", url_path="map"),
     st.Page("views/rules.py", title="Rules & runs", icon=":material/rule:", url_path="rules"),
 ], position="top")
+import theme  # noqa: E402  menu styled at first paint, before the page's own code runs
+theme.inject()
 nav.run()
