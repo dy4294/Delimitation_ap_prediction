@@ -195,6 +195,13 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
     wts = D.table("map_sop_weights", scenario) if D.has("map_sop_weights") else pd.DataFrame()
     ess = (1 / wts.groupby("district_code")["weight"].apply(lambda w: float((w ** 2).sum()))).to_dict() \
         if len(wts) and "weight" in wts else {}
+    banks = cfg.rules["krishna_banks"].value if "krishna_banks" in cfg.rules else {"north": [], "south": []}
+    nk = lambda x: "".join(ch for ch in str(x).lower() if ch.isalnum())  # noqa: E731
+    north, south = {nk(x) for x in banks.get("north", [])}, {nk(x) for x in banks.get("south", [])}
+    for pc, p in pcs.items():
+        full = {nk(dname.get(dc, dc)) for dc, _ in p["dist"]}
+        p["flags"] = (["Crosses the Krishna"] if full & north and full & south else []) + \
+                     ([f"{len(full)} districts"] if len(full) >= 3 else [])
     pat = D.table("district_pc_patterns", scenario)
     par = D.table("district_pc_partners", scenario) if D.has("district_pc_partners") else pd.DataFrame()
     cnt_ = D.table("district_pc_counts", scenario) if D.has("district_pc_counts") else pd.DataFrame()
@@ -224,7 +231,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
             "npc": n_pc, "nmaps": n_maps}
 
 
-token = (f"{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
+runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
+token = (f"{runs_}|{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
          f"{int(seats['population'].sum())}|{seats['pc_no'].astype(str).str.cat()[:300]}|{D.has('district_pc_patterns')}")
 data = build(scenario, token)
 ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
@@ -234,6 +242,6 @@ ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
       "acper": list(cfg.rules["ac_per_pc_allowed"].value) if "ac_per_pc_allowed" in cfg.rules else [7],
       "district": st.session_state.get("sel_district") or ""}
 TEMPLATE = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
-html = TEMPLATE.replace("__DATA__", json.dumps(data, separators=(",", ":"))).replace(
-    "__UI__", json.dumps(ui, separators=(",", ":")))
+safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>' in data
+html = TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui))
 st.components.v1.html(html, height=2400, scrolling=False)

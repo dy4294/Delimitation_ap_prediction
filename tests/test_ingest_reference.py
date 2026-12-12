@@ -40,6 +40,7 @@ def test_name_key_handles_spellings():
 
 
 def test_build_lgd_numbers_and_mapping(tmp_path):
+    pytest.importorskip("pyarrow")             # writes Parquet
     _write_lgd(tmp_path)
     names = pd.DataFrame({"ac_no": [1, 43], "ac_name": ["Ichchapuram", "Mummidivaram"], "reserved": ["GEN", "GEN"]})
     t = build_lgd(tmp_path, names)

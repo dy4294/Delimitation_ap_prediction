@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
+import os
 import platform
 import subprocess
 import time
@@ -126,7 +128,9 @@ class Run:
             "inputs": self.inputs,
             "outputs": self.outputs,
         }
-        (self.folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        tmp = self.folder / "manifest.json.tmp"                  # write then rename: never a half-written manifest
+        tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        os.replace(tmp, self.folder / "manifest.json")
         return False   # never swallow the error
 
 
@@ -136,7 +140,10 @@ def list_runs(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict]:
     manifests = []
     if runs_dir.exists():
         for m in runs_dir.glob("*/manifest.json"):
-            manifests.append(json.loads(m.read_text(encoding="utf-8")))
+            try:
+                manifests.append(json.loads(m.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as e:                   # one damaged manifest must not stop everything
+                print(f"Skipping unreadable run manifest {m}: {e}", file=sys.stderr)
     return sorted(manifests, key=lambda m: m["finished_at"])
 
 

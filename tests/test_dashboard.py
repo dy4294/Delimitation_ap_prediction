@@ -221,3 +221,15 @@ def test_pc_place_names_prefer_the_2008_lok_sabha_seat():
                                                                      "pc_name": ["GUNTUR", "BAPATLA (SC)"]}),
                            {10: "Tenali", 12: "Ponnur", 13: "Repalle"})
     assert names[1] == "Guntur" and names[2] in ("Ponnur", "Bapatla")
+
+
+def test_pc_place_names_does_not_confuse_similar_towns():
+    """'Narasaraopet' must not go to the seat holding 'Narasannapeta' (same first 6 letters)."""
+    from delimitation.dashboard import pc_place_names
+    nodes = pd.DataFrame({"node_id": list("abcd"), "total_population": [50, 40, 30, 20],
+                          "pc_2008_source_no": ["1", "1", "2", "2"], "ac_2008_no": [10, 11, 12, 13]})
+    ns = pd.DataFrame({"node_id": list("abcd"), "predicted_seat": ["A", "A", "B", "B"]})
+    names = pc_place_names({"A": 1, "B": 2}, nodes, ns,
+                           pd.DataFrame({"pc_2008_source_no": ["1", "2"], "pc_name": ["SRIKAKULAM", "NARASARAOPET"]}),
+                           {10: "Narasannapeta", 11: "Srikakulam", 12: "Narasaraopet", 13: "Chilakaluripet"})
+    assert names[1] == "Srikakulam" and names[2] == "Narasaraopet"

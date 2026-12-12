@@ -43,7 +43,7 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ```
 app/                      Streamlit dashboard (phase 6)
 config/config.yaml        all rules and parameters (versioned)
-docs/FORMULAS.md          F1–F15 in plain language
+docs/FORMULAS.md          F1–F17 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
 data/bronze|silver|gold   data lake layers (not committed)
 src/delimitation/
@@ -102,7 +102,8 @@ Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py
 ## 6. Current legal status (update when it changes)
 
 - Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament (Lok Sabha 1 Dec, Rajya Sabha 3 Dec 2026). The amendment raises the caps; the +50% is in the Delimitation (Second) Bill s.10.
-- **Pending:** ratification by at least half of state legislatures, presidential assent, Act notification, Commission constitution.
+- The 132nd Amendment reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec). **Pending:** presidential assent, Act notification, Commission constitution.
+- 266 assumes the Delimitation (Second) Bill s.8 proviso (multiple of Lok Sabha seats) prevails over s.10's +50% (262.5); 262/263 is arguable (scenario `alt_263`).
 - Census base: latest published census (2011 unless Census 2027 figures are published first).
 - AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025).
 - Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The 2026 Bills do not mention it; the model treats the +50% / multiple-of-38 rule as governing.

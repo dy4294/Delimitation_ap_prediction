@@ -370,7 +370,9 @@ def ingest_plan(path, data_dir, plan_id: str | None = None, name: str | None = N
     bronze = data_dir / "bronze" / "reference_plans" / plan_id
     bronze.mkdir(parents=True, exist_ok=True)
     dest = bronze / path.name
-    if not dest.exists() or file_sha256(dest) != file_sha256(path):
+    if dest.exists() and file_sha256(dest) != file_sha256(path):     # bronze is never overwritten (golden rule 9)
+        dest = bronze / f"{file_sha256(path)[:8]}_{path.name}"
+    if not dest.exists():
         shutil.copy2(path, dest)
     t = parse_plan(d, plan_id)
     meta = pd.DataFrame([{"plan_id": plan_id, "plan_name": name, "source_file": str(dest), "sha256": file_sha256(dest),

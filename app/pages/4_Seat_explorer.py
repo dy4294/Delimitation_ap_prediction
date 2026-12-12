@@ -299,6 +299,13 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
                     "same": list(k_n) if k_n else None, "acs": sorted(g["ac_id"]), "col": pc_col.get(pc, "#cccccc"),
                     "mo": [[str(r.mandal_code), _f(r.p_sop, 3), _f(r.p_part, 3), int(r.maps)] for r in mo.itertuples()],
                     "ao": [[str(r.ac_id), _f(r.p_sop, 3), int(r.maps)] for r in ao.itertuples()]})
+    banks = cfg.rules["krishna_banks"].value if "krishna_banks" in cfg.rules else {"north": [], "south": []}
+    nk = lambda x: "".join(ch for ch in str(x).lower() if ch.isalnum())  # noqa: E731
+    north, south = {nk(x) for x in banks.get("north", [])}, {nk(x) for x in banks.get("south", [])}
+    for p in pcs:                                   # flags analysts ask about first (descriptive, not judgements)
+        full = {nk(dname.get(dc, dc)) for dc in Counter(seats_[seats_["pc_no"] == p["no"]]["district_code"])}
+        p["flags"] = ([["krishna", "Crosses the Krishna"]] if full & north and full & south else []) + \
+                     ([["d3", f"{len(full)} districts"]] if len(full) >= 3 else [])
     pcs.sort(key=lambda p: p["no"])
     for p in pcs:                                   # label position: people-weighted centre of its mandals
         ms_ = [m for m in mandals.values() if m["pc"] == p["no"] and "cx" in m]
@@ -353,7 +360,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
             "has_pc_odds": bool(len(pmo)), "has_set_pop": bool(len(combos)) and "population" in combos}
 
 
-token = (f"{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
+runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
+token = (f"{runs_}|{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
          f"{int(seats['population'].sum())}|{seats['pc_no'].astype(str).str.cat()[:300]}|"
          f"{D.has('pc_mandal_odds')}|{D.has('seat_combos')}")
 data = build(scenario, token)
@@ -376,6 +384,6 @@ ui = {
 }
 
 TEMPLATE = (Path(__file__).resolve().parent.parent / "explorer.html").read_text(encoding="utf-8")
-html = TEMPLATE.replace("__DATA__", json.dumps(data, separators=(",", ":"))).replace(
-    "__UI__", json.dumps(ui, separators=(",", ":")))
+safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>' in data
+html = TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui))
 st.components.v1.html(html, height=2400, scrolling=False)

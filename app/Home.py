@@ -21,7 +21,8 @@ scenario = scenario_sidebar(D, cfg)
 latest = D.latest(scenario)
 src = latest.get("allocation")
 page_header(D, scenario, cfg, "Andhra Pradesh after delimitation",
-            "Possible new seat lines under the 132nd Amendment: described and measured, never recommended.")
+            "Possible new seat lines under the Constitution (132nd Amendment) and Delimitation (Second) Bills 2026 "
+            "(not yet in force): described and measured, never recommended. Internal modelling, not legal advice.")
 
 # ---------------------------------------------------------------- headline
 h = D.headline(scenario)
@@ -34,21 +35,26 @@ theme.stats([
     {"label": "Lok Sabha seats", "value": fmt(h["seats_pc"]), "icon": "layers", "note": "25 today",
      "tag": fstatus.title(), "tone": TONE.get(fstatus, "light")},
     {"label": "Districts", "value": fmt(h["districts"]), "icon": "district",
-     "tag": f"{red} can't meet tolerance" if red else "all can meet tolerance", "tone": "error" if red else "success"},
+     "tag": f"{red} outside ±10% (state average test)" if red else "all within ±10%", "tone": "error" if red else "success"},
     {"label": "Simulated maps", "value": fmt(h["maps"]), "icon": "map", "note": "legal maps from the ensemble"},
 ])
 st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Act is not yet notified) and on "
            f"rounding half up {BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}. "
-           f"{src.label() if src else ''}")
+           f"{fmt(h['seats_ac'])} Assembly seats assume the Bill's s.8 multiple-of-Lok-Sabha proviso prevails; read with "
+           f"s.10's +50% alone it could be 262 or 263 (scenario alt_263). {src.label() if src else ''}")
 
 st.markdown("#### Start here")
-go = st.columns(3)
+go = st.columns(3) + st.columns(3)
 for col, page, title, text in (
-        (go[0], "pages/1_Map.py", "Find my constituency",
+        (go[0], "pages/4_Seat_explorer.py", "Seat explorer",
+         "Pick a Lok Sabha or Assembly seat: what it could be made of, side by side, with past votes by mandal."),
+        (go[1], "pages/5_District_probabilities.py", "District probabilities",
+         "One district: why it gets its seats, every possible mandal set per seat, and how its Lok Sabha seats form."),
+        (go[2], "pages/1_Map.py", "Find my constituency",
          "Search a current constituency or new seat; see where its people go and past votes by mandal."),
-        (go[1], "pages/2_Seats.py", "Seats in a district",
+        (go[3], "pages/2_Seats.py", "Seats in a district",
          "Every new seat of one district: mandals, reservation odds, population and past vote share."),
-        (go[2], "pages/3_District.py", "How stable are the lines",
+        (go[4], "pages/3_District.py", "How stable are the lines",
          "Which mandals stay whole, which share a seat, SC/ST seat ranges across all maps.")):
     with col.container(border=True, key=f"card_go_{page[6:8]}"):
         st.page_link(page, label=title, icon=":material/arrow_forward:")
@@ -77,7 +83,7 @@ if len(alloc):
     show["district_name"] = show["district_name"].replace({"Ntr": "NTR", "Y.s.r. Kadapa": "Y.S.R. Kadapa"})
     if "feasibility" in show:
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
-                                                       "RED": "Cannot meet ±10%"}).fillna(show["feasibility"])
+                                                       "RED": "Outside ±10% of the state average"}).fillna(show["feasibility"])
     st.dataframe(show, hide_index=True, width="stretch", column_config={
         "district_name": "District", "population": st.column_config.NumberColumn("Population", format="localized"),
         "seats_ac": "Assembly seats",
@@ -117,7 +123,8 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
                 "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
                 "expansion_factor": "Seat expansion factor", "ac_total_rule": "Assembly total rule",
                 "pc_continuity_2008": "Keep 2008 Lok Sabha cores", "pc_district_preference": "Lok Sabha seats inside a district",
-                "krishna_banks": "Krishna banks (benchmark check)", "set_member_share": "Mandal-set membership share",
+                "krishna_banks": "Krishna banks (benchmark check)", "district_allocation": "Seats per district method",
+                "ac_within_district": "Assembly seat inside one district", "lowest_unit": "Smallest unit never split", "set_member_share": "Mandal-set membership share",
                 "mandal_name_aliases": "Newer mandal names → 2011 mandals", "women_share": "Women's reservation share",
                 "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
                 "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":

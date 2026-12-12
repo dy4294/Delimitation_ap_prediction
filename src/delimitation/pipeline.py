@@ -666,7 +666,12 @@ def run_stage(stage: str, scenario_id: str, sample: bool = False,
         run.add_input(src, rows=len(df))
         STAGES[stage](cfg, scenario, run, df)
     if refresh:
-        refresh_duckdb(data_dir)          # single writer, after the run
+        try:
+            refresh_duckdb(data_dir)      # single writer, after the run
+        except Exception as e:            # e.g. the database is busy: the run itself is saved and complete
+            print(f"Run saved, but the dashboard views were not refreshed ({type(e).__name__}: {e}).\n"
+                  "Close the dashboard and run:  .venv/bin/python -m delimitation.pipeline --refresh-only",
+                  file=sys.stderr)
     return run.folder
 
 

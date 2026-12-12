@@ -8,6 +8,8 @@ The SQL is plain enough to run on SQLite too (tests use SQLite with attached `go
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -65,14 +67,14 @@ class DashboardData:
         db_path = Path(db_path)
         if not db_path.exists():
             raise FileNotFoundError(f"{db_path} not found. Run a pipeline stage or `delim --refresh-only` first.")
-        con = duckdb.connect(str(db_path), read_only=True)      # the dashboard never writes
-
         def query(sql: str, params: tuple = ()) -> pd.DataFrame:
-            cur = con.cursor()            # one cursor per call: two browser tabs re-running at once must not collide
+            # a short read-only connection per query: never holds the file open, so `delim` can refresh the views
+            # while the dashboard runs, and two browser tabs re-running at once never share a connection
+            con = duckdb.connect(str(db_path), read_only=True)
             try:
-                return cur.execute(sql, list(params)).df()
+                return con.execute(sql, list(params)).df()
             finally:
-                cur.close()
+                con.close()
 
         names = query("SELECT table_schema || '.' || table_name AS t FROM information_schema.tables")["t"]
         return cls(query, set(names))
@@ -621,8 +623,9 @@ def pc_place_names(pc_of: dict, nodes: pd.DataFrame, node_seat: pd.DataFrame, pc
     ac_by = (n.dropna(subset=["pc", "ac_2008_no"]).groupby(["ac_2008_no", "pc"])["total_population"].sum()
              .reset_index().sort_values("total_population", ascending=False).drop_duplicates("ac_2008_no"))
     home = dict(zip(ac_by["ac_2008_no"].astype(int), ac_by["pc"].astype(int)))
+    key = lambda x: re.sub(r"[^a-z]", "", str(x).lower())[:8]       # 'Anakapalli' ~ 'Anakapalle'; not 'Narasannapeta'
     for nm in sorted(set(pname.values())):
-        towns = [a for a, t in acn.items() if t.lower().startswith(nm.lower()[:6]) and a in home]
+        towns = [a for a, t in acn.items() if key(t) == key(nm) and a in home]
         if not towns:
             continue
         votes = {}

@@ -10,10 +10,10 @@ state: "Andhra Pradesh"
 rules:
   seats_ls_current:   {value: 25,   status: CONFIRMED, source: "Current allocation (1971-census freeze)"}
   seats_ac_current:   {value: 175,  status: CONFIRMED, source: "AP Legislative Assembly"}
-  expansion_factor:   {value: 1.5,  status: PENDING,   source: "Delimitation (Second) Bill 2026 s.10 (+50% Lok Sabha and Assembly seats); the Constitution (132nd Amendment) Bill 2026 raises the caps (850 Lok Sabha, 650 Assembly). Passed Lok Sabha 1 Dec and Rajya Sabha 3 Dec 2026; ratification by half the states, assent and notification pending"}
+  expansion_factor:   {value: 1.5,  status: PENDING,   source: "Delimitation (Second) Bill 2026 s.10 (+50% Lok Sabha and Assembly seats); the Constitution (132nd Amendment) Bill 2026 raises the caps (850 Lok Sabha, 650 Assembly). Passed Lok Sabha 1 Dec and Rajya Sabha 3 Dec 2026; the amendment reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec); presidential assent, Act notification and Commission constitution pending"}
   ac_total_rule:      {value: nearest_multiple_of_ls, status: ASSUMED, source: "Delimitation (Second) Bill 2026 s.8 first proviso: a state's Assembly seats must be an integral multiple of its Lok Sabha seats (PRS bill summary). AP: 175 x 1.5 = 262.5 -> nearest multiple of 38 = 266 (7 per Lok Sabha seat). 'as_is' = 263 (scenario alt_263)"}
-  rounding:           {value: half_up, status: ASSUMED, source: "LS 25 -> 38 (37.5 rounded up) implies half-up; confirm in Act text"}
-  census_base:        {value: 2011, status: ASSUMED,   source: "Latest published census at Commission constitution; 2027 if published first"}
+  rounding:           {value: half_up, status: ASSUMED, source: "The Bill is silent on fractions; half-up is assumed for both Lok Sabha (37.5 -> 38) and Assembly totals. 37 Lok Sabha seats is also arguable"}
+  census_base:        {value: 2011, status: ASSUMED,   source: "Delimitation (Second) Bill s.2(e): latest census published as on the Act's commencement; Census 2027 (reference date 1 Mar 2027) cannot be published before then, so 2011 is near-certain; Parliament may specify otherwise"}
   district_map:       {value: 28,   status: ASSUMED,   source: "28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025; Census 2027 froze administrative boundaries on 31 Dec 2025). The Commission may use another base; 2011 figures re-tabulated onto today's districts"}
   tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 Commission Guidelines: +/-10% of the DISTRICT average; this model applies it to the STATE average (stricter for most districts; open item)"}
   ac_per_pc_allowed:  {value: [6, 7], status: ASSUMED, source: "Sizes allowed when the Assembly total is not a multiple (263 / 38 = 6.92); with 266 every Lok Sabha seat has 7"}
@@ -25,17 +25,20 @@ rules:
   results_qa_ls_segment_max_gap: {value: 0.20, status: ASSUMED, source: "Lok Sabha booths of an assembly segment are used only if, for parties contesting nearly everywhere in both elections, their share is within 20 points of the same year's official Assembly result (split-ticket voting stays well inside it)"}
   seat_vote_weights:  {value: adults_18plus_est, status: ASSUMED, source: "Votes of a mandal split between seats are shared by estimated 18+ population (closest census proxy for electors, golden rule 2); exact booth-level crosswalk is T4.1"}
   pc_continuity_2008: {value: 1.0, status: ASSUMED, source: "Practice, not law: new Lok Sabha seats keep the cores of the 2008 seats where possible (links across a 2008 Lok Sabha line cost this much extra; ties go to the fewest 2008 seats mixed). No 2008 AP Lok Sabha seat crossed the Krishna, so this also stops river-crossing seats without a reason. 0 = off"}
-  pc_district_preference: {value: 1.0, status: ASSUMED, source: "2008 Delimitation Commission practice (not in s.9 of the Act, which only requires whole ACs): a PC is, as far as practicable, inside one district. Links across a district line cost this much extra in the random spanning trees, and cuts with the fewest districts are taken (0 = ignore districts)"}
+  pc_district_preference: {value: 1.0, status: ASSUMED, source: "Observed 2008 tendency, not a written guideline (the Act and the 2008 Guidelines only require whole ACs in a PC): a PC is, as far as practicable, inside one district. Links across a district line cost this much extra in the random spanning trees, and cuts with the fewest districts are taken (0 = ignore districts)"}
   pc_tolerance:       {value: 0.10, status: ASSUMED, source: "T3.3: each PC within +/-10% of the state PC quota (population / 38), as for ACs; PCs are whole, contiguous groups of ACs and may cross district lines (as in 2008)"}
   krishna_banks:      {value: {north: [NTR, Krishna, Eluru, West Godavari, East Godavari, Dr. B.R. Ambedkar Konaseema, Kakinada, Polavaram, Alluri Sitharama Raju, Anakapalli, Visakhapatnam, Vizianagaram, Parvathipuram Manyam, Srikakulam], south: [Guntur, Palnadu, Bapatla, Prakasam, Markapuram, Sri Potti Sriramulu Nellore, Kurnool, Nandyal, Ananthapuramu, Sri Sathya Sai, Y.S.R. Kadapa, Annamayya, Chittoor, Tirupati]}, status: ASSUMED, source: "F16 benchmark check: a Lok Sabha seat with Assembly seats in districts on both banks crosses the Krishna (none did in 2008). District-level test on today's 28 districts; Krishna district's Diviseema counts as north"}
   set_member_share:   {value: 0.10, status: ASSUMED, source: "A mandal is part of a seat's mandal set if >= 10% of its people are in the seat or it gives >= 10% of the seat's people (same rule as the Seat explorer sets; used by the F16 benchmark)"}
   mandal_name_aliases: {value: {"Polavaram/Nellipaka": "Bhadrachalam"}, status: ASSUMED, source: "F16 benchmark: mandals created after 2011 named in a reference plan -> the 2011 mandal holding their villages (Nellipaka = Bhadrachalam rural villages transferred in 2014)"}
-  min_seats_per_district: {value: 1, status: ASSUMED, source: "Each district gets at least one AC"}
-  reservation_order:  {value: ST_first, status: ASSUMED, source: "Modelling choice; Act silent on order"}
+  min_seats_per_district: {value: 1, status: ASSUMED, source: "Model safeguard (each district gets at least one AC); not in the Act or the 2008 Guidelines; no effect for AP"}
+  district_allocation: {value: largest_remainder, status: ASSUMED, source: "Model shares Assembly seats among districts by largest remainder (Hamilton). The 2008 Guidelines (V(ii)) rounded each district half-up and then adjusted; results can differ for districts with leftovers near 0.5"}
+  ac_within_district: {value: true, status: ASSUMED, source: "2008 Guidelines V(i): an AC is not ordinarily to cross a district boundary; the simulator never lets it"}
+  lowest_unit:        {value: revenue_village, status: ASSUMED, source: "2008 Guidelines: villages (and urban wards) are never split; the simulator moves whole villages / wards only"}
+  reservation_order:  {value: ST_first, status: ASSUMED, source: "2008 Guidelines VII(iii)-(iv): ST seats first (highest ST share), then SC seats by district (highest SC share)"}
   sc_district_spread: {value: true, status: ASSUMED, source: "2002 Act practice: SC seats spread across the state"}
-  women_share:        {value: 0.3333, status: PENDING, source: "106th Amendment 2023, triggered by first delimitation under 132nd Amendment"}
+  women_share:        {value: 0.3333, status: PENDING, source: "Art 334A as amended by the 132nd Amendment; Delimitation (Second) Bill s.8(c), s.9(1)(e), s.10: one-third of seats incl. SC/ST seats, with immediate effect, named and rotated as the Commission deems fit. Selection method unknown, so no seat is named; counts rounded half-up within each category (assumption)"}
   pc_reservation_order: {value: ST_first, status: ASSUMED, source: "T3.5: same order as ACs; PCs reserved on the PC's own SC / ST share"}
-  pc_sc_district_spread: {value: false, status: ASSUMED, source: "T3.5: PCs cross district lines, so SC PCs are the highest-SC-share PCs statewide (2008 practice); no district cap"}
+  pc_sc_district_spread: {value: false, status: ASSUMED, source: "T3.5: SC PCs are the highest-SC-share PCs statewide with no spread. Departs from s.9(1)(c) (SC constituencies distributed in different parts of the State): treat PC SC results as indicative"}
   reservation_population_base: {value: census_graph_nodes, status: ASSUMED, source: "T3.5: SC / ST shares from the same 2011 census units as the map (present-day AP incl. the 2014 Khammam transfer): SC 17.08%, ST 5.53% -> 45 SC, 15 ST ACs"}
   # T1.1 village census: which parts of 2011 Khammam district are in today's AP (census codes, 2011)
   khammam_transfer_2014:
@@ -135,7 +138,8 @@ party_columns: [TDP, YSRCP, JSP, BJP, INC]
 
 # Dashboard display (no effect on any result). Vote-share colours: one neutral sequential scale for whichever party
 # is selected (white = 0%, darkest = top_share or more).
-# Neutrality (golden rule 8): no party is pre-selected; pages open on the new seats and the user picks a party.
+# Neutrality (golden rule 8): every party uses the same colours; the default party below is the owner's choice for
+# this internal tool (see the decision note), not a recommendation.
 dashboard:
   # Owner's decision (Ram, 2026-12-11): the map opens on YSRCP's mandal-level majority record in the Assembly
   # elections (2014, 2019, 2024). Any party can be picked; every party uses the same colours.
@@ -190,7 +194,7 @@ results_valid_from:
   pc_grouping: "0.21.0"
   reservation: "0.21.0"
 
-# Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation Act 2002 s.9(1)(a);
+# Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation (Second) Bill 2026 s.9(1)(a), carrying over Delimitation Act 2002 s.9;
 # 2008 Guidelines and Methodology). Every simulated map already meets: district lines, contiguity, villages never
 # split, +/-10% population. These weights favour maps that also keep mandals whole, are compact and are balanced.
 # status: ASSUMED (team review 2026-12-11). Each amount below HALVES a map's weight:
