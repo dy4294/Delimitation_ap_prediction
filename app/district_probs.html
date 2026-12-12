@@ -139,7 +139,7 @@ body.present aside{max-height:620px;overflow:auto;font-size:15px}
 @media(max-width:600px){.qbadge{margin:4px 0 0!important;display:table}}
 details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.notes>summary::-webkit-details-marker{display:none}details.notes>summary h3{display:inline;margin:0}details.notes>summary:after{content:"▾ show";font-size:12px;color:#1d4ed8;font-weight:600;margin-left:auto}details.notes[open]>summary:after{content:"▴ hide"}details.notes[open]>summary{margin-bottom:8px}
 body.present details.notes{display:none}
-.legend span{white-space:nowrap}
+.legend span{white-space:nowrap}.legend span.muted{white-space:normal}
 .hero{box-shadow:inset 0 -4px 0 #16a34a}
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
 @media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
@@ -215,7 +215,7 @@ const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=(x,d=0)=>x==null?"–":(x<.005&&x>0?"<1%":(x*100).toFixed(d)+"%");
-const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"")+(x*100).toFixed(1)+"%");
+const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"−")+Math.abs(x*100).toFixed(1)+"%");
 const M=D.mandals,A=D.acs,P=D.pcs,DI=Object.fromEntries(D.dists.map(d=>[d.c,d]));
 const DNFIX={"Ntr":"NTR","Y.s.r. Kadapa":"Y.S.R. Kadapa","Y.s.r.":"Y.S.R."};const dn=c=>{const v=D.dn[c]||c;return DNFIX[v]||v};
 const want=(U.district||"").toLowerCase();
@@ -348,7 +348,7 @@ function deep(hex){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=
 function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pcs=new Set(d.acs.map(a=>A[a].pc));
   const wholeTop=(d.cw||[]).slice().sort((a,b)=>b[1]-a[1])[0];
   $("eyebrow").textContent=`Seat options & Lok Sabha · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
-  $("title").textContent=`${d.n}: ${d.seats} Assembly seats — `+(d.seats<PCSIZE?`${d.seats} of the ${PCSIZE} a Lok Sabha seat needs`:`enough for ${Math.floor(d.seats/PCSIZE)} Lok Sabha seat${Math.floor(d.seats/PCSIZE)===1?"":"s"}${d.seats%PCSIZE?` plus ${d.seats%PCSIZE} Assembly seat${d.seats%PCSIZE===1?"":"s"}`:""}`);
+  $("title").textContent=`${d.n}: ${d.seats} Assembly seats — `+(d.seats<PCSIZE?`${d.seats} of the ${PCSIZE} a Lok Sabha seat needs`:`room for at most ${Math.floor(d.seats/PCSIZE)} whole Lok Sabha seat${Math.floor(d.seats/PCSIZE)===1?"":"s"}${d.seats%PCSIZE?` plus ${d.seats%PCSIZE} Assembly seat${d.seats%PCSIZE===1?"":"s"}`:""}`);
   const kk=Math.floor(d.seats/PCSIZE),whole=Math.floor(d.wac),frac=d.wac-whole;
   const why=d.seats>whole?`the leftover ${frac.toFixed(2)} ranked high enough statewide to win one more seat`:(d.seats===whole&&frac>=.5?`the leftover ${frac.toFixed(2)} was not high enough statewide to win one more (seats are shared by largest remainder, not by rounding)`:`the leftover ${frac.toFixed(2)} is too small for another seat`);
   const avg=d.pop/d.seats,dv=avg/D.idealac-1,dv1=d.pop/(d.seats+1)/D.idealac-1;
@@ -371,9 +371,9 @@ function seatsSection(){const list=seatList().filter(a=>!S.only||a===S.only);
   $("shr").textContent=Math.round(U.share*100)+"%";
   $("seats").innerHTML=list.map(a=>{const s=A[a],sets=setsOf(a),all=s.sets,sum=all.reduce((x,y)=>x+(y.p||0),0),top=all[0];
     const cards=sets.map(x=>{const cs=codesOf(x),on=S.set&&S.set.a===a&&S.set.o===x.o;
-      const names=cs.map(y=>esc(mname(y.c))+(y.part?` <span class="muted">(part${x.ps[y.c]!=null?" "+Math.round(x.ps[y.c]*100)+"%":""})</span>`:"")).join(", ");
+      const names=cs.map(y=>esc(mname(y.c))+(y.part?` <span class="muted">· part${x.ps[y.c]!=null?" "+Math.round(x.ps[y.c]*100)+"%":""}</span>`:"")).join(", ");
       const isShown=x.codes===s.set,gap=Math.abs((x.p||0)-(x.pr||0))>.2;
-      return`<button class="setcard${on?" on":""}" data-a="${a}" data-o="${x.o}" aria-label="Set ${x.o}: ${pct(x.p)} weighted chance${x.sc>=RS.cut[0]?", SC":x.st>=RS.cut[0]?", ST":""}"><div class="top"><b>Set ${x.o}${setResTag(x)}${isShown?' <span class="tag GEN" style="margin-left:4px">shown map</span>':""}</b><span class="pct" title="Weighted share of simulated maps (not a forecast)">${pct(x.p)}</span></div>
+      return`<button class="setcard${on?" on":""}" data-a="${a}" data-o="${x.o}" aria-label="Set ${x.o}: ${pct(x.p)} weighted chance${x.sc>=RS.cut[0]?", SC":x.st>=RS.cut[0]?", ST":""}"><div class="top"><b>Set ${x.o}${setResTag(x)}${isShown?' <span class="tag GEN" style="margin-left:4px" title="This set is the one on the shown map">on map</span>':""}</b><span class="pct" title="Weighted share of simulated maps (not a forecast)">${pct(x.p)}</span></div>
         ${mini(s.dc,cs,s.col)}<div class="meta"><span title="Unweighted: maps with exactly this set">${x.maps} of ${D.nmaps} maps${gap?` <b class="hi" title="The weighted chance and the plain map count differ a lot: these maps score differently on the guidelines">= ${pct(x.pr)} unweighted</b>`:" (unweighted)"}</span><span>${cs.length} mandal${cs.length===1?"":"s"}</span>${x.pop?`<span title="Average over the maps with this set">${fmt(x.pop)} people (avg)</span><span class="${Math.abs(x.dev||0)>.07?"hi":""}">${sgn(x.dev)} vs state avg</span>`:""}</div>
         <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div><div class="ms">${names}</div></button>`}).join("");
     const hidden=all.length-sets.length,rest=1-sum;
