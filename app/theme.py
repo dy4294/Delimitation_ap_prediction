@@ -148,6 +148,11 @@ div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {
 
 /* segmented controls never overflow their column: buttons wrap to a second line instead */
 @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
+/* scrolling side panels: a soft fade shows there is more below */
+div.st-key-card_panel { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+/* compact page header: eyebrow and status pills on one line, level with the scenario picker */
+.ta-compact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding-bottom: 10px; }
 /* project components */
 .ta-stabhead { background: linear-gradient(135deg,#0a1a40 0%,#0f2d6e 60%,#1a45a3 100%); box-shadow: inset 0 -4px 0 #16a34a;
   border-radius: 16px; padding: 16px 22px 18px; margin: 4px 0 10px; }

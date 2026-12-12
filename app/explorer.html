@@ -189,6 +189,7 @@ details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:ce
 @media(max-width:640px){.kpis .kpi:nth-child(n+3){display:none}.hero .sub{display:none}}
 .chance{display:inline-block;width:46px;height:6px;border-radius:3px;background:#e4e7ec;margin-right:6px;vertical-align:1px;overflow:hidden}.chance i{display:block;height:100%;background:#1d4ed8}
 .legend .muted{white-space:normal}
+aside.card{-webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
 </style></head>
 <body>
 <div id="app">
@@ -219,7 +220,7 @@ details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:ce
     <div class="fld sec2"><label id="resLbl">Highlight</label><div class="seg" id="resSeg" role="group" aria-labelledby="resLbl"><button data-r="">All</button><button data-r="SC">SC</button><button data-r="ST">ST</button></div></div>
     <div class="fld sec2" id="yearFld"><label>Year</label><div class="seg" id="yearSeg"></div></div>
     <div class="fld sec2" id="partyFld"><label for="party">Party (past results)</label><select class="sel" id="party"></select></div>
-    <div class="fld sec2" id="elFld"><label>Election</label><div class="seg" id="elSeg"></div></div>
+    <div class="fld sec2" id="elFld"><label>Past results from</label><div class="seg" id="elSeg"></div></div>
     <button class="fbtn" id="fbtn" aria-expanded="false">More filters ▾</button>
   </div>
 
@@ -449,8 +450,8 @@ function head(){
   let t,sub,k;
   if(S.dist&&!S.pc&&!S.ac){const d=DI[S.dist];const whole=d.inside.length,touch=d.pcs.length;
     t=`${d.full} district — how its Lok Sabha and Assembly seats could be formed`;
-    sub=`${d.acs.length} Assembly seats; its people are worth ${d.worth.toFixed(2)} Lok Sabha seats. Click a Lok Sabha segment or Assembly seat to go deeper.`;
-    k=[[d.acs.length,"Assembly seats"],[d.worth.toFixed(2),"Lok Sabha seats' worth of people"],[`${whole} + ${touch-whole}`,"Lok Sabha seats: wholly inside + shared"],
+    sub=`${d.acs.length} Assembly seats; by population about ${d.worth.toFixed(1)} Lok Sabha seats. Click a Lok Sabha segment or Assembly seat to go deeper.`;
+    k=[[d.acs.length,"Assembly seats"],[d.worth.toFixed(1),"Lok Sabha seats, by population"],[`${whole} + ${touch-whole}`,"Lok Sabha seats: wholly inside + shared"],
        [d.mps!=null?d.mps.toFixed(1):"—","mandals per Assembly seat (avg)"],[d.kw[0]!=null?`${Math.round(d.kw[0])} of ${d.mandals}`:"—","mandals kept whole (avg across maps)"]];
   }else if(S.ac){const a=D.acs[S.ac],s=curSet(),n=a.sets.length,top=a.sets[0];
     t=`${a.n} — what could make this Assembly seat`;
@@ -468,8 +469,8 @@ function head(){
        [yk(cv),`${plab()} ${YRS[YRS.length-1]} on its area · ${cv.slice(0,-1).map(x=>`${x.y}: ${x.v==null?"—":pct(x.v)}`).join(", ")}`,"g"]];
   }else{t=`Seat explorer: ${D.pcs.length} Lok Sabha and ${D.nac} Assembly seats, mandal by mandal`;
     sub=`Pick a Lok Sabha or Assembly seat to see every mandal or set of mandals it could be made of across ${D.nmaps} simulated legal maps, with past results for the party you pick (now: ${esc(plab())}).`;
-    k=[[`${D.cur_pc} → ${D.pcs.length}`,"Lok Sabha seats"],[`${D.cur_ac} → ${D.nac}`,"Assembly seats"],
-       [(D.pc_sc+D.pc_st)>0?`${D.pc_sc} SC · ${D.pc_st} ST`:"—",(D.pc_sc+D.pc_st)>0?`Lok Sabha reserved · ${D.ac_sc} SC, ${D.ac_st} ST Assembly`:`Lok Sabha reserved: step not run yet · ${D.ac_sc} SC, ${D.ac_st} ST Assembly`,""],
+    k=[[`${D.cur_pc} → ${D.pcs.length}`,"Lok Sabha seats"],[`${D.cur_ac} → ${D.nac}`,`Assembly seats · ${D.ac_sc} SC · ${D.ac_st} ST reserved`],
+       [(D.pc_sc+D.pc_st)>0?`${D.pc_sc} SC · ${D.pc_st} ST`:"—",(D.pc_sc+D.pc_st)>0?"Lok Sabha seats reserved":"Lok Sabha seats reserved (step not run yet)",""],
        [`${D.one_dist} of ${D.pcs.length}`,"Lok Sabha seats inside one district"],[fmt(D.idealpc),"average Lok Sabha seat (people)"]];}
   $("title").textContent=t;$("sub").innerHTML=sub;
   $("kpis").innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c||""}"><b class="num">${b}</b><span>${s}</span></div>`).join("");

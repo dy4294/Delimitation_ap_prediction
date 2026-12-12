@@ -46,16 +46,16 @@ with st.container(border=True, key="card_rules"):
     rs = rule_status_table(cfg)
     rs["status"] = rs["status"].str.title()
     nice = {"rounding": "Seat rounding", "census_base": "Census base", "district_map": "Districts",
-            "tolerance": "Seat size tolerance", "ac_per_pc_allowed": "ACs per PC allowed",
+            "tolerance": "Assembly seat size limit", "ac_per_pc_allowed": "Assembly seats per Lok Sabha seat",
             "mandal_surcharge": "Penalty for splitting a mandal", "booth_to_mandal": "Booth → mandal matching",
             "results_qa_max_share_diff": "Results QA: max share difference",
             "results_qa_contested_share": "Results QA: contested share",
             "results_qa_other_share_for_missing_party": "Results QA: 'other' share for a missing party",
             "results_qa_ls_segment_max_gap": "Results QA: Lok Sabha segment gap",
-            "seat_vote_weights": "Vote weights on new seats", "pc_tolerance": "PC size tolerance",
-            "min_seats_per_district": "Min. seats per district", "reservation_order": "Reservation order (ACs)",
+            "seat_vote_weights": "Vote weights on new seats", "pc_tolerance": "Lok Sabha seat size limit",
+            "min_seats_per_district": "Min. seats per district", "reservation_order": "Reservation order (Assembly)",
             "sc_district_spread": "Spread SC seats across districts", "pc_reservation_order":
-            "Reservation order (PCs)", "pc_sc_district_spread": "Spread SC PCs across districts",
+            "Reservation order (Lok Sabha)", "pc_sc_district_spread": "Spread SC Lok Sabha seats across districts",
             "reservation_population_base": "Reservation population base",
             "khammam_transfer_districts": "Khammam transfer: districts", "adult_18plus_method":
             "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
@@ -110,7 +110,7 @@ with st.container(border=True, key="card_rules"):
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
     _tech = rs["rule"].str.startswith(("results_qa_", "plan_", "pc_continuity", "pc_district_preference")) | \
         rs["rule"].isin(["set_member_share", "mandal_name_aliases", "mandal_surcharge", "seat_vote_weights",
-                         "booth_to_mandal"])
+                         "booth_to_mandal"]) | rs["value"].astype(str).str.fullmatch(r"\d+ items")
     rs_tech, rs = rs[_tech].copy(), rs[~_tech].copy()
     rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
     _order = {"Confirmed": 0, "Pending": 1, "Assumed": 2}
@@ -125,7 +125,7 @@ with st.container(border=True, key="card_rules"):
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
     st.caption("Pending = passed but not in force; Assumed = our working assumption until the Act or Commission "
                "says otherwise.")
-    with st.expander(f"Model tuning (technical, {len(rs_tech)} settings)"):
+    with st.expander(f"Model tuning and data lists (technical, {len(rs_tech)} settings)"):
         rs_tech["rule"] = rs_tech["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
         st.dataframe(rs_tech[["rule", "value", "status"]], hide_index=True, width="stretch",
                      height=(len(rs_tech) + 1) * 35 + 3,
