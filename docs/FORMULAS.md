@@ -207,3 +207,6 @@ each is a group of mandals numbered north to south, lettered A, B, C… by their
 2, 3, 4 · Seat B: 1, 5–7". Membership uses the same 10% rule as elsewhere (`set_member_share`); a split mandal shows as
 "part of" in each seat it touches. A set's percentage is the share of the district's maps with that split, weighted
 towards whole mandals, compact and balanced seats (`sop_weighting`); seats that differ from Set 1 are highlighted.
+Each set also keeps `example_map`, its highest-weighted map. Clicking a mandal zooms the map to its villages, coloured
+by their seat on that example map, so a split mandal shows which villages go where. The page loads one district at a
+time so village names can be drawn.

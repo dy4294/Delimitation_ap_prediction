@@ -260,3 +260,5 @@ def test_district_sets_group_identical_divisions():
     assert list(ds["maps"]) == [2, 1] and ds["p"].sum() == pytest.approx(1) and ds["n_sets"].iloc[0] == 2
     first = json.loads(ds.iloc[0]["seats"])
     assert [s["codes"] for s in first] == ["a;b", "c;d"] and first[0]["pop"] == 200
+    assert ds["example_map"].iloc[1] == 2 and ds["example_map"].iloc[0] in (0, 1)   # a map that has the set
+    assert [s["ac"] for s in first] == ["D-01", "D-02"]                              # its seat ids, for village colours
