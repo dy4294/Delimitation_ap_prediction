@@ -241,3 +241,22 @@ def test_pc_odds_follow_the_seat_by_its_people_when_nodes_are_given():
     cat = pd.DataFrame({"map_no": [0, 0, 1, 1, 2, 2], "ac_id": ["D-01", "D-02"] * 3, "pc_no": [1, 2, 2, 1, 1, 1]})
     mo, _ = M.pc_mandal_odds(pred, tr, am, cat, assign=assign, nodes=nodes)
     assert mo[(mo.pc_no == 1) & (mo.mandal_code == "A")]["p"].iloc[0] == 1.0
+
+
+def test_district_sets_group_identical_divisions():
+    """F19: the same division of a district's mandals on two maps is one set; seats are unnamed mandal groups."""
+    import json
+
+    from delimitation.mandals import district_sets
+    rows = []
+    for m, split in ((0, ("a", "b")), (1, ("a", "b")), (2, ("a", "c"))):   # map 2 puts c with a
+        g1 = split
+        g2 = tuple(x for x in "abcd" if x not in g1)
+        for seat, ms in (("D-01", g1), ("D-02", g2)):
+            for c in ms:
+                rows.append({"map_no": m, "district_code": "D", "ac_id": seat, "mandal_code": c, "population": 100,
+                             "share_of_mandal": 1.0})
+    ds = district_sets(pd.DataFrame(rows))
+    assert list(ds["maps"]) == [2, 1] and ds["p"].sum() == pytest.approx(1) and ds["n_sets"].iloc[0] == 2
+    first = json.loads(ds.iloc[0]["seats"])
+    assert [s["codes"] for s in first] == ["a;b", "c;d"] and first[0]["pop"] == 200

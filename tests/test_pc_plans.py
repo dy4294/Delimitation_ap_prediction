@@ -34,3 +34,12 @@ def test_summary_counts_balance_and_pairings():
     assert plan_balance((("A", 5, "B", 2), ("B", 3, "C", 4)), acs, {"A": 600.0, "B": 500.0, "C": 400.0}) > 0.05
     d = r["district"].set_index("district_code")
     assert d.loc["B", "shared"] == "3:C;2:A" and d.loc["B", "p"] == pytest.approx(1)
+
+
+def test_big_district_can_share_more_than_one_seat_worth():
+    """A district may give leftover + 14 (two whole seats' worth) to shared seats when that is the only way."""
+    acs = {"A": 3, "B": 18, "C": 4, "D": 3}               # 28 ACs = 4 seats; B must feed A, C and D
+    adj = {"A": {"B"}, "B": {"A", "C", "D"}, "C": {"B"}, "D": {"B"}}
+    fewest, plans, _ = enumerate_plans(acs, adj)
+    assert fewest == 3 and len(plans) >= 1
+    assert all(sum(a for d1, a, d2, b in p if d1 == "B") + sum(b for d1, a, d2, b in p if d2 == "B") == 11 for p in plans)

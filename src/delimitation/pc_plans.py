@@ -39,8 +39,9 @@ def enumerate_plans(acs: dict[str, int], adj: dict[str, set[str]], size: int = 7
                     limit: int = 200_000, extra: bool = True) -> tuple[int | None, list[tuple], bool]:
     """All plans with the fewest shared PCs.
 
-    acs: district -> number of ACs; adj: district -> neighbours. extra: a district may give its leftover plus one
-    more PC's worth to shared seats (False: leftover only). Returns (fewest shared PCs, plans, capped) where a plan is
+    acs: district -> number of ACs; adj: district -> neighbours. extra: a district may give its leftover plus any
+    number of whole PCs' worth to shared seats (exhaustive); False: only what is left over after the ACs it already
+    received (faster, can miss plans). Returns (fewest shared PCs, plans, capped) where a plan is
     a sorted tuple of shared PCs (d1, a1, d2, a2) with d1 < d2 and a1 + a2 = size; whole PCs follow from acs.
     (None, [], False) when no plan exists.
 
@@ -56,7 +57,8 @@ def enumerate_plans(acs: dict[str, int], adj: dict[str, set[str]], size: int = 7
     def options(d: str, rest: int) -> list[list[tuple[str, int]]]:
         """New shared PCs district d can open with later neighbours: lists of (neighbour, ACs from d) whose total
         leaves a multiple of `size` (leftover, or leftover + size when `extra`)."""
-        targets = {rest % size} | ({rest % size + size} if extra and rest % size + size <= rest else set())
+        # leftover only, or (extra) leftover + any number of whole seats' worth that the district still has
+        targets = {rest % size + k * size for k in range(rest // size + 1)} if extra else {rest % size}
         top = max(targets)
         nb = later[d]
         out: list[list[tuple[str, int]]] = []

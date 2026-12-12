@@ -196,3 +196,14 @@ reproduces its figures exactly: 19 two-district seats, 1,008 plans, 420 within �
 (Anakapalli + Kakinada, Chittoor + Tirupati, East + West Godavari, Eluru + Krishna). The page also shows each
 district's options across the plans and the best-balanced plan, next to how our simulated maps group the same
 districts (they keep 2008 cores and allow 3 districts, so they share more seats).
+
+
+## District sets (F19, 2026-12-12) in plain words
+
+The District sets page shows whole divisions of a district instead of seat-by-seat chances. On every simulated map a
+district's mandals are split among its Assembly seats; maps with exactly the same split form one *set*
+(`mandals.district_sets`, written by the mandals stage as `district_sets`, top 20 per district). Seats are not named:
+each is a group of mandals numbered north to south, lettered A, B, C… by their lowest number, e.g. "Set 1 · Seat A:
+2, 3, 4 · Seat B: 1, 5–7". Membership uses the same 10% rule as elsewhere (`set_member_share`); a split mandal shows as
+"part of" in each seat it touches. A set's percentage is the share of the district's maps with that split, weighted
+towards whole mandals, compact and balanced seats (`sop_weighting`); seats that differ from Set 1 are highlighted.

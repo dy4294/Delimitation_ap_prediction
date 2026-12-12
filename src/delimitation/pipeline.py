@@ -506,6 +506,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
                        ignore_index=True).drop_duplicates(["ac_id", "option"])
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
+    run.write_table("district_sets", M.district_sets(am, weights, share).assign(scenario_id=sid))   # F19
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
     pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
     run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
@@ -587,9 +588,15 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
             m0 = cat_full[cat_full["map_no"] == cat_full["map_no"].min()]
             acs_d = m0.groupby("district_code").size().astype(int).to_dict()
             pop_d = nodes.assign(dc=nodes["district_code"].map(lgd)).groupby("dc")["total_population"].sum().to_dict()
-            size = max(1, len(m0) // max(1, m0["pc_no"].nunique()))
+            n_pc_ = max(1, m0["pc_no"].nunique())
+            size = max(1, len(m0) // n_pc_)
+            if len(m0) % n_pc_:                 # e.g. alt_263: Lok Sabha seats of 6 and 7 - not counted (yet)
+                run.write_table("pc_plans_summary", pd.DataFrame([{
+                    "fewest_shared": None, "plans": 0, "capped": False, "scenario_id": sid,
+                    "reason": f"{len(m0)} Assembly seats are not a multiple of {n_pc_} Lok Sabha seats"}]))
+                return
             plan = summarise({k: v for k, v in acs_d.items()}, {k: float(pop_d.get(k, 0)) for k in acs_d}, adj, size,
-                             int(cfg.rule("plan_limit")), float(scenario.get("tolerance", cfg.rule("tolerance"))),
+                             int(cfg.rule("plan_limit")), float(cfg.rule("pc_tolerance")),
                              float(cfg.rule("plan_tight")), bool(cfg.rule("plan_extra")))
             per_map = cat_full.groupby(["map_no", "pc_no"])["district_code"].nunique()
             shared = (per_map > 1).groupby("map_no").sum()

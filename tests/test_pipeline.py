@@ -210,6 +210,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     assert dpp.groupby("district_code")["p"].sum().round(6).eq(1).all() and dpp["district_code"].nunique() == len(d28)
     pps = pd.read_parquet(folder / "pc_plans_summary.parquet").iloc[0]                    # F18
     assert pps["plans"] >= 1 and 0 <= pps["fewest_shared"] <= 38
+    dsets = pd.read_parquet(folder / "district_sets.parquet")                              # F19
+    assert dsets.groupby("district_code")["p"].sum().le(1.0001).all() and dsets["district_code"].nunique() == len(d28)
     dpc = pd.read_parquet(folder / "district_pc_counts.parquet")
     assert dpc.groupby(["district_code", "kind"])["p"].sum().round(6).eq(1).all()
     ps = pd.read_parquet(folder / "predicted_seats.parquet")

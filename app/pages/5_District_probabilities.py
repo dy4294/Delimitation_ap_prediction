@@ -230,6 +230,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
     plans = {}
     if D.has("pc_plans_summary"):
         ps_ = D.table("pc_plans_summary", scenario)
+        if len(ps_) and pd.isna(ps_.iloc[0].get("fewest_shared")) and "reason" in ps_:
+            plans["why"] = str(ps_.iloc[0].get("reason") or "")
         if len(ps_) and pd.notna(ps_.iloc[0].get("fewest_shared")):
             r0 = ps_.iloc[0]
             g = lambda k, nd=4: _f(r0.get(k), nd)  # noqa: E731

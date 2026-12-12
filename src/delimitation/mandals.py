@@ -624,3 +624,46 @@ def located_by_year(mv: pd.DataFrame) -> pd.DataFrame:
                       aggfunc="first")
     w.columns = [f"located_{c}" for c in w.columns]
     return w.reset_index()
+
+
+def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_share: float = 0.10,
+                  top: int = 20) -> pd.DataFrame:
+    """Whole-district SETS (F19): on each simulated map a district's mandals are divided among its Assembly seats; the
+    same division on several maps is one set. Seats are not named: a set lists its seats as mandal groups.
+
+    am: ac_mandals (map_no, district_code, ac_id, mandal_code, population, share_of_mandal, share_of_seat).
+    A mandal belongs to a seat's group with the usual rule (>= min_share of its people, or >= min_share of the seat);
+    '*' marks a mandal only partly in that seat. Returns district_code, option (1 = highest p_sop), seats (JSON list
+    of {"codes": "a;b*;c", "pop": mean people}, ordered by first code), maps, p, p_sop, n_sets (all sets seen)."""
+    import json
+
+    x = am[am["population"] > 0].copy()
+    if "share_of_seat" not in x:
+        x["share_of_seat"] = x["population"] / x.groupby(["map_no", "ac_id"])["population"].transform("sum")
+    x = x[(x["share_of_mandal"] >= min_share) | (x["share_of_seat"] >= min_share)]
+    x["tok"] = x["mandal_code"].astype(str) + np.where(x["share_of_mandal"] < 0.999, "*", "")
+    seat = (x.groupby(["district_code", "map_no", "ac_id"])["tok"].apply(lambda t: ";".join(sorted(t))).rename("codes")
+            .reset_index())
+    pop = am.groupby(["map_no", "ac_id"])["population"].sum().rename("pop").reset_index()
+    seat = seat.merge(pop, on=["map_no", "ac_id"], how="left")
+    seat = seat.sort_values(["district_code", "map_no", "codes"])
+    part = seat.groupby(["district_code", "map_no"]).agg(key=("codes", lambda c: "|".join(c)),
+                                                          pops=("pop", list)).reset_index()
+    if weights is not None and not weights.empty:
+        part = part.merge(weights[["district_code", "map_no", "weight"]], on=["district_code", "map_no"], how="left")
+        part["weight"] = part["weight"].fillna(0.0)
+    else:
+        part["weight"] = 1.0
+    n_maps = part.groupby("district_code")["map_no"].nunique()
+    wsum = part.groupby("district_code")["weight"].sum().where(lambda s: s > 0)
+    g = part.groupby(["district_code", "key"]).agg(maps=("map_no", "nunique"), w=("weight", "sum"),
+                                                     pops=("pops", lambda p: list(np.mean(np.array(list(p)), axis=0))))
+    g = g.reset_index()
+    g["p"] = g["maps"] / g["district_code"].map(n_maps)
+    g["p_sop"] = (g["w"] / g["district_code"].map(wsum)).fillna(g["p"])
+    g = g.sort_values(["district_code", "p_sop", "maps", "key"], ascending=[True, False, False, True])
+    g["option"] = g.groupby("district_code").cumcount() + 1
+    g["n_sets"] = g.groupby("district_code")["option"].transform("max")
+    g["seats"] = [json.dumps([{"codes": c, "pop": round(float(p_))} for c, p_ in zip(k.split("|"), ps)])
+                  for k, ps in zip(g["key"], g["pops"])]
+    return g[g["option"] <= top][["district_code", "option", "seats", "maps", "p", "p_sop", "n_sets"]].reset_index(drop=True)

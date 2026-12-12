@@ -13,7 +13,7 @@ A predictive, interactive dashboard for the post-2026 delimitation of **Andhra P
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F18 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F19 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -43,7 +43,7 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ```
 app/                      Streamlit dashboard (phase 6)
 config/config.yaml        all rules and parameters (versioned)
-docs/FORMULAS.md          F1–F18 in plain language
+docs/FORMULAS.md          F1–F19 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
 data/bronze|silver|gold   data lake layers (not committed)
 src/delimitation/

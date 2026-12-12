@@ -50,6 +50,8 @@ for col, page, title, text in (
          "Pick a Lok Sabha or Assembly seat: what it could be made of, side by side, with past votes by mandal."),
         (go[1], "pages/5_District_probabilities.py", "District probabilities",
          "One district: why it gets its seats, every possible mandal set per seat, and how its Lok Sabha seats form."),
+        (go[5], "pages/6_District_sets.py", "District sets",
+         "One district divided whole: Set 1, Set 2, Set 3… with numbered mandals per seat and the share of maps."),
         (go[2], "pages/1_Map.py", "Find my constituency",
          "Search a current constituency or new seat; see where its people go and past votes by mandal."),
         (go[3], "pages/2_Seats.py", "Seats in a district",
