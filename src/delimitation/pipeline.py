@@ -599,6 +599,8 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         run.add_input(mv_path)
         mv = pd.read_parquet(mv_path)
         mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        if "election" not in mv.columns:          # older single-election files: Assembly
+            mv["election"] = "Assembly"
         parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
         vq = cfg.raw.get("vote_quality", {})
         blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
