@@ -235,7 +235,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
             g = lambda k, nd=4: _f(r0.get(k), nd)  # noqa: E731
             plans["s"] = {k: g(k) for k in ("fewest_shared", "plans", "pcs", "one_district_pcs", "plans_within_tol",
                                              "plans_within_tight", "best_max_dev", "tol", "tight", "ens_shared_mean",
-                                             "ens_shared_p05", "ens_shared_p95", "ens_maps", "ens_maps_max2",
+                                             "ens_shared_p05", "ens_shared_p95", "ens_maps", "ens_maps_max2", "ens_three_mean",
                                              "district_pairs_in_every_plan", "size")}
             plans["s"]["capped"] = bool(r0.get("capped", False))
             dp_ = D.table("pc_plans_district_pairs", scenario) if D.has("pc_plans_district_pairs") else pd.DataFrame()

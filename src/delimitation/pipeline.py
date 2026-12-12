@@ -594,10 +594,11 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
             per_map = cat_full.groupby(["map_no", "pc_no"])["district_code"].nunique()
             shared = (per_map > 1).groupby("map_no").sum()
             within2 = (per_map <= 2).groupby("map_no").all()
+            three = (per_map >= 3).groupby("map_no").sum()
             plan["summary"] = plan["summary"].assign(
                 ens_shared_mean=float(shared.mean()), ens_shared_p05=float(shared.quantile(0.05)),
                 ens_shared_p95=float(shared.quantile(0.95)), ens_maps=int(shared.size),
-                ens_maps_max2=float(within2.mean()), size=size)
+                ens_maps_max2=float(within2.mean()), ens_three_mean=float(three.mean()), size=size)
             for k_, v_ in plan.items():
                 run.write_table(f"pc_plans_{k_}", v_.assign(scenario_id=sid))
 
