@@ -79,6 +79,19 @@ body.compact .kpis{display:none}body.compact .hero{padding:14px 20px 12px}
 .rtag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
 .rtag.SC{background:#fce7f6;color:#c11574}.rtag.ST{background:#dcfae6;color:#067647}.rtag.GEN{background:#f2f4f7;color:#475467;font-weight:600}
 .ln.dim{opacity:.35}.seatline.dim{opacity:.35}
+/* ---------- presentation mode (same as Seat explorer) ---------- */
+.hero{position:relative}
+.pact{position:absolute;right:16px;top:14px;display:flex;gap:6px;z-index:3}
+.hbtn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:10px;padding:6px 12px;font-weight:600;cursor:pointer;display:flex;gap:6px;align-items:center;font:inherit;font-size:13px}
+.hbtn:hover{background:rgba(255,255,255,.2)}.hbtn:focus-visible{outline:3px solid #9bb0ff;outline-offset:2px}
+.pnav{display:none;gap:8px;align-items:center;color:#fff}
+body.present .pnav{display:flex}
+body.present{background:#f4f6fb}
+body.present .toolbar,body.present section.section{display:none!important}
+body.present .hero h1{font-size:30px}body.present .hero .sub{font-size:15px}
+body.present #map{height:calc(100vh - 250px)!important}
+body.present aside{max-height:calc(100vh - 250px);overflow:auto;font-size:15px}
+@media (max-width:700px){.pact{position:relative;right:auto;top:auto;margin-bottom:8px}#present{display:none}}
 </style></head><body><div class="page">
 <header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
 <div class="toolbar card" role="toolbar" aria-label="District sets controls">
@@ -243,8 +256,32 @@ document.querySelectorAll("#resf button").forEach(b=>b.onclick=()=>{S.res=b.data
 document.querySelectorAll("#lev button").forEach(b=>b.onclick=()=>{S.lev=b.dataset.v;document.querySelectorAll("#lev button").forEach(x=>x.setAttribute("aria-pressed",x===b));paint()});
 $("back").onclick=whole;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.focus)whole()});
-let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f)return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
+let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("present"))return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 new ResizeObserver(fitFrame).observe(document.body);
 let lastW=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-lastW)>40){lastW=innerWidth;if(S.focus)zoomTo(M[S.focus].bb?fitBox(M[S.focus].bb,.15):fitBox(bbox(Object.keys(M),M),.03));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}else labels()});   // a hidden tab opens
 render(true);
+
+const PRES={label:()=>{const s=curSet();return s?`Set ${s.o} of ${SETS.length} · ${pct(s.p)}`:""},
+  step:d=>{if(!SETS.length)return;const i=SETS.findIndex(x=>x.o===S.set);S.set=SETS[(i+d+SETS.length)%SETS.length].o;S.focus=null;render(false);zoomTo(fitBox(bbox(Object.keys(M),M),.03))},
+  refit:()=>{if(S.focus&&M[S.focus].bb)zoomTo(fitBox(M[S.focus].bb,.15));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}};
+/* ---------- presentation mode (same as Seat explorer): P or the button; arrows step; Esc exits ---------- */
+(function(){const h=document.querySelector("header.hero");if(!h||typeof PRES==="undefined")return;
+  const a=document.createElement("div");a.className="pact";
+  a.innerHTML=`<div class="pnav"><button class="hbtn" id="pprev" aria-label="Previous">‹</button><span id="ppos" style="font-weight:700"></span><button class="hbtn" id="pnext" aria-label="Next">›</button></div><button class="hbtn" id="present" title="Presentation mode (P)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H4zM8 20h8M12 16v4"/></svg><span>Present</span></button>`;
+  h.prepend(a);
+  const on=()=>document.body.classList.contains("present");
+  const pos=()=>{const p=document.getElementById("ppos");if(p)p.textContent=PRES.label()};
+  window.presentOn=v=>{document.body.classList.toggle("present",v);document.querySelector("#present span").textContent=v?"Exit":"Present";
+    try{const f=window.frameElement;if(v){(f||document.documentElement).requestFullscreen?.()}
+      else if(document.fullscreenElement||window.parent.document.fullscreenElement){(document.exitFullscreen&&document.fullscreenElement?document:window.parent.document).exitFullscreen?.()}}catch(e){}
+    setTimeout(()=>{PRES.refit();pos();if(!v&&typeof fitFrame==="function")fitFrame()},350)};
+  document.getElementById("present").onclick=()=>presentOn(!on());
+  document.getElementById("pprev").onclick=()=>{PRES.step(-1);pos()};
+  document.getElementById("pnext").onclick=()=>{PRES.step(1);pos()};
+  document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.key==="Escape"&&on()){presentOn(false)}
+    else if(e.key==="ArrowRight"&&on()){PRES.step(1);pos()}else if(e.key==="ArrowLeft"&&on()){PRES.step(-1);pos()}
+    else if(e.key==="p"||e.key==="P"){presentOn(!on())}});
+  try{window.parent.document.addEventListener("fullscreenchange",()=>{if(!window.parent.document.fullscreenElement&&on())presentOn(false)})}catch(e){}
+})();
 </script></body></html>

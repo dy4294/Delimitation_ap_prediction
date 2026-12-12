@@ -766,17 +766,20 @@ st.markdown(f"<div class='ta-story'>{story_line()}</div>", unsafe_allow_html=Tru
 
 if st.session_state.get("_last_sel") != (seat_pick, sel_ac, code):
     st.session_state["_last_sel"] = (seat_pick, sel_ac, code)
-    try:
-        import streamlit.components.v1 as components
-    except ImportError:                                   # test stubs
-        components = None
-    if components is not None:
-        components.html("""<script>
+    js = """
         const d = window.parent.document;
         d.querySelectorAll('.st-key-card_panel, .st-key-card_panel *').forEach(e => { if (e.scrollTop) e.scrollTop = 0; });
         const m = d.querySelector('[data-testid="stMain"]') || d.querySelector('section.main');
         if (m && m.scrollTop > 0 && %s) m.scrollTo({top: 0, behavior: 'smooth'});
-        </script>""" % ("true" if seat_pick == "—" and not sel_ac else "false"), height=0)
+        """ % ("true" if seat_pick == "—" and not sel_ac else "false")
+    if hasattr(st, "iframe"):                         # scroll the panel back to the top after a new selection
+        st.iframe(f"<script>{js}</script>", height=1)
+    else:                                             # pragma: no cover - older Streamlit / test stubs
+        try:
+            import streamlit.components.v1 as components
+            components.html(f"<script>{js}</script>", height=0)
+        except ImportError:
+            pass
 
 # ---------------------------------------------------------------- map + side panel
 main = st.container(key="mainrow")

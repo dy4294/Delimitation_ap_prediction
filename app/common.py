@@ -214,6 +214,18 @@ def remember_district(name: str | None, key: str | None = None) -> None:
             st.session_state[f"_{key}_applied"] = name
 
 
+def html_frame(html: str, height: int = 2000) -> None:
+    """Show one of the interactive HTML views (Seat explorer, Divisions, Seat options).
+
+    Uses st.iframe (Streamlit 1.56+; st.components.v1.html is deprecated and being removed). The frame sizes itself to
+    its content; the views also set their own height (fitFrame), so both agree. Falls back on older Streamlit."""
+    if hasattr(st, "iframe"):
+        st.iframe(html, height="content")
+    else:                                                   # pragma: no cover - older Streamlit
+        import streamlit.components.v1 as components
+        components.html(html, height=height, scrolling=False)
+
+
 def fmt(x, pattern="{:,}") -> str:
     return "—" if x is None else pattern.format(x)
 

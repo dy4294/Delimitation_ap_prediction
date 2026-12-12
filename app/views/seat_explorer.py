@@ -21,7 +21,7 @@ import streamlit as st
 
 
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402
+from common import config, data_or_stop, html_frame, page_header, scenario_basis, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
                                     seat_labels, seat_place_names)
 
@@ -386,4 +386,4 @@ ui = {
 TEMPLATE = (Path(__file__).resolve().parent.parent / "explorer.html").read_text(encoding="utf-8")
 safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>' in data
 html = TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui))
-st.components.v1.html(html, height=2400, scrolling=False)
+html_frame(html, 2400)

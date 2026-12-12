@@ -20,7 +20,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import scenario_basis  # noqa: E402
+from common import html_frame, scenario_basis  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
                                     seat_place_names)
@@ -265,5 +265,4 @@ def render(D, cfg, scenario: str, district_name: str) -> None:
           "district": district_name}
     template = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>'
-    st.components.v1.html(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2400,
-                          scrolling=False)
+    html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2400)
