@@ -228,6 +228,22 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].dropna().between(0, 1).all()
     assert pv.loc[pv["party"].isin(["YSRCP", "TDP"]), "share"].notna().any()   # parties not on the ballot stay empty
 
+    # F20 urban / rural mix: one census unit per block; the first 40 blocks of every district are towns
+    units = pd.DataFrame([{"unit_id": f"u{r_['node_id']}", "total_population": r_["total_population"],
+                           "rural_urban": "Urban" if int(r_["node_id"].split("_")[1]) < 40 else "Rural"} for r_ in rows])
+    units.to_parquet(silver / "census2011_village_pca.parquet", index=False)
+    pd.DataFrame({"unit_id": units["unit_id"], "node_id": units["unit_id"].str[1:], "method": "CODE"}) \
+        .to_parquet(silver / "census_unit_node.parquet", index=False)
+    folder = run_stage("urban", "base", sample=False, data_dir=tmp_path, config_path=small)
+    us = pd.read_parquet(folder / "urban_seats.parquet")
+    assert len(us) == 266 and us["urban_share"].between(0, 1).all()
+    assert (us["urban_share_p05"] <= us["urban_share_p95"]).all()
+    mix = pd.read_parquet(folder / "urban_mix.parquet")
+    st_ = mix[mix["scope"] == "state"]
+    assert st_["seats_mean"].sum() == pytest.approx(266) and st_["seats_shown"].sum() == 266
+    assert st_["urban_share"].iloc[0] == pytest.approx(units.loc[units.rural_urban == "Urban", "total_population"].sum()
+                                                       / units["total_population"].sum())
+
     # F16 benchmark: a "reference plan" that is exactly our shown map must agree with it completely
     shown = am.merge(ps[["map_no", "ac_id"]], on=["map_no", "ac_id"])
     dname = dict(zip(dp["district_code"], dp["district_name"]))

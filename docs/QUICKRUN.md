@@ -61,6 +61,7 @@ delim --ingest-form20                                      # booth results 2014/
 delim --booth-places                                       # booths -> villages / towns / mandals
 delim --mandal-votes                                       # booth votes -> 2011 mandals (prints % of votes placed)
 delim --stage mandals     --scenario base                  # mandals per seat, predicted seats, votes on them
+delim --stage urban       --scenario base                  # urban / rural mix of the seats (F20)
 scripts/dashboard.sh 2235          # Mac/Linux; on Windows see app/README.md
 ```
 

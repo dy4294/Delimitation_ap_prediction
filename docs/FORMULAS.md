@@ -238,3 +238,33 @@ ST orange, chosen to stay apart for colour-blind readers), in three shades: unde
 "Colour seats by: Reserved seats" and "Highlight: SC / ST" on Divisions, Seat options and Seat explorer, and mode
 "Reserved seats" on Map & past votes. While Lok Sabha reservation is not computed, the Lok Sabha views show the
 Assembly seats and say so.
+
+## Urban / rural mix of the seats (F20, 2026-12-12) in plain words
+
+Census 2011 marks every village Rural and every town (statutory and census towns) Urban. A building block's
+**urban people** are the people in its towns; a city ward that became its own block is all urban, and a big town
+split into wards is counted in its wards only, never twice (`urban.node_urban_population`). The stage checks that the
+urban total on the graph matches the census (within 1%).
+
+A seat's **urban share** = urban people in its blocks ÷ all people in its blocks. Population, not electors (golden
+rule 2). Seat type, with cut-offs in config (`urban_rural_cut` 0.25, `urban_urban_cut` 0.50, both ASSUMED, display
+only):
+
+| Urban share | Type |
+|---|---|
+| under 25% | Rural |
+| 25% to under 50% | Semi-urban (towns combined with villages) |
+| 50% or more | Urban |
+
+Example: a seat of 2,00,000 people, 70,000 of them in a town → 35% → Semi-urban.
+
+Written by the `urban` stage (needs a mandals run; no new simulation):
+- `urban_seats`: per seat of the shown map, its urban share and type there; across the maps that hold the same core
+  block (as elsewhere, `mandals.seat_track`) the mean, 5th and 95th percentile of the share, and the share of maps on
+  which it is Rural / Semi-urban / Urban.
+- `urban_mix`: for the state and each district, per type: seats on the shown maps, and the mean and 5th–95th
+  percentile across maps; the average people per seat of that type and its average deviation from the state average
+  seat (are urban seats larger than rural ones, i.e. is an urban vote worth less?); SC and ST seats of that type
+  (mean across maps). The scope's urban share of people is the same on every map.
+
+Plain maps are counted equally here (no guideline weighting), like the other "middle 90% of maps" ranges.
