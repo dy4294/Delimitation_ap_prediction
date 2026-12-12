@@ -75,7 +75,8 @@ div.st-key-card_map [data-testid="stDeckGlJsonChart"]::after {
   background: rgba(255,255,255,.88); color: #475467; font-size: 11px; padding: 2px 6px; border-radius: 6px;
   pointer-events: none; z-index: 5; }
 .block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1480px; }
-header[data-testid="stHeader"] { background: transparent; }
+header[data-testid="stHeader"] { background: rgba(249,250,251,.97); backdrop-filter: blur(6px);
+  border-bottom: 1px solid #eaecf0; }
 section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e4e7ec; }
 section[data-testid="stSidebar"] .block-container { padding-top: 1rem; }
 h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }

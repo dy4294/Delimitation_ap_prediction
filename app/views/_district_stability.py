@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import streamlit as st
 
-import theme  # noqa: E402
 from common import BADGE, rng  # noqa: E402
 
 
@@ -22,17 +21,6 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
         return
     d = dist[dist["district_code"] == code].iloc[0]
 
-    # ---------------------------------------------------------------- overview
-    theme.stats([
-        {"label": "People (2011)", "value": f"{int(d['population']):,}", "icon": "people", "note": pick},
-        {"label": "Assembly seats", "value": int(d["seats"]), "icon": "seats",
-         "note": f"{d['mandals_per_seat']:.1f} mandals per seat"},
-        {"label": "Mandals kept in one seat", "value": f"{d['kept_whole_mean']:.0f} of {int(d['mandals'])}",
-         "icon": "district", "note": f"range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} across maps"},
-        {"label": "Reserved seats", "value": f"{d['sc_seats_mean']:.1f} SC · {d['st_seats_mean']:.1f} ST",
-         "icon": "shield", "note": f"SC {d['sc_seats_p05']:.0f}–{d['sc_seats_p95']:.0f} · "
-                                   f"ST {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} across maps"},
-    ])
     st.caption(f"Ranges: 5th–95th percentile across {int(d['maps'])} simulated maps. The simulator keeps mandals whole "
                f"where population allows (2008 Commission practice; whole-mandal preference "
                f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). Mandals "

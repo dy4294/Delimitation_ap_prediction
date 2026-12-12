@@ -55,6 +55,20 @@ with st.container(border=True, key="card_toolbar"):
                  "**Stability & reservation**: mandals kept whole and SC/ST ranges.")
 remember_district(pick, "districts_pick")
 code, full = label_to[pick]
+d = dist[dist["district_code"] == code].iloc[0]
+alloc = D.table("allocation", scenario)
+arow = alloc[alloc["district_code"] == code] if len(alloc) and "district_code" in alloc else alloc.iloc[0:0]
+dev = float(arow["district_deviation"].iloc[0]) if len(arow) and "district_deviation" in arow else None
+theme.stats([
+    {"label": "People (2011)", "value": f"{int(d['population']):,}", "icon": "people", "note": full},
+    {"label": "Assembly seats", "value": int(d["seats"]), "icon": "seats",
+     "note": (f"average seat {dev:+.1%} vs the state's · " if dev is not None else "") + f"{int(d['mandals'])} mandals"},
+    {"label": "Mandals kept in one seat", "value": f"{d['kept_whole_mean']:.0f} of {int(d['mandals'])}",
+     "icon": "district", "note": f"range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} across maps"},
+    {"label": "Reserved Assembly seats", "value": f"{d['sc_seats_mean']:.0f} SC · {d['st_seats_mean']:.0f} ST",
+     "icon": "shield", "note": f"SC {d['sc_seats_p05']:.0f}–{d['sc_seats_p95']:.0f} · "
+                               f"ST {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} across maps"},
+])
 
 t_div, t_opts, t_stab = st.tabs(["Divisions", "Seat options & Lok Sabha", "Stability & reservation"])
 with t_div:

@@ -75,6 +75,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 .notes{padding:12px 16px}.notes ul{margin:6px 0 0;padding-left:18px;max-width:120ch;color:var(--ink2)}.notes li{margin:4px 0}
 @media(max-width:1100px){.main{grid-template-columns:1fr}aside{max-height:none}}
 @media(max-width:600px){.hero h1{font-size:20px}.sets{grid-template-columns:1fr}.sel,.navb button,.seg button{min-height:44px}}
+body.compact .kpis{display:none}body.compact .hero{padding:14px 20px 12px}
 </style></head><body><div class="page">
 <header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
 <div class="toolbar card" role="toolbar" aria-label="District sets controls">
@@ -95,7 +96,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 <section class="section card notes"><h3>How the sets are counted, and where they could be wrong</h3><ul id="notes"></ul></section>
 </div><div id="tip" role="tooltip"></div>
 <script>
-const D=__DATA__,U=__UI__;
+const D=__DATA__,U=__UI__;if(U.compact)document.body.classList.add("compact");
 const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");

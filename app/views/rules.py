@@ -28,15 +28,14 @@ with st.container(border=True, key="card_scen"):
     st.caption("base is the main scenario. alt_dtol measures the ±10% against each district's own average, as the "
                "2008 Commission Guidelines word it. Pick a scenario in the sidebar.")
 
-left, right = st.columns([3, 2])
-with left:
+with st.container(border=True, key="card_runs"):
     st.markdown("**What has been run**")
     ps = D.pipeline_status(scenario, cfg.version)
     ps["status"] = ps.apply(lambda r: ("done" + (" (older settings)" if r["stale"] else "")) if r["done"]
                             else "not yet", axis=1)
     st.dataframe(ps[["what", "status", "run_id", "command"]], hide_index=True, width="stretch",
                  column_config={"what": "Step", "status": "Status", "run_id": "Latest run", "command": "Command"})
-with right:
+with st.container(border=True, key="card_rules"):
     st.markdown("**Rules and assumptions**")
     rs = rule_status_table(cfg)
     rs["status"] = rs["status"].str.title()
@@ -87,7 +86,7 @@ with right:
         return vals.get(s, s.replace("_", " "))
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
     rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
-    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360,
+    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=520,
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
     st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
                "assumption until the Act or Commission says otherwise.")

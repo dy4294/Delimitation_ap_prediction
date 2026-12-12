@@ -146,7 +146,7 @@ def on_find():
 
 
 # ---------------------------------------------------------------- header + one toolbar row
-page_header(D, scenario, cfg, "Map of the new seats",
+page_header(D, scenario, cfg, "Map & past votes",
             "Which new seat each mandal joins, where today's constituencies go, and how any party did there.")
 shared_district("map_area", list(names))
 if st.session_state.get("map_mode") not in (MODES if parties else MODES[:1]) + [None]:
