@@ -234,9 +234,9 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     ac_no = {a: i + 1 for i, a in enumerate(sorted(ps["ac_id"]))}
     feats = []
     for m, g in shown.groupby("mandal_code"):
-        main = g.sort_values("share_of_mandal").iloc[-1]
-        feats.append({"d": "M0,0", "m": m, "dist": dname[main["district_code"]], "pop": int(g["population"].sum()),
-                      "ac": ac_no[main["ac_id"]], "pc": int(ps.set_index("ac_id").loc[main["ac_id"], "pc_no"]),
+        top = g.sort_values("share_of_mandal").iloc[-1]           # not 'main': that name is the CLI entry point
+        feats.append({"d": "M0,0", "m": m, "dist": dname[top["district_code"]], "pop": int(g["population"].sum()),
+                      "ac": ac_no[top["ac_id"]], "pc": int(ps.set_index("ac_id").loc[top["ac_id"], "pc_no"]),
                       "acs": "; ".join(f"AC {ac_no[r_.ac_id]} X ({r_.share_of_mandal * 100:.4f}%)" for r_ in g.itertuples())})
     pcs = [{"no": int(pc), "name": f"P{pc}", "res": "GEN", "pop": int(g["population"].sum()), "dev": 0,
             "districts": "", "acs": [{"no": ac_no[r_.ac_id], "name": r_.ac_id, "res": "GEN", "pop": int(r_.population),
