@@ -19,33 +19,13 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="District probabilities · AP Delimitation", page_icon="🗺️", layout="wide",
-                   initial_sidebar_state="collapsed")
-
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402
+from common import scenario_basis  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
                                     seat_place_names)
 
-theme.inject()
-cfg = config()
-D = data_or_stop()
-scenario = scenario_sidebar(D, cfg)
-dash = cfg.raw.get("dashboard", {})
-SHORT = dash.get("short_names", {})
-
-page_header(D, scenario, cfg, "District probabilities",
-            "Pick a district: its Assembly seats with every possible mandal set, and how its seats can form Lok Sabha seats.")
-
-seats = D.table("predicted_seats", scenario)
-need = [seats.empty, "silver.map_mandals" not in D.tables, not D.has("seat_combos"),
-        not D.has("district_pc_patterns"), "pc_no" not in seats]
-if any(need):
-    theme.alert("This page needs the latest mandals step (it now also writes the Lok Sabha groupings) and map shapes.",
-                "warning")
-    st.code(f"delim --map-shapes\ndelim --stage mandals --scenario {scenario}", language="bash")
-    st.stop()
+SHORT: dict = {}
 
 
 def _short(n) -> str:
@@ -62,7 +42,8 @@ def _f(x, nd=4):
 
 
 @st.cache_data(show_spinner="Preparing district probabilities…", max_entries=4)
-def build(scenario: str, token: str) -> dict:  # noqa: C901
+def build(_D, _cfg, scenario: str, token: str) -> dict:  # noqa: C901
+    D, cfg = _D, _cfg
     seats_ = D.table("predicted_seats", scenario)
     dist_ = D.districts(scenario)
     dname = dict(zip(dist_["district_code"], dist_["district_name"]))
@@ -257,18 +238,31 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
             "npc": n_pc, "nmaps": n_maps, "plans": plans}
 
 
-runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
-token = (f"{runs_}|{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
-         f"{int(seats['population'].sum())}|{seats['pc_no'].astype(str).str.cat()[:300]}|{D.has('district_pc_patterns')}")
-data = build(scenario, token)
-ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
-      "basis": scenario_basis(cfg, scenario),
-      "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
-      "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
-      "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,
-      "acper": list(cfg.rules["ac_per_pc_allowed"].value) if "ac_per_pc_allowed" in cfg.rules else [7],
-      "district": st.session_state.get("sel_district") or ""}
-TEMPLATE = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
-safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>' in data
-html = TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui))
-st.components.v1.html(html, height=2400, scrolling=False)
+def render(D, cfg, scenario: str, district_name: str) -> None:
+    """Seat options per Assembly seat, Lok Sabha groupings and State plans (F17, F18) for one district."""
+    SHORT.clear()
+    SHORT.update(cfg.raw.get("dashboard", {}).get("short_names", {}))
+    seats = D.table("predicted_seats", scenario)
+    need = [seats.empty, "silver.map_mandals" not in D.tables, not D.has("seat_combos"),
+            not D.has("district_pc_patterns"), "pc_no" not in seats]
+    if any(need):
+        theme.alert("This view needs the latest mandals step (it writes the Lok Sabha groupings) and map shapes.",
+                    "warning")
+        st.code(f"delim --map-shapes\ndelim --stage mandals --scenario {scenario}", language="bash")
+        return
+    runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
+    token = (f"{runs_}|{cfg.version}|{len(seats)}|{int(seats['map_no'].iloc[0]) if 'map_no' in seats else ''}|"
+             f"{int(seats['population'].sum())}|{seats['pc_no'].astype(str).str.cat()[:300]}|"
+             f"{D.has('district_pc_patterns')}")
+    data = build(D, cfg, scenario, token)
+    ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
+          "basis": scenario_basis(cfg, scenario), "lockdist": True,
+          "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
+          "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
+          "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,
+          "acper": list(cfg.rules["ac_per_pc_allowed"].value) if "ac_per_pc_allowed" in cfg.rules else [7],
+          "district": district_name}
+    template = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
+    safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>'
+    st.components.v1.html(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2400,
+                          scrolling=False)

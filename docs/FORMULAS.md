@@ -171,7 +171,7 @@ with the latest model run. The Benchmark page only shows the results.
 
 ## District probabilities (F17, 2026-12-12) in plain words
 
-The District probabilities page answers two questions for one district.
+The Districts page's "Seat options & Lok Sabha" tab (formerly the District probabilities page) answers two questions for one district.
 
 1. **Assembly seats.** The district's seats come from F3 (population ÷ ideal seat size, largest remainder). For each
    seat of the shown map, the simulator follows the seat's core across every simulated map and notes which mandals
@@ -217,7 +217,7 @@ districts (they keep 2008 cores and allow 3 districts, so they share more seats)
 
 ## District sets (F19, 2026-12-12) in plain words
 
-The District sets page shows whole divisions of a district instead of seat-by-seat chances. On every simulated map a
+The Districts page's "Divisions" tab (formerly the District sets page) shows whole divisions of a district instead of seat-by-seat chances. On every simulated map a
 district's mandals are split among its Assembly seats; maps with exactly the same split form one *set*
 (`mandals.district_sets`, written by the mandals stage as `district_sets`, top 20 per district). Seats are not named:
 each is a group of mandals numbered north to south, lettered A, B, C… by their lowest number, e.g. "Set 1 · Seat A:

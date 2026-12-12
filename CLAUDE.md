@@ -41,7 +41,9 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ## 4. Project layout
 
 ```
-app/                      Streamlit dashboard (phase 6)
+app/                      Streamlit dashboard (phase 6): Home.py = entry + top menu; views/ = the pages
+                          (Overview, Seat explorer, Districts [tabs: Divisions, Seat options & Lok Sabha,
+                          Stability & reservation], Map & past votes, Rules & runs)
 config/config.yaml        all rules and parameters (versioned)
 docs/FORMULAS.md          F1–F19 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
@@ -56,7 +58,7 @@ src/delimitation/
   effects.py              F13–F14 map effect, incumbent overlap
   projection.py           F15    population projection
   benchmark.py            F16    reference plan vs model (ingest + comparison)
-  district_probs.py       F17    Lok Sabha shapes and neighbours per district (District probabilities page)
+  district_probs.py       F17    Lok Sabha shapes and neighbours per district (Districts page, "Seat options & Lok Sabha" tab)
   pc_plans.py             F18    exact district-level Lok Sabha plans (fewest two-district seats)
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
