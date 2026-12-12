@@ -19,21 +19,24 @@ page_header(D, scenario, cfg, "Rules & runs",
 
 with st.container(border=True, key="card_scen"):
     st.markdown("**Scenarios**")
-    rows = [{"Scenario": s["id"], "Assembly seats": "263 (as is)" if s.get("ac_total_rule") == "as_is" else "266",
+    rows = [{"Scenario": s["id"], "Assembly seats": "263 (+50% kept, not rounded to a multiple of 38)" if s.get("ac_total_rule") == "as_is" else "266",
              "Districts": s.get("district_map"), "Seat size limit": f"±{float(s.get('tolerance', 0.1)):.0%} of the "
              + ("district's own average seat" if s.get("tolerance_basis", scenario_basis(cfg, s["id"])) == "district"
                 else "state average seat"), "Run": "yes" if s["id"] in D.scenarios() else "not yet"}
             for s in cfg.model.get("mvp_ensemble_scenarios", [])]
     st.dataframe(rows, hide_index=True, width="stretch")
     st.caption("base is the main scenario. alt_dtol measures the ±10% against each district's own average, as the "
-               "2008 Commission Guidelines word it. Pick a scenario in the sidebar.")
+               "2008 Commission Guidelines word it. Pick a scenario at the top right of any page.")
 
 with st.container(border=True, key="card_runs"):
     st.markdown("**What has been run**")
     ps = D.pipeline_status(scenario, cfg.version)
-    ps["status"] = ps.apply(lambda r: ("done" + (" (older settings)" if r["stale"] else "")) if r["done"]
-                            else "not yet", axis=1)
-    st.dataframe(ps[["what", "status", "run_id", "command"]], hide_index=True, width="stretch",
+    ps["status"] = ps.apply(lambda r: ("Done" + (" (older settings)" if r["stale"] else "")) if r["done"]
+                            else "Not yet", axis=1)
+    _tint = {"Done": "background-color:#ecfdf3;color:#027a48", "Not yet": "background-color:#f2f4f7;color:#475467"}
+    st.dataframe(ps[["what", "status", "run_id", "command"]].style.map(
+                     lambda v: _tint.get(v, "background-color:#fffaeb;color:#b54708" if str(v).startswith("Done") else ""),
+                     subset=["status"]), hide_index=True, width="stretch",
                  column_config={"what": "Step", "status": "Status", "run_id": "Latest run", "command": "Command"})
 with st.container(border=True, key="card_rules"):
     st.markdown("**Rules and assumptions**")
@@ -86,7 +89,10 @@ with st.container(border=True, key="card_rules"):
         return vals.get(s, s.replace("_", " "))
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
     rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
-    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=520,
+    _rt = {"CONFIRMED": "background-color:#ecfdf3;color:#027a48", "PENDING": "background-color:#eff6ff;color:#1d4ed8",
+           "ASSUMED": "background-color:#fffaeb;color:#b54708"}
+    st.dataframe(rs[["rule", "value", "status"]].style.map(lambda v: _rt.get(str(v).upper(), ""), subset=["status"])
+                 .format({"status": lambda v: str(v).title()}), hide_index=True, width="stretch", height=520,
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
     st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
                "assumption until the Act or Commission says otherwise.")

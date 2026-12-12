@@ -8,7 +8,7 @@ from __future__ import annotations
 import streamlit as st
 
 import theme  # noqa: E402
-from common import BADGE, config, data_or_stop, fmt, page_header, scenario_sidebar  # noqa: E402
+from common import BADGE, config, data_or_stop, fmt, indian, page_header, scenario_sidebar  # noqa: E402
 
 theme.inject()
 cfg = config()
@@ -52,7 +52,8 @@ for col, page, title, text in (
         (go[0], "views/seat_explorer.py", "Seat explorer",
          "Pick a Lok Sabha or Assembly seat: what it could be made of, side by side, with past votes by mandal."),
         (go[1], "views/districts.py", "Districts",
-         "One district: the whole ways to divide it into seats, each seat's options, its Lok Sabha seats, stability."),
+         "One district: the whole ways to divide it into seats, each seat's options, its Lok Sabha seats, stability. "
+         "Statewide Lok Sabha plans: tab Seat options → Whole state."),
         (go[2], "views/map.py", "Map & past votes",
          "Find today's constituency or a new seat on the map; past votes by mandal for 2014, 2019 and 2024.")):
     with col.container(border=True, key=f"card_go_{title[:4].lower()}"):
@@ -74,12 +75,12 @@ if len(alloc):
     if "feasibility" in show:
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
                                                        "RED": "Outside ±10% of the state average"}).fillna(show["feasibility"])
-    st.dataframe(show, hide_index=True, width="stretch", column_config={
-        "district_name": "District", "population": st.column_config.NumberColumn("Population", format="localized"),
+    st.dataframe(indian(show), hide_index=True, width="stretch", column_config={
+        "district_name": "District", "population": st.column_config.NumberColumn("Population"),
         "seats_ac": "Assembly seats",
         "district_deviation": st.column_config.NumberColumn("Avg seat vs state average", format="%+.1f%%"),
         "feasibility": "Feasibility"})
-    st.caption(f"Avg seat vs quota: how far the district's average seat is from the state quota. "
+    st.caption(f"Avg seat vs state average: how far the district's average seat is from the state average seat. "
                f"{BADGE[cfg.rules['tolerance'].status]} tolerance ±{cfg.rule('tolerance'):.0%} · "
                f"{src.label() if src else ''}. One district in detail: **Districts**. Rules and what has been run: **Rules & runs**.")
 

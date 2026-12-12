@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from html import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
@@ -20,7 +21,7 @@ DATA_DIR = Path(os.environ.get("DELIM_DATA_DIR", ROOT / "data"))
 DB_PATH = DATA_DIR / DB_FILENAME
 if "DELIM_DATA_DIR" not in os.environ and not DB_PATH.exists() and (ROOT / "deploy" / DB_FILENAME).exists():
     DB_PATH = ROOT / "deploy" / DB_FILENAME     # hosted copy (Streamlit Community Cloud): `delim --export-dashboard`
-BADGE = {"CONFIRMED": "🟢 CONFIRMED", "PENDING": "🟡 PENDING", "ASSUMED": "🟠 ASSUMED"}
+BADGE = {"CONFIRMED": ":green-badge[Confirmed]", "PENDING": ":blue-badge[Pending]", "ASSUMED": ":orange-badge[Assumed]"}
 
 
 @st.cache_resource
@@ -79,16 +80,8 @@ def scenario_sidebar(D: DashboardData, cfg) -> str:
     if ss.get("_scenario") not in scenarios:
         ss["_scenario"] = ss.get("scenario") if ss.get("scenario") in scenarios else scenarios[0]
     ss["scenario"] = ss["_scenario"]
-    with st.sidebar:
-        scenario = st.selectbox("Scenario", scenarios, key="scenario", format_func=lambda s: SCENARIO_LABELS.get(s, s),
-                                on_change=lambda: ss.__setitem__("_scenario", ss["scenario"]),
-                                help="Rule sets in config/config.yaml. base: every Assembly seat within ±10% of the state "
-                                     "average seat. alt_dtol: within ±10% of its district's average seat, as the 2008 "
-                                     "Commission Guidelines word it. Only scenarios that have been run are listed.")
-        with st.expander("Run details", expanded=False):
-            st.markdown(f"Config version `{cfg.version}`")
-            c = status_counts(cfg)
-            st.markdown(f"Rules: {c['CONFIRMED']} confirmed · {c['PENDING']} pending · {c['ASSUMED']} assumed")
+    ss["_scen_list"] = scenarios        # the picker itself is drawn by page_header, top right of every page
+    scenario = ss["_scenario"]
     return scenario
 
 
@@ -116,23 +109,43 @@ def status_badges(D: DashboardData, scenario: str, cfg) -> tuple[str, list[str]]
         badges.append(theme.badge("Older results", "light"))
         notes.append(f"Made before a setting they use changed: {', '.join(stale)}. Re-run those steps.")
     badges.append(theme.badge("Illustrative · not official", "info"))
-    notes.append("Seats, numbers and maps are simulations under assumed rules (see Home → Run and rules). They are "
+    notes.append("Seats, numbers and maps are simulations under assumed rules (see Rules & runs). They are "
                  "not the Delimitation Commission's map and recommend no boundary.")
     return " ".join(badges), notes
 
 
-def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str = "") -> None:
-    """Standard page header (one compact block): eyebrow, title, subtitle + status badges; 'Data notes' on the right."""
+def scenario_picker(cfg) -> None:
+    """The scenario select (same key and callback on every page) + run details."""
+    ss = st.session_state
+    scenarios = ss.get("_scen_list") or [ss.get("_scenario", "base")]
+    st.selectbox("Scenario", scenarios, key="scenario", format_func=lambda s: SCENARIO_LABELS.get(s, s),
+                 on_change=lambda: ss.__setitem__("_scenario", ss["scenario"]),
+                 help="Rule sets in config/config.yaml. base: every Assembly seat within ±10% of the state "
+                      "average seat. alt_dtol: within ±10% of its district's average seat, as the 2008 "
+                      "Commission Guidelines word it. Only scenarios that have been run are listed.")
+
+
+def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str = "", compact: bool = False) -> None:
+    """Standard page header (one block): eyebrow, title, subtitle, status badges; scenario + 'Data notes' on the right.
+    compact=True (pages whose embedded view has its own title): one line with the badges only, no title."""
     import theme
     html, notes = status_badges(D, scenario, cfg)
-    left, right = st.columns([5, 1], vertical_alignment="bottom")
+    left, mid, right = st.columns([5, 2.2, 1], vertical_alignment="bottom")
     with left:
-        theme.header(title, f"{subtitle} &nbsp;{html}" if subtitle else html,
-                     eyebrow=f"AP delimitation · scenario {scenario}")
+        if compact:
+            st.markdown(f'<div class="ta-eyebrow">AP delimitation · {escape(title)} · scenario {escape(scenario)}</div>'
+                        f'<div class="ta-badges">{html}</div>', unsafe_allow_html=True)
+        else:
+            theme.header(title, subtitle, eyebrow=f"AP delimitation · scenario {scenario}")
+            st.markdown(f'<div class="ta-badges">{html}</div>', unsafe_allow_html=True)
+    with mid:
+        scenario_picker(cfg)
     with right:
         with st.popover("Data notes", width="stretch"):
             for n in notes:
                 st.markdown(f"- {n}")
+            st.markdown(f"Config version `{cfg.version}` · rules: " + " · ".join(
+                f"{v} {k.lower()}" for k, v in status_counts(cfg).items()))
 
 
 def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -> None:
@@ -224,6 +237,30 @@ def html_frame(html: str, height: int = 2000) -> None:
     else:                                                   # pragma: no cover - older Streamlit
         import streamlit.components.v1 as components
         components.html(html, height=height, scrolling=False)
+
+
+def inr(n) -> str:
+    """Indian digit grouping, as everywhere else in the dashboard: 604047 -> '6,04,047'."""
+    if n is None or (isinstance(n, float) and pd.isna(n)):
+        return "—"
+    n = int(n)
+    sgn, d = ("-" if n < 0 else ""), str(abs(n))
+    if len(d) <= 3:
+        return sgn + d
+    head, tail = d[:-3], d[-3:]
+    parts = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return sgn + ",".join(parts + [tail])
+
+
+def indian(df, cols=("population",)):
+    """Show whole-number columns with Indian grouping (6,04,047) while sorting stays numeric (display only)."""
+    cols = [c for c in cols if c in df.columns]
+    return df.style.format({c: inr for c in cols}) if cols else df
 
 
 def fmt(x, pattern="{:,}") -> str:

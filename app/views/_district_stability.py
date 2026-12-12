@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from common import BADGE, rng  # noqa: E402
+from common import BADGE, indian, rng  # noqa: E402
 
 
 def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
@@ -36,9 +36,9 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
         show[c] = show[c] * 100
     show["split over"] = [rng(a, b, c) for a, b, c in zip(show["seats_mean"], show["seats_p05"], show["seats_p95"])]
     pct = lambda label, help=None: st.column_config.NumberColumn(label, format="%.0f%%", help=help)  # noqa: E731
-    st.dataframe(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"]), hide_index=True, width="stretch",
+    st.dataframe(indian(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"])), hide_index=True, width="stretch",
                  column_config={
-                     "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population", format="localized"),
+                     "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population"),
                      "sc_share": pct("SC %"), "st_share": pct("ST %"),
                      "p_kept_whole": pct("Kept whole", "Share of maps where the whole mandal is in one seat"),
                      "split over": st.column_config.TextColumn("Seats it touches", help="Mean (5th–95th percentile)"),
@@ -59,9 +59,9 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
                 if "category" in one else one
             cols = [c for c in ("ac_id", "category", "pc_no", "population", "deviation", "sc_share", "st_share",
                                 "mandals_count", "mandals") if c in one.columns]
-            box.dataframe(one[cols], hide_index=True, width="stretch", column_config={
+            box.dataframe(indian(one[cols]), hide_index=True, width="stretch", column_config={
                 "ac_id": "Seat", "category": "Reserved", "pc_no": "Lok Sabha seat (simulated)",
-                "population": st.column_config.NumberColumn("Population", format="localized"),
+                "population": st.column_config.NumberColumn("Population"),
                 "deviation": st.column_config.NumberColumn("vs average seat", format="%+.1f%%"),
                 "sc_share": pct("SC %"), "st_share": pct("ST %"), "mandals_count": "Mandals",
                 "mandals": st.column_config.TextColumn("Mandals in the seat (share of mandal if split)", width="large")})

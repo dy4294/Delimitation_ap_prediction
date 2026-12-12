@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>District sets</title>
 <style>
-:root{--ink:#101828;--ink2:#344054;--mut:#667085;--line:#e4e7ec;--line2:#f2f4f7;--card:#fff;--brand:#465fff;--brand2:#eef1ff;--brand3:#dde3ff;--sel:#f79009;--bad:#b42318;
+:root{--ink:#101828;--ink2:#344054;--mut:#667085;--line:#e4e7ec;--line2:#f2f4f7;--card:#fff;--brand:#1d4ed8;--brand2:#eff6ff;--brand3:#dbeafe;--sel:#f79009;--bad:#b42318;
   --r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent;color:var(--ink);font:14px/1.5 "Source Sans 3","Source Sans Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -11,13 +11,13 @@ h1,h2,h3,h4{margin:0;line-height:1.2}
 .page{max-width:1440px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
 .muted{color:var(--mut)}
-.hero{background:linear-gradient(135deg,#0c1a3d 0%,#1d2b5e 60%,#2a3a7a 100%);color:#fff;border-radius:16px;padding:18px 22px 16px}
-.hero .eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#a9b8ff;font-weight:700}
+.hero{background:linear-gradient(135deg,#0a1a40 0%,#0f2d6e 60%,#1a45a3 100%);color:#fff;border-radius:16px;padding:18px 22px 16px}
+.hero .eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#93c5fd;font-weight:700}
 .hero h1{font-size:26px;margin-top:4px}
-.hero .sub{color:#c9d2f2;margin-top:6px;max-width:120ch;font-size:14px}
+.hero .sub{color:#dbeafe;margin-top:6px;max-width:120ch;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
 .kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
-.kpi b{display:block;font-size:24px;line-height:1.15}.kpi span{font-size:12px;color:#c9d2f2;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.kpi b{display:block;font-size:24px;line-height:1.15}.kpi span{font-size:12px;color:#dbeafe;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
 .qbadge{display:inline-block;background:#fef0c7;color:#93370d;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;text-transform:none;letter-spacing:.02em}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0 10px;padding:10px 12px}
 .fld{display:flex;flex-direction:column;gap:4px}.fld>label{font-size:11.5px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.02em}
@@ -26,7 +26,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2}
 .seg button{border:0;background:transparent;padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--ink2);min-height:34px}
 .seg button[aria-pressed=true]{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(16,24,40,.12)}
 .navb{display:flex;gap:4px}.navb button{border:1px solid var(--line);background:#fff;border-radius:10px;min-width:38px;min-height:38px;cursor:pointer;font-weight:700}
-button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visible{outline:3px solid #9bb0ff;outline-offset:2px}
+button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
 .main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
 .mapcard{padding:8px;position:relative}
 #map{width:100%;height:min(64vh,620px);display:block;background:#fbfcfe;border-radius:8px;cursor:grab;touch-action:none}
@@ -52,7 +52,7 @@ aside h2{font-size:20px;margin-top:2px}
 .section{margin-top:16px}.section>.hd{margin-bottom:8px}.section h3{font-size:19px}.section .hd p{margin:3px 0 0;color:var(--mut);font-size:13.5px;max-width:115ch}
 .sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .setcard{padding:10px 12px;cursor:pointer;text-align:left;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fff;scroll-margin-top:16px}
-.setcard:hover{border-color:#a4b3ff}.setcard.on{border-color:var(--sel);box-shadow:0 0 0 3px #fef0c7}
+.setcard:hover{border-color:#93c5fd}.setcard.on{border-color:var(--sel);box-shadow:0 0 0 3px #fef0c7}
 .setcard .top{display:flex;justify-content:space-between;align-items:baseline}.setcard .top b{font-size:16px}
 .setcard .pct{font-size:24px;font-weight:800;color:var(--brand);line-height:1}
 .setcard svg{width:100%;height:170px;display:block;margin:6px 0;background:#fbfcfe;border-radius:8px}
@@ -85,7 +85,7 @@ body.present .hint-res{display:none}
 .hero{position:relative}
 .pact{position:absolute;right:16px;top:14px;display:flex;gap:6px;z-index:3}
 .hbtn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:10px;padding:6px 12px;font-weight:600;cursor:pointer;display:flex;gap:6px;align-items:center;font:inherit;font-size:13px}
-.hbtn:hover{background:rgba(255,255,255,.2)}.hbtn:focus-visible{outline:3px solid #9bb0ff;outline-offset:2px}
+.hbtn:hover{background:rgba(255,255,255,.2)}.hbtn:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
 .pnav{display:none;gap:8px;align-items:center;color:#fff}
 body.present .pnav{display:flex}
 body.present{background:#f4f6fb}
@@ -96,19 +96,31 @@ body.present:not(.fs) #map{height:620px!important}
 body.present.fs aside{max-height:calc(100vh - 250px)}
 body.present aside{max-height:620px;overflow:auto;font-size:15px}
 @media (max-width:700px){.pact{position:relative;right:auto;top:auto;margin-bottom:8px}#present{display:none}body.present #present{display:inline-flex}}
+.fbtn{display:none}
+@media(max-width:700px){.fbtn{display:block;width:100%;min-height:44px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;font-weight:700;color:#1d2939;margin-top:6px}
+  .toolbar:not(.open) .sec2{display:none!important}}
+.morerow{grid-column:1/-1;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:4px 2px}
+.more{border:1px solid #e4e7ec;background:#fff;border-radius:10px;padding:8px 14px;font-weight:600;color:#1d4ed8;cursor:pointer}.more:hover{border-color:#93c5fd;background:#eff6ff}
+@media(max-width:600px){.qbadge{margin:4px 0 0!important;display:table}}
+details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.notes>summary::-webkit-details-marker{display:none}details.notes>summary h3{display:inline;margin:0}details.notes>summary:after{content:"▾ show";font-size:12px;color:#1d4ed8;font-weight:600;margin-left:auto}details.notes[open]>summary:after{content:"▴ hide"}details.notes[open]>summary{margin-bottom:8px}
+body.present details.notes{display:none}
+.legend span{white-space:nowrap}
+.tw{max-width:100%}section,.section{min-width:0}
+@media(max-width:700px){#key th:nth-child(4),#key td:nth-child(4){display:none}#key td,#key th{padding-left:6px;padding-right:6px}}
 </style></head><body><div class="page">
 <header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
 <div class="toolbar card" role="toolbar" aria-label="District sets controls">
   <div class="fld"><label>Sets to show</label><div class="seg" id="topn" role="group" aria-label="Sets to show">
     <button data-v="6" aria-pressed="true">Top 6</button><button data-v="12" aria-pressed="false">Top 12</button><button data-v="99" aria-pressed="false">All</button></div></div>
-  <div class="fld"><label>Map shows</label><div class="seg" id="lev" role="group" aria-label="Map shows">
+  <div class="fld sec2"><label>Map shows</label><div class="seg" id="lev" role="group" aria-label="Map shows">
     <button data-v="auto" aria-pressed="true" title="Villages when the set splits a mandal, otherwise mandals">Auto</button><button data-v="m" aria-pressed="false">Mandals</button><button data-v="v" aria-pressed="false">Villages</button></div></div>
-  <div class="fld"><label>Colour seats by</label><div class="seg" id="colby" role="group" aria-label="Colour seats by">
+  <div class="fld sec2"><label>Colour seats by</label><div class="seg" id="colby" role="group" aria-label="Colour seats by">
     <button data-v="seat" aria-pressed="true">Seat</button><button data-v="res" aria-pressed="false">Reserved seats</button></div></div>
-  <div class="fld"><label>Highlight</label><div class="seg" id="resf" role="group" aria-label="Highlight reserved seats">
+  <div class="fld sec2"><label>Highlight</label><div class="seg" id="resf" role="group" aria-label="Highlight reserved seats">
     <button data-v="all" aria-pressed="true">All</button><button data-v="SC" aria-pressed="false">SC</button><button data-v="ST" aria-pressed="false">ST</button></div></div>
-  <div class="fld"><label>&nbsp;</label><button class="sel" id="back" style="cursor:pointer">⤢ Whole district</button></div>
-  <span class="muted" style="font-size:12.5px;align-self:center">Click a mandal to zoom in and see its villages by name · drag to pan · Ctrl/⌘ + scroll to zoom</span>
+  <div class="fld sec2"><label>&nbsp;</label><button class="sel" id="back" style="cursor:pointer">⤢ Whole district</button></div>
+  <button class="fbtn" id="fbtn" aria-expanded="false">More filters ▾</button>
+  <span class="muted sec2" style="font-size:12.5px;align-self:center">Click a mandal to zoom in and see its villages by name · drag to pan · Ctrl/⌘ + scroll to zoom</span>
 </div>
 <div class="main">
   <div class="card mapcard"><svg id="map" role="img" aria-label="District map with numbered mandals"></svg><div class="legend" id="legend"></div></div>
@@ -117,7 +129,7 @@ body.present aside{max-height:620px;overflow:auto;font-size:15px}
 <section class="section"><div class="hd"><h3 id="sethd">Sets</h3><p id="setp"></p></div><div class="sets" id="sets"></div></section>
 <section class="section"><div class="hd"><h3>Mandal key</h3><p>Mandals are numbered north to south (west to east within a row). "Kept whole" is the share of maps where the whole mandal is in one seat. Mandals with no outline in the boundary data are numbered last and are not drawn.</p></div>
   <div class="card tw"><table class="rt" id="key"></table></div></section>
-<section class="section card notes"><h3>How the sets are counted, and where they could be wrong</h3><ul id="notes"></ul></section>
+<details class="section card notes"><summary><h3>How the sets are counted, and where they could be wrong</h3></summary><ul id="notes"></ul></details>
 </div><div id="tip" role="tooltip"></div>
 <script>
 const D=__DATA__,U=__UI__;if(U.compact)document.body.classList.add("compact");
@@ -232,7 +244,8 @@ function setsSection(){const shown=SETS.slice(0,S.top),sum=SETS.reduce((a,x)=>a+
       <div class="meta">${x.maps} of ${fmt(DS.maps)} maps${Math.abs((x.p||0)-(x.pr||0))>.2?` · ${pct(x.pr)} unweighted`:""}</div>
       ${ordered(x).map((s,i)=>{const diff=x.o>1&&!base.has(s.codes);return`<div class="ln${resMatch(x,i)?"":" dim"}"${diff?' style="background:#fffaeb;border-radius:6px"':""}><span class="sw" style="background:${seatCol(i)}"></span><span><b>Seat ${L[i]}</b>: ${seatTxt(s)}${resTag(s)}${diff?' <span class="muted nowrap" style="font-size:11.5px">≠ Set 1</span>':""}</span><span class="p${Math.abs(s.dev||0)>U.tol*.8?" hi":""}" title="${D.basis==="district"?`vs district average; vs state average ${sgn(s.devs)}`:"vs state average"}">${fmt(s.pop)} · ${sgn(s.dev)}</span></div>`}).join("")}
       <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div></button>`).join("")+
-    ((SETS.length>shown.length||1-sum>.005)?`<div class="setcard rest"><b>${SETS.length>shown.length?`${SETS.length-shown.length} more set${SETS.length-shown.length===1?"":"s"}`:""}</b><span class="muted" style="font-size:12.5px">${1-sum>.005?`${pct(1-sum)} of maps use rarer sets not stored`:""}${SETS.length>shown.length?" · choose “All” to see them":""}</span></div>`:"");
+    ((SETS.length>shown.length||1-sum>.005)?`<div class="morerow">${SETS.length>shown.length?`<button class="more" id="moresets">Show ${SETS.length-shown.length} more set${SETS.length-shown.length===1?"":"s"}</button>`:""}${1-sum>.005?`<span class="muted" style="font-size:12.5px">${pct(1-sum)} of maps use rarer sets that are not stored</span>`:""}</div>`:"");
+  if($("moresets"))$("moresets").onclick=()=>document.querySelector('#topn button[data-v="99"]').click();
   $("sets").querySelectorAll(".setcard[data-o]").forEach(b=>b.onclick=()=>{S.set=+b.dataset.o;render(false);if(innerWidth<1100)svg.scrollIntoView({behavior:"smooth",block:"start"})})}
 function panel(){const set=curSet(),el=$("panel");
   if(!set){el.innerHTML=`<h2>No sets</h2><p class="muted">Re-run the mandals step.</p>`;return}
@@ -297,4 +310,7 @@ const PRES={label:()=>{const s=curSet();return s?`Set ${s.o} of ${SETS.length} �
     else if((e.key==="p"||e.key==="P")&&(on()||innerWidth>=700)){presentOn(!on())}},true);
   try{window.parent.document.addEventListener("fullscreenchange",()=>{if(window.parent.document.fullscreenElement)return;document.body.classList.remove("fs");if(on())presentOn(false);else if(typeof fitFrame==="function")fitFrame()})}catch(e){}
 })();
+(function(){const b=document.getElementById("fbtn"),tb=document.querySelector(".toolbar");if(!b||!tb)return;
+  b.onclick=()=>{const o=tb.classList.toggle("open");b.setAttribute("aria-expanded",o);b.textContent=o?"Hide filters ▴":"More filters ▾";if(typeof fitFrame==="function")fitFrame()}})();
+document.querySelectorAll("details.notes").forEach(d=>d.addEventListener("toggle",()=>{if(typeof fitFrame==="function")fitFrame()}));
 </script></body></html>
