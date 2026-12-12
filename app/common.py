@@ -64,10 +64,15 @@ def scenario_sidebar(D: DashboardData, cfg) -> str:
     if not scenarios:
         st.warning("The database has no successful runs yet. Run `delim --stage allocation --scenario base`.")
         st.stop()
-    if st.session_state.get("scenario") not in scenarios:
-        st.session_state["scenario"] = scenarios[0]
+    # Streamlit drops a widget's state when the page changes, so the choice is kept under a plain key ("_scenario")
+    # and copied back into the widget on every page.
+    ss = st.session_state
+    if ss.get("_scenario") not in scenarios:
+        ss["_scenario"] = ss.get("scenario") if ss.get("scenario") in scenarios else scenarios[0]
+    ss["scenario"] = ss["_scenario"]
     with st.sidebar:
         scenario = st.selectbox("Scenario", scenarios, key="scenario", format_func=lambda s: SCENARIO_LABELS.get(s, s),
+                                on_change=lambda: ss.__setitem__("_scenario", ss["scenario"]),
                                 help="Rule sets in config/config.yaml. base: every Assembly seat within ±10% of the state "
                                      "average seat. alt_dtol: within ±10% of its district's average seat, as the 2008 "
                                      "Commission Guidelines word it. Only scenarios that have been run are listed.")
