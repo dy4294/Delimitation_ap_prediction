@@ -195,10 +195,26 @@ def run_jobs(cfg: Config, jobs: list[dict]) -> list[dict]:
 
     w = cfg.model.get("ensemble", {}).get("parallel_workers", "auto")
     workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    import sys
+    import time
+
+    t0, out = time.time(), []
+
+    def tick(r):                       # a line per finished district, so a long run never looks stuck
+        out.append(r)
+        print(f"  district {r['district']} done ({len(out)}/{len(jobs)}, {time.time() - t0:.0f}s so far)",
+              file=sys.stderr, flush=True)
+
+    print(f"Running {len(jobs)} districts on {min(workers, len(jobs))} workers - "
+          "this takes a few minutes; please don't press Control+C", file=sys.stderr, flush=True)
     if workers == 1 or len(jobs) == 1:
-        return [run_district(j) for j in jobs]
+        for j in jobs:
+            tick(run_district(j))
+        return out
     with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
-        return pool.map(run_district, jobs, chunksize=1)
+        for r in pool.imap_unordered(run_district, jobs, chunksize=1):
+            tick(r)
+    return sorted(out, key=lambda r: str(r["district"]))
 
 
 def stage_ensemble(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
