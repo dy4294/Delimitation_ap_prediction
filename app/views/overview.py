@@ -74,7 +74,7 @@ if len(alloc):
     if "feasibility" in show:
         show["feasibility"] = show["feasibility"].map({"GREEN": "Meets ±10%", "AMBER": "Close to the limit",
                                                        "RED": "Outside ±10% of the state average"}).fillna(show["feasibility"])
-    st.dataframe(indian(show), hide_index=True, width="stretch", column_config={
+    st.dataframe(indian(show), hide_index=True, width="stretch", height=(len(show) + 1) * 35 + 3, column_config={
         "district_name": "District", "population": st.column_config.NumberColumn("Population"),
         "seats_ac": "Assembly seats",
         "district_deviation": st.column_config.NumberColumn("Avg seat vs state average", format="%+.1f%%"),

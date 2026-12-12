@@ -61,7 +61,7 @@ div.st-key-card_toolbar { container-type: inline-size; }
     min-width: 100% !important; order: 99; }
 }
 @media (max-width: 900px) {
-  div[data-testid="stButtonGroup"] > div { flex-wrap: nowrap; }
+  div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; }
   div[data-testid="stButtonGroup"] button { padding: 0 8px; font-size: 13px; }
 }
 /* story strip: the one-line headline above the map */
@@ -118,6 +118,7 @@ div[data-testid="stMetricValue"] { color: #1d2939; font-weight: 600; font-size: 
 
 /* brand colour on Streamlit controls (no .streamlit/config.toml: it stopped Streamlit 1.68 starting on macOS) */
 .stButton button[kind="primary"], [data-testid="stBaseButton-segmented_controlActive"],
+div[data-testid="stButtonGroup"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[aria-pressed="true"],
 [data-testid="stBaseButton-pillsActive"] { background: #1d4ed8 !important; border-color: #1d4ed8 !important;
   color: #fff !important; }
 .stButton button:hover { border-color: #1d4ed8; color: #1d4ed8; }
@@ -133,16 +134,23 @@ a, .stPageLink a { color: #1d4ed8; }
 .stTabs [role="tab"]:hover { background: #eff6ff; color: #1d4ed8; }
 .stTabs [role="tab"][aria-selected="true"] { background: #1d4ed8 !important; color: #fff !important; }
 .stTabs [role="tab"][aria-selected="true"] p, .stTabs [role="tab"][aria-selected="true"] * { color: #fff !important; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"], .stTabs .react-aria-SelectionIndicator { display: none !important; }
 .stDataFrame { border: 1px solid #d3e0f3; border-radius: 12px; overflow: hidden; background: #fff; }
 /* section headings: a short green bar, the secondary accent */
-div[data-testid="stMarkdownContainer"] h4 { border-left: 4px solid #16a34a; padding-left: 10px; color: #0a1a40; }
+div[data-testid="stMarkdownContainer"] h4 { border-left: 4px solid #16a34a; padding-left: 10px; color: #0a1a40; font-size: 1.15rem !important; }
+/* the brand colour also for focus/accents that Streamlit draws itself (hosted app has no theme flags) */
+input:focus, [data-baseweb="select"] > div:focus-within { border-color: #1d4ed8 !important; box-shadow: 0 0 0 1px #1d4ed8 !important; }
+[data-testid="stPopoverButton"]:hover, [data-testid="stPopoverButton"]:focus-visible { border-color: #1d4ed8 !important; color: #1d4ed8 !important; }
+[data-testid="stSidebarCollapseButton"] button, [data-testid="stSidebarCollapseButton"] svg { color: #dbeafe !important; }
+@media (max-width: 1100px) { .ta-badges { margin-bottom: 12px; } }
 div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p { color: #475467; font-size: .85rem; }
 
 /* segmented controls never overflow their column: buttons wrap to a second line instead */
 @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
 /* project components */
-.ta-stabhead { background:#fff; border:1px solid #d3e0f3; border-left:4px solid #1d4ed8; border-radius:12px; padding:14px 18px; margin:4px 0 10px; }
+.ta-stabhead { background: linear-gradient(135deg,#0a1a40 0%,#0f2d6e 60%,#1a45a3 100%); box-shadow: inset 0 -4px 0 #16a34a;
+  border-radius: 16px; padding: 16px 22px 18px; margin: 4px 0 10px; }
+.ta-stabhead .ta-eyebrow { color: #93c5fd; } .ta-stabhead .ta-card-title { color: #fff; } .ta-stabhead .ta-sub { color: #dbeafe; margin: 4px 0 0; }
 .ta-eyebrow { font-size: .78rem; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .06em; }
 .ta-title { font-size: 1.625rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
 .ta-sub { color: #475467; font-size: .92rem; margin-bottom: 4px; max-width: 980px; }
@@ -244,8 +252,8 @@ def chip(colour: str, label: str = "", style: str = "") -> str:
 
 def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str:
     w = 0 if not total else round(100 * n / total)
-    return (f'<div class="ta-bar"><span title="{escape(label)}" style="flex:0 0 132px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(label)}</span><div class="t"><div class="f" '
-            f'style="width:{w}%;background:{colour}"></div></div><span style="width:110px;text-align:right">'
+    return (f'<div class="ta-bar"><span title="{escape(label)}" style="flex:0 0 42%;min-width:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(label)}</span><div class="t" style="min-width:40px"><div class="f" '
+            f'style="width:{w}%;background:{colour}"></div></div><span style="flex:0 0 auto;min-width:28px;text-align:right">'
             f'<b>{n}</b>{note}</span></div>')
 
 
