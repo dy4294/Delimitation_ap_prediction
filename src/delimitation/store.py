@@ -208,3 +208,43 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
     finally:
         con.close()
     return db_path
+
+
+def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None = None) -> Path:
+    """Copy what the dashboard reads into ONE self-contained DuckDB file (for hosting, e.g. Streamlit Community Cloud).
+
+    The normal read layer is views over Parquet files by absolute path, which only work on this machine. This
+    writes real tables instead: every gold view (latest successful run per stage and scenario), gold.runs and
+    every silver table. Bronze (raw files) is never copied. Read-only for the source; overwrites out_path.
+    Only aggregates are in these layers (golden rule 7), so the file holds no personal data.
+    """
+    import duckdb
+
+    src = data_dir / DB_FILENAME
+    if not src.exists():
+        raise FileNotFoundError(f"{src} not found. Run a pipeline stage or `delim --refresh-only` first.")
+    out = Path(out_path or (data_dir.parent / "deploy" / DB_FILENAME))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    con = duckdb.connect(str(src), read_only=True)
+    try:
+        con.execute(f"ATTACH '{_sql_path(tmp)}' AS dst")
+        objs = con.execute("SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = current_database() "
+                           "UNION ALL SELECT schema_name, view_name FROM duckdb_views() "
+                           "WHERE database_name = current_database() AND NOT internal").fetchall()
+        for layer in LAYERS:
+            con.execute(f"CREATE SCHEMA IF NOT EXISTS dst.{layer}")
+        n = 0
+        for schema, name in sorted(objs):
+            if schema not in ("gold", "silver"):
+                continue
+            con.execute(f'CREATE TABLE dst.{schema}."{name}" AS SELECT * FROM {schema}."{name}"')
+            n += 1
+        con.execute("DETACH dst")
+    finally:
+        con.close()
+    os.replace(tmp, out)
+    print(f"Exported {n} tables to {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    return out

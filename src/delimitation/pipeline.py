@@ -776,6 +776,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
     ap.add_argument("--refresh-only", action="store_true", help="only rebuild DuckDB views")
     ap.add_argument("--list-runs", action="store_true")
+    ap.add_argument("--export-dashboard", nargs="?", const="", metavar="DUCKDB",
+                    help="copy the dashboard's data into one self-contained file (default deploy/delimitation.duckdb)")
     ap.add_argument("--ingest-form20", nargs="*", metavar="XLSX",
                     help="import booth-results workbooks (T1.6); no paths = re-import everything in data/bronze/form20")
     ap.add_argument("--ingest-reference", action="store_true",
@@ -925,6 +927,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.refresh_only:
         print(f"DuckDB refreshed: {refresh_duckdb(a.data_dir)}")
+        return 0
+    if a.export_dashboard is not None:
+        from .store import export_dashboard_db
+        refresh_duckdb(a.data_dir)
+        export_dashboard_db(a.data_dir, Path(a.export_dashboard) if a.export_dashboard else None)
         return 0
     if not a.stage:
         ap.error("--stage is required")

@@ -18,6 +18,8 @@ from delimitation.store import DB_FILENAME                     # noqa: E402
 
 DATA_DIR = Path(os.environ.get("DELIM_DATA_DIR", ROOT / "data"))
 DB_PATH = DATA_DIR / DB_FILENAME
+if "DELIM_DATA_DIR" not in os.environ and not DB_PATH.exists() and (ROOT / "deploy" / DB_FILENAME).exists():
+    DB_PATH = ROOT / "deploy" / DB_FILENAME     # hosted copy (Streamlit Community Cloud): `delim --export-dashboard`
 BADGE = {"CONFIRMED": "🟢 CONFIRMED", "PENDING": "🟡 PENDING", "ASSUMED": "🟠 ASSUMED"}
 
 

@@ -225,5 +225,5 @@ vote_quality:
 decisions:
   headline_district_map: 28      # 13 kept as the alternative scenario (alt_13d)
   party_grouping: NDA_combined   # TDP+JSP+BJP as one bloc for seat predictions
-  audience: internal             # internal tool; no public release planned
+  audience: internal             # internal tool; hosted as a PRIVATE Streamlit Community Cloud app (invited viewers only, 2026-12-12); no public release planned
   data_backup: undecided         # data/ is not in Git - decide where to back it up

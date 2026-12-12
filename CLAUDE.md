@@ -142,4 +142,6 @@ app/              Streamlit dashboard (reads DuckDB, read-only)
 6. **Big files are not in Git.** Raw data lives in `data/` (git-ignored) and is backed up to the team's shared drive.
 7. **Pin dependencies** (`pip freeze > requirements.lock`) — with no CI, the lock file is what keeps everyone's results identical.
 
+**Hosting (2026-12-12):** the read-only dashboard is also hosted as a private Streamlit Community Cloud app from the `deploy` branch. `delim --export-dashboard` copies what the dashboard reads into one file, `deploy/delimitation.duckdb` (real tables, no bronze, aggregates only); the app uses it when `data/` is absent. Pipeline runs stay local. Steps: `docs/DEPLOY.md`.
+
 **Later (post-MVP):** FastAPI, Power BI, managed platform, CI/CD, LLM event classification.
