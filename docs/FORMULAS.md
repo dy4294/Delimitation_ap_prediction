@@ -21,6 +21,7 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 | F13 | Does the draft map favour anyone? | `draft seats − median ensemble seats` | Same votes, only the lines change | 160 − 150 = +10 | `effects.map_effect`, `ensemble_percentile` |
 | F14 | Which MLAs are hit? | `shared ÷ (old + new − shared)` | 1 = same seat, 0 = new seat; flag < 0.5 or reservation flip | 1.5/(2+1.9−1.5) = 0.63 | `effects.overlap_score` |
 | F16 | Does a reference plan agree with the model? | rules on both; `shared people ÷ ref seat people`; weighted share of maps drawing the same mandal set | Lay two maps over each other and count who lands in the same seat | Mangalagiri-1: 3 of 3 mandals shared, same set on 53% of maps | `benchmark.compare_plan` (stage `benchmark`) |
+| F17 | How can a district's seats be formed? | share of maps with each mandal set per seat (guideline-weighted); share of statewide maps with each Lok Sabha shape and neighbour | Count how often each shape turns up in thousands of legal maps | Nellore: 1 whole Lok Sabha seat on 85% of maps; shares one with Tirupati on all maps | `mandals.seat_combos`, `district_probs.district_patterns` (stage `mandals`) |
 | F15 | Population today? | `P0 × (1 + g)^years` | Compound interest for people | 20L at 1% × 16y ≈ 23.5L | `projection.project` |
 
 ## Seed map (T3.1) in plain words
@@ -148,3 +149,21 @@ with the latest model run. The Benchmark page only shows the results.
    pieces (an upper bound). "People in the same Assembly seat" = shared people ÷ all people, over all seats.
 5. **What it is not.** It does not say which plan is right. A reference plan that breaks a rule is shown as breaking
    it; one that differs from the model may still be legal.
+
+
+## District probabilities (F17, 2026-12-12) in plain words
+
+The District probabilities page answers two questions for one district.
+
+1. **Assembly seats.** The district's seats come from F3 (population ÷ ideal seat size, largest remainder). For each
+   seat of the shown map, the simulator follows the seat's core across every simulated map and notes which mandals
+   it holds (a mandal counts if ≥ 10% of its people are in the seat, or it gives ≥ 10% of the seat's people; rule
+   `set_member_share`). Identical mandal lists are one *set*. A set's chance = the share of maps with that set,
+   weighted towards maps that keep mandals whole, are compact and balanced (`sop_weighting`). Up to 10 sets per seat
+   are stored; the rest are shown as "rarer sets".
+2. **Lok Sabha seats.** Each Lok Sabha seat is 7 whole Assembly seats. On every simulated statewide map, a district's
+   Lok Sabha seats are *whole* (all 7 in the district) or *shared* (some from a neighbour). The *shape* of a map for
+   a district = number of whole seats + how many Assembly seats it gives to each shared one ("1 whole · 2 shared
+   (4 + 2 Assembly seats here)"). Shape chance = share of maps with that shape (each map counts once). For every
+   neighbour: the share of maps where they share a Lok Sabha seat, and the average Assembly seats each side gives.
+   Written by the mandals stage as `district_pc_patterns`, `district_pc_partners`, `district_pc_counts`.

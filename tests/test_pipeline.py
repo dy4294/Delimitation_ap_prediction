@@ -206,6 +206,10 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     assert len(ov) == len(d28) and ov["mandals"].eq(8).all() and ov["seats"].sum() == 266
     am = pd.read_parquet(folder / "ac_mandals.parquet")
     assert am.groupby("map_no")["population"].sum().eq(int(d28["population"].sum())).all()
+    dpp = pd.read_parquet(folder / "district_pc_patterns.parquet")                         # F17
+    assert dpp.groupby("district_code")["p"].sum().round(6).eq(1).all() and dpp["district_code"].nunique() == len(d28)
+    dpc = pd.read_parquet(folder / "district_pc_counts.parquet")
+    assert dpc.groupby(["district_code", "kind"])["p"].sum().round(6).eq(1).all()
     ps = pd.read_parquet(folder / "predicted_seats.parquet")
     assert len(ps) == 266 and ps["map_no"].nunique() == 1 and ps["pc_no"].nunique() == 38
     pv = pd.read_parquet(folder / "predicted_seat_votes.parquet")

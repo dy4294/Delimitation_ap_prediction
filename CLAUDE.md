@@ -13,7 +13,7 @@ A predictive, interactive dashboard for the post-2026 delimitation of **Andhra P
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F16 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F17 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -56,6 +56,7 @@ src/delimitation/
   effects.py              F13–F14 map effect, incumbent overlap
   projection.py           F15    population projection
   benchmark.py            F16    reference plan vs model (ingest + comparison)
+  district_probs.py       F17    Lok Sabha shapes and neighbours per district (District probabilities page)
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)

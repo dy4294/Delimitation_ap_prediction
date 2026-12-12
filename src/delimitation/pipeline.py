@@ -567,6 +567,16 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     ov = ov.merge(dn, on="district_code", how="left")
     run.write_table("district_overview", ov.assign(scenario_id=sid))
 
+    # F17 District probabilities: how each district's Assembly seats group into Lok Sabha seats across all maps
+    if {"pc_no", "district_code"} <= set(cat_full.columns):
+        from .district_probs import district_patterns
+        short = (cfg.raw.get("dashboard", {}) or {}).get("short_names", {})
+        dnames = {r.district_code: short.get(r.district_name, r.district_name) for r in dn.itertuples(index=False)}
+        dp = district_patterns(cat_full[["map_no", "ac_id", "district_code", "pc_no"]], dnames)
+        run.write_table("district_pc_patterns", dp["patterns"].assign(scenario_id=sid))
+        run.write_table("district_pc_partners", dp["partners"].assign(scenario_id=sid))
+        run.write_table("district_pc_counts", dp["counts"].assign(scenario_id=sid))
+
 
 def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
     """F16: compare every ingested reference plan (`--ingest-plan`) with this model (see benchmark.py).
