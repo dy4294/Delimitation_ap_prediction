@@ -33,8 +33,7 @@ dash = cfg.raw.get("dashboard", {})
 SHORT = dash.get("short_names", {})
 PLAB = dash.get("party_labels", {})
 
-page_header(D, scenario, cfg, "Seat explorer",
-            "Pick a Lok Sabha or an Assembly seat: what it could be made of, and how its mandals voted.")
+page_header(D, scenario, cfg, "Seat explorer", compact=True)
 
 seats = D.table("predicted_seats", scenario)
 dist = D.districts(scenario)

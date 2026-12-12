@@ -19,7 +19,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:     # the tab modules l
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402
+from common import config, data_or_stop, inr, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402
 from delimitation.allocation import round_half_up  # noqa: E402
 
 import _district_probs  # noqa: E402
@@ -31,9 +31,7 @@ cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
 SHORT = cfg.raw.get("dashboard", {}).get("short_names", {})
-page_header(D, scenario, cfg, "Districts",
-            "Pick a district: the ways its mandals divide into seats, each seat's options, its Lok Sabha seats, and "
-            "how stable the lines are.")
+page_header(D, scenario, cfg, "Districts", compact=True)
 
 dist = D.districts(scenario)
 if dist.empty:
@@ -51,9 +49,6 @@ with st.container(border=True, key="card_toolbar"):
     f = st.columns([1.6, 5], vertical_alignment="bottom")
     pick = f[0].selectbox("District", opts, key="districts_pick",
                           index=next((i for i, o in enumerate(opts) if "alluri" in o.lower()), 0))
-    f[1].caption("One district for all three tabs. **Divisions**: whole ways to divide it into seats. "
-                 "**Seat options & Lok Sabha**: each seat's possible mandal sets and its Lok Sabha seats. "
-                 "**Stability & reservation**: mandals kept whole and SC/ST ranges.")
 remember_district(pick, "districts_pick")
 code, full = label_to[pick]
 d = dist[dist["district_code"] == code].iloc[0]
@@ -76,15 +71,14 @@ def _rng(*parts) -> str:
     return " · ".join(f"{lab}{lo}–{hi}" for lab, lo, hi in rs) + " across maps"
 
 
-theme.stats([
-    {"label": "People (2011)", "value": f"{int(d['population']):,}", "icon": "people", "note": full},
-    {"label": "Assembly seats", "value": int(d["seats"]), "icon": "seats",
-     "note": (f"average seat {dev:+.1%} vs the state's · " if dev is not None else "") + f"{int(d['mandals'])} mandals"},
-    {"label": "Mandals kept in one seat", "value": f"{_n(d['kept_whole_mean'])} of {int(d['mandals'])}",
-     "icon": "district", "note": _rng(("range ", d["kept_whole_p05"], d["kept_whole_p95"]))},
-    {"label": "Reserved Assembly seats", "value": f"{_n(d['sc_seats_mean'])} SC · {_n(d['st_seats_mean'])} ST",
-     "icon": "shield", "note": _rng(("SC ", d["sc_seats_p05"], d["sc_seats_p95"]), ("ST ", d["st_seats_p05"], d["st_seats_p95"]))},
-])
+_kw = _rng(("", d["kept_whole_p05"], d["kept_whole_p95"]))
+_rs = _rng(("SC ", d["sc_seats_p05"], d["sc_seats_p95"]), ("ST ", d["st_seats_p05"], d["st_seats_p95"]))
+f[1].markdown(
+    f'<div class="ta-summary"><span><b>{inr(d["population"])}</b> people (2011)</span>'
+    f'<span><b>{int(d["seats"])}</b> Assembly seats' + (f' · average seat {dev:+.1%} vs the state' if dev is not None else '')
+    + f'</span><span><b>{_n(d["kept_whole_mean"])} of {int(d["mandals"])}</b> mandals kept in one seat '
+    f'<small>({_kw})</small></span><span>Reserved: <b>{_n(d["sc_seats_mean"])} SC · {_n(d["st_seats_mean"])} ST</b> '
+    f'<small>({_rs})</small></span></div>', unsafe_allow_html=True)
 
 t_div, t_opts, t_stab = st.tabs(["Divisions", "Seat options & Lok Sabha", "Stability & reservation"])
 with t_div:

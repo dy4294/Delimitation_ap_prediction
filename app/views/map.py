@@ -18,11 +18,12 @@ import re
 
 import pandas as pd
 import pydeck as pdk
+from urllib.parse import quote
 import streamlit as st
 
 
 import theme  # noqa: E402
-from common import (config, data_or_stop, label_odds, page_header, pct_table, remember_district,  # noqa: E402
+from common import (config, data_or_stop, indian, label_odds, page_header, pct_table, remember_district,  # noqa: E402
                     scenario_sidebar, shared_district)
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
@@ -157,7 +158,7 @@ if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
 
 with st.container(border=True, key="card_toolbar"):
-    t = st.columns([2.0, 1.4, 3.1, 1.6, 1.2], vertical_alignment="bottom")
+    t = st.columns([1.7, 1.3, 3.9, 1.5, 1.1], vertical_alignment="bottom")
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
                    placeholder="e.g. Gurazala")
@@ -462,7 +463,7 @@ layers.append(pdk.Layer("PolygonLayer", id="areas",
                         data=areas[["polygon", "fill", "title", "sub", "seat", "seat_id", "line1", "line2", "quality"]],
                         get_polygon="polygon", get_fill_color="fill", get_line_color=[255, 255, 255, 70],
                         line_width_min_pixels=0.2, stroked=True, filled=True, pickable=True, auto_highlight=True,
-                        highlight_color=[70, 95, 255, 120]))
+                        highlight_color=[247, 144, 9, 120]))
 if est and any(est.values()) and mode not in SEAT_MODES:
     dots = areas[areas["mandal_code"].map(lambda m: est.get(m, False))]
     dots = pd.DataFrame({"p": dots["polygon"].map(centre)})
@@ -576,7 +577,7 @@ if seat_pick != "—" and len(all_lines):               # the selected seat: blu
     layers.append(pdk.Layer("PathLayer", id="seat_casing", data=own[["p"]], get_path="p",
                             get_color=[255, 255, 255, 255], width_min_pixels=7))
     layers.append(pdk.Layer("PathLayer", id="seat_selected", data=own[["p"]], get_path="p",
-                            get_color=[70, 95, 255, 255], width_min_pixels=4))
+                            get_color=[247, 144, 9, 255], width_min_pixels=4))
 if sel_ac and sel_ac.isdigit():
     ashape = D.map_acs([int(sel_ac)])
     if len(ashape):
@@ -589,15 +590,18 @@ pts = [p for ring in focus["polygon"] for p in ring]
 xs, ys = [p[0] for p in pts], [p[1] for p in pts]
 view = pdk.ViewState(**view_for(xs, ys, width_px=880, height_px=440 if not code else 430,
                                 pad=1.7 if selected is not None else 1.12))
-mark = ("Illustrative simulated map - not official" + (" - QUICK test run" if quick else "") +
+mark = ("Simulated map" + (" - QUICK test run" if quick else "") +
         f" - scenario {scenario}")
 st.markdown(f"<style>div.st-key-card_map {{--map-mark: \"{mark}\";}}</style>", unsafe_allow_html=True)
 tooltip = {"html": "<b>{title}</b><br/>{sub}<br/>New seat: <b>{seat}</b><br/>{line1}<br/>{line2}<br/><i>{quality}</i>",
            "style": {"fontSize": "12px", "backgroundColor": "#1d2939", "color": "white", "borderRadius": "10px",
                      "padding": "8px 10px", "maxWidth": "280px"}}
-# Street-map tiles (CARTO): Streamlit draws its default street map even when none is asked for, so the tiles always
-# load; we pick the version without labels so district and seat labels stay readable.
-basemap = getattr(pdk.map_styles, "CARTO_LIGHT_NO_LABELS", None) or pdk.map_styles.CARTO_LIGHT
+# No street map: Andhra Pradesh only, on a plain light-blue background (an empty map style; Streamlit would otherwise
+# draw its default street map of all of India). Zooming out stops a little past the whole state.
+basemap = "data:application/json;charset=utf-8," + quote(json.dumps(
+    {"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef4fb"}}]},
+    separators=(",", ":")))
+view.min_zoom = max(0.0, float(view.zoom) - 1.0)
 deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap)
 
 # ---------------------------------------------------------------- legend
@@ -637,7 +641,7 @@ if code:
     legend += "<span><b>12 SC</b> = seat reserved SC on this map · <b>?</b> = reserved on fewer than 80% of maps</span>"
 legend += (theme.chip("transparent", "seat border" if code else "district border",
                       "border:0;border-top:3px solid #101828;height:0;border-radius:0") +
-           (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #465fff;height:0;"
+           (theme.chip("transparent", "selected seat (shown map)", "border:0;border-top:3px solid #f79009;height:0;"
                                                                    "border-radius:0") if seat_pick != "—" else "") +
            (theme.chip("transparent", "other possible set (dark outline)", "border:0;border-top:2px solid #101828;height:0;"
                                                                "border-radius:0") if combo_set else "") +
@@ -728,7 +732,7 @@ def goes_to(ac) -> list[tuple[str, float]]:
 
 
 def story_line() -> str:
-    illu = f"illustrative map, 1 of {n_maps} simulated" if n_maps else "illustrative map"
+    illu = f"shown map: 1 of {n_maps} simulated" if n_maps else "shown map"
     if seat_pick != "—" and seat_pick in seat_by_id.index:
         s_ = seat_by_id.loc[seat_pick]
         src = comes_from(seat_pick, 2)
@@ -799,7 +803,9 @@ with right:
         if seat_pick != "—" and seat_pick in seat_by_id.index:
             s = seat_by_id.loc[seat_pick]
             cat, k, tot = reserved_odds(s)
-            badge = theme.badge(RES.get(cat, cat), RES_TONE.get(cat))
+            _bg, _fg = RES_SCALE["pill"].get(cat, RES_SCALE["pill"]["GEN"])
+            badge = (f'<span class="ta-badge" style="background:{_bg};color:{_fg}">'
+                     f'{RES.get(cat, cat)}</span>')
             odds = f"{k} of {tot} maps" if k is not None else "—"
             st.markdown(f"<div class='ta-eyebrow'>New seat</div><div class='ta-card-title'>"
                         f"{labels.get(seat_pick, seat_pick).split(' (')[0]}</div>{badge}", unsafe_allow_html=True)
@@ -816,7 +822,7 @@ with right:
             src = comes_from(seat_pick)
             if src:
                 st.markdown("<div class='ta-label' style='margin-top:6px'>1 · Where its people live today</div>" +
-                            "".join(theme.bar_html(n, round(100 * sh), 100, "#465fff", "%") for n, sh in src),
+                            "".join(theme.bar_html(n, round(100 * sh), 100, "#1d4ed8", "%") for n, sh in src),
                             unsafe_allow_html=True)
             st.markdown("<div class='ta-label' style='margin-top:10px'>Key facts</div>" + theme.kv_html(rows),
                         unsafe_allow_html=True)
@@ -898,7 +904,7 @@ with right:
                 st.markdown("<div class='ta-label' style='margin-top:6px'>Where its people go (new seats)</div>" +
                             "".join(theme.bar_html(n, round(100 * sh), 100, "#6941c6", "%") for n, sh in gt[:8]),
                             unsafe_allow_html=True)
-            st.caption("Purple outline on the map. Full table: tab *Today → new seats*.")
+            st.caption("Amber outline on the map. Full table: tab *Today → new seats*.")
             st.button("Clear selection", on_click=clear_selection, key="clear_ac", width="stretch")
         else:
             st.markdown(f"<div class='ta-eyebrow'>{'District' if code else 'State'}</div>"
@@ -914,7 +920,7 @@ with right:
                 top = max(g[1] for g in gain) or 1
                 st.markdown("<div class='ta-label' style='margin-top:10px'>Seats per district: about today → new "
                             "(most gain first)</div>" +
-                            "".join(theme.bar_html(f"{n} {t}→", k, top, "#465fff", "") for n, k, t in gain),
+                            "".join(theme.bar_html(f"{n} {t}→", k, top, "#1d4ed8", "") for n, k, t in gain),
                             unsafe_allow_html=True)
             st.caption("Click the map or search to select a seat.")
             if code and len(seats):
@@ -1060,7 +1066,7 @@ with tab_ac:
         st.info("Search a current constituency above (e.g. Gurazala) to see which new seats its people move to.")
     else:
         moves, city = D.moves_of(scenario, sel_ac)
-        st.markdown(f"#### {ac_text(sel_ac)} today → new seats on the illustrative map")
+        st.markdown(f"#### {ac_text(sel_ac)} today → new seats on the shown map")
         if city:
             theme.alert(f"{city.split(' (')[0]} is mapped by census ward, and the census does not say which ward is in "
                         f"which 2008 constituency. This shows how the whole city is shared among new seats.", "info")
@@ -1077,9 +1083,9 @@ with tab_ac:
             t["share_of_2008_ac"] = t["share_of_2008_ac"] * 100
             for c in pcols:
                 t[c] = t[c].map(lambda v: "—" if pd.isna(v) else f"{v:.0f}%")
-            st.dataframe(t, hide_index=True, width="stretch", column_config={
+            st.dataframe(indian(t), hide_index=True, width="stretch", column_config={
                 "predicted_seat": "New seat",
-                "population": st.column_config.NumberColumn("People (2011)", format="localized"),
+                "population": st.column_config.NumberColumn("People (2011)"),
                 "share_of_2008_ac": st.column_config.ProgressColumn("Share of today's constituency", format="%.0f%%",
                                                                     min_value=0, max_value=100),
                 "mandals": st.column_config.TextColumn("Mandals involved", width="medium"),
@@ -1090,7 +1096,7 @@ with tab_ac:
 
 with tab_about:
     st.markdown(f"""
-- **The map shown** is one *illustrative* simulated legal map for the whole state: of the {n_maps or 'simulated'} \
+- **The map shown** is one simulated legal map for the whole state: of the {n_maps or 'simulated'} \
 maps, the one whose seats' mandal sets are the most common under the Commission's guidelines (one statewide map, \
 because reservation and Lok Sabha seats are decided per statewide map). Seats stay inside a district, use whole mandals where population allows, and are \
 within ±10% of the average seat. It is not the Delimitation Commission's map and not a forecast of it. Seat numbers \
@@ -1113,7 +1119,7 @@ the simulated maps; the tab *Seat options* lists, per seat, the mandals always i
 - **Times first**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
 every time / most / some / never. "First" = most votes among the named parties and more than all other parties \
 combined. **NDA** = TDP + JSP + BJP in years they fought together (2014, 2024).
-- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. The street map underneath comes from CARTO / \
-OpenStreetMap (the browser fetches its tiles).
+- **Boundaries**: Survey of India via datta07/INDIAN-SHAPEFILES. Andhra Pradesh only, with no street map \
+underneath.
 - The map opens on YSRCP's Assembly majorities (owner's choice for this internal tool). Every party, and the NDA \
 bloc, uses the same colours and the same rules. The tool describes possible maps; it does not recommend any.""")

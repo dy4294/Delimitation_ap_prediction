@@ -1,5 +1,5 @@
 """Dashboard look: a TailAdmin-style design system (white rounded cards on a grey-50 page, brand blue
-#465fff, soft badges and alerts) rebuilt for Streamlit, which cannot run Tailwind components directly.
+#1d4ed8, soft badges and alerts) rebuilt for Streamlit, which cannot run Tailwind components directly.
 Display only: no numbers are computed here.
 
 Use:   theme.inject()                                  once per page, right after st.set_page_config
@@ -15,12 +15,12 @@ from html import escape
 
 import streamlit as st
 
-BRAND = "#465fff"
+BRAND = "#1d4ed8"
 TONES = {  # (background, text, border) - TailAdmin success / error / warning / info / light
     "success": ("#ecfdf3", "#027a48", "#a6f4c5"),
     "error": ("#fef3f2", "#b42318", "#fecdca"),
     "warning": ("#fffaeb", "#b54708", "#fedf89"),
-    "info": ("#ecf3ff", "#3641f5", "#c2d6ff"),
+    "info": ("#eff6ff", "#1d4ed8", "#bfdbfe"),
     "light": ("#f2f4f7", "#344054", "#e4e7ec"),
 }
 
@@ -41,14 +41,14 @@ CSS = """
 /* never override Streamlit's icon font (icons are font ligatures: overriding shows words like "arrow_right") */
 [data-testid="stIconMaterial"], span[class*="material-symbols"], .material-symbols-rounded {
   font-family: 'Material Symbols Rounded' !important; }
-.stApp { background: #f9fafb; color: #1d2939; }
+.stApp { background: linear-gradient(180deg,#e8f0fc 0%,#eef4fb 320px,#f1f6fc 100%); color: #1d2939; }
 .ta-title, .ta-sub, .ta-eyebrow, .ta-stat, .ta-kv, .ta-legend, .ta-alert, .ta-badge, .ta-bar { font-family: inherit; }
 /* tablet: columns wrap instead of squeezing controls */
 @media (max-width: 1100px) {
   div[data-testid="stHorizontalBlock"] { flex-wrap: wrap; row-gap: .5rem; }
   div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: calc(50% - 1rem) !important; }
   div.st-key-mainrow div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 100% !important; }
-  div[data-testid="stButtonGroup"] > div { flex-wrap: wrap; row-gap: 4px; }
+  @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
   /* a column holding a segmented control gets the full row so its buttons stay on one line */
   div[data-testid="stColumn"]:has(div[data-testid="stButtonGroup"]) { min-width: 100% !important; }
 }
@@ -65,54 +65,92 @@ div.st-key-card_toolbar { container-type: inline-size; }
   div[data-testid="stButtonGroup"] button { padding: 0 8px; font-size: 13px; }
 }
 /* story strip: the one-line headline above the map */
-.ta-story { background:#f0f3ff; border:1px solid #dde3ff; border-radius:10px; padding:8px 14px; margin:2px 0 10px;
+.ta-story { background:#eff6ff; border:1px solid #dbeafe; border-radius:10px; padding:8px 14px; margin:2px 0 10px;
             font-size:14px; color:#1d2939; line-height:1.45; }
 /* map card: keep the legend clear of the map's own buttons; label inside the map that a screenshot keeps */
 div.st-key-card_map .ta-legend { padding-right: 72px; min-height: 44px; align-content: flex-start; }
 div.st-key-card_map [data-testid="stDeckGlJsonChart"] { position: relative; }
 div.st-key-card_map [data-testid="stDeckGlJsonChart"]::after {
-  content: var(--map-mark, "Illustrative simulated map - not official"); position: absolute; left: 8px; bottom: 8px;
+  content: var(--map-mark, "Simulated map"); position: absolute; left: 8px; bottom: 8px;
   background: rgba(255,255,255,.88); color: #475467; font-size: 11px; padding: 2px 6px; border-radius: 6px;
   pointer-events: none; z-index: 5; }
-.block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 1480px; }
-header[data-testid="stHeader"] { background: rgba(249,250,251,.97); backdrop-filter: blur(6px);
-  border-bottom: 1px solid #eaecf0; }
-section[data-testid="stSidebar"] { background: #ffffff; border-right: 1px solid #e4e7ec; }
-section[data-testid="stSidebar"] .block-container { padding-top: 1rem; }
+.block-container { padding-top: 3.4rem; padding-bottom: 3rem; max-width: 1480px; }
+header[data-testid="stHeader"] { background: #0a1a40; border-bottom: 3px solid #16a34a; }
+/* top menu on the navy bar: light text, active page in a white pill */
+header[data-testid="stHeader"] a, header[data-testid="stHeader"] a span, header[data-testid="stHeader"] [data-testid="stIconMaterial"] {
+  color: #dbeafe !important; }
+header[data-testid="stHeader"] a:hover { background: rgba(255,255,255,.10) !important; }
+header[data-testid="stHeader"] a[aria-current="page"], header[data-testid="stHeader"] a[aria-current="page"] span,
+header[data-testid="stHeader"] a[aria-current="page"] [data-testid="stIconMaterial"] {
+  background: #ffffff !important; color: #0a1a40 !important; }
+header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { color: #dbeafe; fill: currentColor; }
+/* no sidebar: the scenario picker sits in every page header */
+@media (min-width: 641px) {
+  section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {
+    display: none !important; } }
+/* phones: Streamlit moves the page menu into the sidebar, so keep its open button, styled for the navy bar */
+@media (max-width: 640px) {
+  [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button {
+    background: #ffffff !important; color: #0a1a40 !important; border-radius: 8px !important; }
+  [data-testid="stExpandSidebarButton"] *, [data-testid="stSidebarCollapsedControl"] button * { color: #0a1a40 !important; }
+  section[data-testid="stSidebar"] { background: #0a1a40; }
+  section[data-testid="stSidebar"] a, section[data-testid="stSidebar"] a span { color: #dbeafe !important; }
+  section[data-testid="stSidebar"] a[aria-current="page"], section[data-testid="stSidebar"] a[aria-current="page"] span {
+    background: #fff !important; color: #0a1a40 !important; }
+  .ta-grid { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+  .ta-icon { display: none !important; }
+  .ta-stat { padding: 12px 12px 10px !important; }
+  .ta-value { font-size: 1.25rem !important; }
+  .ta-row .ta-badge { font-size: .7rem; padding: 1px 7px; }
+  .ta-title { font-size: 1.35rem !important; }
+  [data-testid="stExpandSidebarButton"] { box-shadow: 0 0 0 2px #93c5fd; }
+  div[data-testid="stColumn"] { min-width: 100% !important; }
+}
 h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }
 
 /* cards: any st.container(border=True, key="card...") */
-div[class*="st-key-card"] { background: #fff; border: 1px solid #e4e7ec !important; border-radius: 16px;
-  padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.05); }
-div[data-testid="stMetric"] { background: #fff; border: 1px solid #e4e7ec; border-radius: 16px; padding: 14px 18px;
+div[class*="st-key-card"] { background: #fff; border: 1px solid #d3e0f3 !important; border-radius: 12px;
+  padding: 18px 20px; box-shadow: 0 1px 3px rgba(10,26,64,.06); }
+div[data-testid="stMetric"] { background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; padding: 14px 18px;
   box-shadow: 0 1px 2px rgba(16,24,40,.05); }
 div[data-testid="stMetricLabel"] p { color: #667085; font-size: .85rem; }
 div[data-testid="stMetricValue"] { color: #1d2939; font-weight: 600; font-size: 1.5rem; }
 
 /* brand colour on Streamlit controls (no .streamlit/config.toml: it stopped Streamlit 1.68 starting on macOS) */
 .stButton button[kind="primary"], [data-testid="stBaseButton-segmented_controlActive"],
-[data-testid="stBaseButton-pillsActive"] { background: #465fff !important; border-color: #465fff !important;
+[data-testid="stBaseButton-pillsActive"] { background: #1d4ed8 !important; border-color: #1d4ed8 !important;
   color: #fff !important; }
-.stButton button:hover { border-color: #465fff; color: #465fff; }
-a, .stPageLink a { color: #465fff; }
+.stButton button:hover { border-color: #1d4ed8; color: #1d4ed8; }
+a, .stPageLink a { color: #1d4ed8; }
 
-/* tabs (TailAdmin underline tabs) */
-.stTabs [data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid #e4e7ec; }
-.stTabs [data-baseweb="tab"] { padding: 8px 14px; color: #667085; font-weight: 500; }
-.stTabs [aria-selected="true"] { color: #465fff; }
-.stTabs [data-baseweb="tab-highlight"] { background: #465fff; }
-.stDataFrame { border: 1px solid #e4e7ec; border-radius: 12px; overflow: hidden; }
+/* tabs: a white bar of pills; the open tab is filled dark blue (Streamlit 1.68 uses role=tablist / role=tab) */
+.stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] { gap: 4px; background: #fff; border: 1px solid #d3e0f3;
+  border-radius: 12px; padding: 4px; box-shadow: 0 1px 3px rgba(10,26,64,.06); width: fit-content; max-width: 100%;
+  flex-wrap: wrap; }
+.stTabs [role="tab"] { padding: 7px 16px !important; color: #344054; font-weight: 600; border-radius: 9px !important;
+  height: auto; border: 0 !important; }
+.stTabs [role="tab"] p { font-weight: 600; }
+.stTabs [role="tab"]:hover { background: #eff6ff; color: #1d4ed8; }
+.stTabs [role="tab"][aria-selected="true"] { background: #1d4ed8 !important; color: #fff !important; }
+.stTabs [role="tab"][aria-selected="true"] p, .stTabs [role="tab"][aria-selected="true"] * { color: #fff !important; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
+.stDataFrame { border: 1px solid #d3e0f3; border-radius: 12px; overflow: hidden; background: #fff; }
+/* section headings: a short green bar, the secondary accent */
+div[data-testid="stMarkdownContainer"] h4 { border-left: 4px solid #16a34a; padding-left: 10px; color: #0a1a40; }
 div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p { color: #475467; font-size: .85rem; }
 
+/* segmented controls never overflow their column: buttons wrap to a second line instead */
+@media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
 /* project components */
-.ta-eyebrow { font-size: .78rem; font-weight: 600; color: #465fff; text-transform: uppercase; letter-spacing: .06em; }
-.ta-title { font-size: 1.45rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
+.ta-stabhead { background:#fff; border:1px solid #d3e0f3; border-left:4px solid #1d4ed8; border-radius:12px; padding:14px 18px; margin:4px 0 10px; }
+.ta-eyebrow { font-size: .78rem; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .06em; }
+.ta-title { font-size: 1.625rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
 .ta-sub { color: #475467; font-size: .92rem; margin-bottom: 4px; max-width: 980px; }
 .ta-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 6px 0 14px; }
-.ta-stat { background: #fff; border: 1px solid #e4e7ec; border-radius: 16px; padding: 18px 18px 16px;
+.ta-stat { background: #fff; border: 1px solid #d3e0f3; border-radius: 12px; padding: 18px 18px 16px;
   box-shadow: 0 1px 2px rgba(16,24,40,.05); }
-.ta-icon { width: 44px; height: 44px; border-radius: 12px; background: #f2f4f7; display: flex; align-items: center;
-  justify-content: center; margin-bottom: 14px; color: #344054; }
+.ta-icon { width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; display: flex; align-items: center;
+  justify-content: center; margin-bottom: 14px; color: #1d4ed8; }
 .ta-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
   stroke-linejoin: round; }
 .ta-label { color: #667085; font-size: .85rem; }
@@ -131,7 +169,16 @@ div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {
 .ta-kv span:last-child { color: #1d2939; font-weight: 500; text-align: right; }
 .ta-card-title { font-size: 1.05rem; font-weight: 600; color: #1d2939; margin-bottom: 2px; }
 .ta-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: .82rem; color: #344054; }
-.ta-legend b { font-weight: 600; color: #1d2939; margin-right: 4px; }
+.ta-legend b { font-weight: 600; color: #1d2939; margin-right: 4px; flex-basis: 100%; }
+.ta-legend > span { white-space: nowrap; }
+.ta-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+/* one-line district summary next to the picker */
+.ta-summary { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: .9rem; color: #344054; padding-bottom: 6px; }
+.ta-summary b { color: #0a1a40; font-weight: 600; }
+.ta-summary small { color: #667085; font-size: .8rem; }
+/* visible keyboard focus in the brand colour (3:1 against white) */
+button:focus-visible, a:focus-visible, [role="tab"]:focus-visible, input:focus-visible {
+  outline: 3px solid #1d4ed8 !important; outline-offset: 2px; }
 .ta-chip { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle;
   margin-right: 5px; border: 1px solid rgba(16,24,40,.15); }
 .ta-bar { display: flex; align-items: center; gap: 8px; font-size: .88rem; padding: 3px 0; }
@@ -197,7 +244,7 @@ def chip(colour: str, label: str = "", style: str = "") -> str:
 
 def bar_html(label: str, n: int, total: int, colour: str, note: str = "") -> str:
     w = 0 if not total else round(100 * n / total)
-    return (f'<div class="ta-bar"><span style="width:108px;line-height:1.15;overflow-wrap:anywhere">{escape(label)}</span><div class="t"><div class="f" '
+    return (f'<div class="ta-bar"><span title="{escape(label)}" style="flex:0 0 132px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{escape(label)}</span><div class="t"><div class="f" '
             f'style="width:{w}%;background:{colour}"></div></div><span style="width:110px;text-align:right">'
             f'<b>{n}</b>{note}</span></div>')
 
