@@ -17,7 +17,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 /* hero */
 .hero{background:linear-gradient(135deg,#0a1a40 0%,#0f2d6e 60%,#1a45a3 100%);color:#fff;border-radius:16px;padding:18px 22px 16px;position:relative;overflow:hidden}
 .hero .eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#93c5fd;font-weight:700}
-.hero h1{font-size:26px;font-weight:700;margin-top:4px;max-width:70ch}
+.hero h1{font-size:26px;font-weight:700;margin-top:4px;max-width:70ch;text-wrap:balance}
 .hero .sub{color:#dbeafe;margin-top:6px;max-width:120ch;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
 .kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
@@ -53,7 +53,7 @@ button:focus-visible,select:focus-visible,tr.r:focus-visible,.setcard:focus-visi
 .legend .ln.t{border-top-width:1px;opacity:.6}.legend .ln.d{border-top:1.5px dashed #101828;opacity:.6}
 #tip{position:fixed;pointer-events:none;background:#101828;color:#fff;font-size:12.5px;line-height:1.45;padding:9px 11px;border-radius:10px;display:none;max-width:300px;z-index:50;box-shadow:0 8px 16px rgba(16,24,40,.25)}
 #tip .s{color:#b4bcd0}
-aside{padding:14px 16px;max-height:calc(min(62vh,580px) + 40px);overflow:auto}
+aside{padding:14px 16px;max-height:calc(min(62vh,580px) + 40px);overflow:auto;background:linear-gradient(#fff 30%,#fff0) top/100% 24px no-repeat local,linear-gradient(#fff0,#fff 70%) bottom/100% 24px no-repeat local,radial-gradient(farthest-side at 50% 0,rgba(10,26,64,.16),#0000) top/100% 10px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,rgba(10,26,64,.16),#0000) bottom/100% 10px no-repeat scroll,#fff;}
 .eye{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:800}
 aside h2{font-size:20px;margin-top:2px}
 .tag{display:inline-flex;align-items:center;font-weight:700;font-size:11.5px;padding:1px 8px;border-radius:999px;margin-left:6px;vertical-align:3px;white-space:nowrap}
@@ -353,7 +353,7 @@ function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pc
   const why=d.seats>whole?`the leftover ${frac.toFixed(2)} ranked high enough statewide to win one more seat`:(d.seats===whole&&frac>=.5?`the leftover ${frac.toFixed(2)} was not high enough statewide to win one more (seats are shared by largest remainder, not by rounding)`:`the leftover ${frac.toFixed(2)} is too small for another seat`);
   const avg=d.pop/d.seats,dv=avg/D.idealac-1,dv1=d.pop/(d.seats+1)/D.idealac-1;
   const lsTxt=kk===0?`${d.seats} seats are fewer than the ${PCSIZE} a Lok Sabha seat needs, so <b>all of them join Lok Sabha seats with neighbours</b>.`
-    :`With ${sizeTxt} Assembly seats per Lok Sabha seat, ${d.seats} seats can fill at most <b>${kk} whole Lok Sabha seat${kk===1?"":"s"}</b>${d.seats%PCSIZE?` and leave ${d.seats%PCSIZE} to share with neighbours`:""}.${wholeTop?` Most common on the simulated maps (${pct(wholeTop[1])}): <b>${wholeTop[0]} whole Lok Sabha seat${wholeTop[0]===1?"":"s"}</b> inside the district.`:""}`;
+    :`With ${sizeTxt} Assembly seats per Lok Sabha seat, ${d.seats} seats can fill at most <b>${kk} whole Lok Sabha seat${kk===1?"":"s"}</b>${d.seats%PCSIZE?` and leave ${d.seats%PCSIZE} to share with neighbours`:""}.${wholeTop?` ${wholeTop[0]<kk?"In practice fewer: on ":"On "}${pct(wholeTop[1])} of the simulated maps there ${wholeTop[0]===1?"is":"are"} <b>${wholeTop[0]} whole Lok Sabha seat${wholeTop[0]===1?"":"s"}</b> inside the district.`:""}`;
   $("sub").innerHTML=`<b>Why ${d.seats} Assembly seats:</b> ${fmt(d.pop)} people (2011) ÷ ${fmt(D.idealac)} per seat = <b>${d.wac.toFixed(2)} seats' worth</b>; ${whole} whole seat${whole===1?"":"s"}, and ${why}. With ${d.seats} seats the average seat holds ${fmt(Math.round(avg))} people (${sgn(dv)} vs the state average${Math.abs(dv)<=U.tol?`, inside ±${Math.round(U.tol*100)}%`:""})${dv1<-U.tol?`; ${d.seats+1} seats would be ${sgn(dv1)}, outside the limit`:""}. ${lsTxt}`;
   const k=[[fmt(d.pop),"people (2011)",""],[`${d.seats}`,"Assembly seats",`${d.wac.toFixed(2)} seats' worth`],
     [d.wpc.toFixed(2),"Lok Sabha seats' worth",`touches ${pcs.size} on the shown map`],
@@ -374,7 +374,7 @@ function seatsSection(){const list=seatList().filter(a=>!S.only||a===S.only);
       const names=cs.map(y=>esc(mname(y.c))+(y.part?` <span class="muted">(part${x.ps[y.c]!=null?" "+Math.round(x.ps[y.c]*100)+"%":""})</span>`:"")).join(", ");
       const isShown=x.codes===s.set,gap=Math.abs((x.p||0)-(x.pr||0))>.2;
       return`<button class="setcard${on?" on":""}" data-a="${a}" data-o="${x.o}" aria-label="Set ${x.o}: ${pct(x.p)} weighted chance${x.sc>=RS.cut[0]?", SC":x.st>=RS.cut[0]?", ST":""}"><div class="top"><b>Set ${x.o}${setResTag(x)}${isShown?' <span class="tag GEN" style="margin-left:4px">shown map</span>':""}</b><span class="pct" title="Weighted share of simulated maps (not a forecast)">${pct(x.p)}</span></div>
-        ${mini(s.dc,cs,s.col)}<div class="meta"><span title="Unweighted: maps with exactly this set">${x.maps} of ${D.nmaps} maps${gap?` <b class="hi" title="The weighted chance and the plain map count differ a lot: these maps score differently on the guidelines">= ${pct(x.pr)} unweighted</b>`:" (unweighted)"}</span><span>${cs.length} mandal${cs.length===1?"":"s"}</span>${x.pop?`<span title="Average over the maps with this set">${fmt(x.pop)} people, avg on maps with this set</span><span class="${Math.abs(x.dev||0)>.07?"hi":""}">${sgn(x.dev)} vs state avg</span>`:""}</div>
+        ${mini(s.dc,cs,s.col)}<div class="meta"><span title="Unweighted: maps with exactly this set">${x.maps} of ${D.nmaps} maps${gap?` <b class="hi" title="The weighted chance and the plain map count differ a lot: these maps score differently on the guidelines">= ${pct(x.pr)} unweighted</b>`:" (unweighted)"}</span><span>${cs.length} mandal${cs.length===1?"":"s"}</span>${x.pop?`<span title="Average over the maps with this set">${fmt(x.pop)} people (avg)</span><span class="${Math.abs(x.dev||0)>.07?"hi":""}">${sgn(x.dev)} vs state avg</span>`:""}</div>
         <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div><div class="ms">${names}</div></button>`}).join("");
     const hidden=all.length-sets.length,rest=1-sum;
     const restCard=(hidden||rest>.005)?`<div class="setcard rest"><b>${hidden?`${hidden} smaller set${hidden===1?"":"s"} hidden`:""}</b><span class="muted" style="font-size:12.5px">${rest>.005?`${pct(rest)} of maps use rarer sets not listed`:""}${hidden?" · change “Sets to show” to see them":""}</span></div>`:"";
@@ -390,7 +390,7 @@ function seatPanel(){const el=$("panel");
   if(!a){const d=DI[S.dist];const sure=seatList().filter(x=>(A[x].sets[0]||{}).p>=.8).length;
     el.innerHTML=`<div class="eye">${esc(d.n)}</div><h2>Pick a seat or a set</h2><p class="muted">Click a mandal on the map, a seat row, or a set card.</p>
       <div class="insight"><b>${sure} of ${d.seats}</b> seats have one set on 80%+ of maps; the rest can take several shapes.</div>
-      <div class="sec-t">Most certain → least certain (weighted share of maps for the top set)</div>${seatList().slice().sort((x,y)=>((A[y].sets[0]||{}).p||0)-((A[x].sets[0]||{}).p||0)).map(x=>`<div class="bar" style="cursor:pointer" data-seat="${x}"><span>${esc(A[x].n)}<small>${(A[x].sets[0]||{}).maps||0} of ${D.nmaps} maps</small></span><div class="t"><div class="f" style="width:${((A[x].sets[0]||{}).p||0)*100}%"></div></div><span class="v">${pct((A[x].sets[0]||{}).p)}</span></div>`).join("")}`;
+      <div class="sec-t">Most certain → least certain (bar: weighted share for the top set; count: plain number of maps)</div>${seatList().slice().sort((x,y)=>((A[y].sets[0]||{}).p||0)-((A[x].sets[0]||{}).p||0)).map(x=>`<div class="bar" style="cursor:pointer" data-seat="${x}"><span>${esc(A[x].n)}<small>${(A[x].sets[0]||{}).maps||0} of ${D.nmaps} maps</small></span><div class="t"><div class="f" style="width:${((A[x].sets[0]||{}).p||0)*100}%"></div></div><span class="v">${pct((A[x].sets[0]||{}).p)}</span></div>`).join("")}`;
     el.querySelectorAll("[data-seat]").forEach(b=>b.onclick=()=>selectSeat(b.dataset.seat,true));return}
   const s=A[a],x=S.set?s.sets.find(y=>y.o===S.set.o):s.sets[0];
   const cs=x?codesOf(x):[];
