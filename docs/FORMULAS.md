@@ -231,6 +231,10 @@ time so village names can be drawn.
 **SC / ST per set (2026-12-12).** Reservation is decided on each statewide map, so the same set can carry an SC or
 ST seat on some maps and not others. The mandals stage stores, for every seat of every set (`district_sets` fields
 "sc" / "st") and every per-seat set (`seat_combos.p_sc` / `p_st`), the guideline-weighted share of the maps with that
-set on which the seat is SC / ST. The dashboard shows them as tags ("ST 100%", "SC 64%", "General"), a "Colour seats
-by: Reservation" view and an SC / ST filter on Divisions; colour mode "Reservation" and a "Reserved seats" filter on
-Seat explorer; and mode "Reserved seats" on Map & past votes.
+set on which the seat is SC / ST. Display rule, the same in every view: a seat counts as SC / ST in a set only when
+that share is at least 50% (tag "SC · 74%"); below that it is General, with the share shown ("General · SC 20%"), so
+the tags add up to the district's reserved-seat count. One colour scale everywhere (`dashboard.RES_SCALE`: SC purple,
+ST orange, chosen to stay apart for colour-blind readers), in three shades: under 50%, 50–80% and 80%+ of maps. Views:
+"Colour seats by: Reserved seats" and "Highlight: SC / ST" on Divisions, Seat options and Seat explorer, and mode
+"Reserved seats" on Map & past votes. While Lok Sabha reservation is not computed, the Lok Sabha views show the
+Assembly seats and say so.

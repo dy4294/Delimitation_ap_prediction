@@ -23,7 +23,7 @@ import streamlit as st
 import theme  # noqa: E402
 from common import config, data_or_stop, html_frame, page_header, scenario_basis, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
-                                    seat_labels, seat_place_names)
+                                    seat_labels, seat_place_names, RES_SCALE)
 
 theme.inject()
 cfg = config()
@@ -381,6 +381,7 @@ ui = {
     "nodata": dash.get("no_data_colour", "#bdbdbd"), "nostand": dash.get("not_on_ballot_colour", "#e4e7ec"),
     "minyears": int(dash.get("min_years_for_pattern", 2)), "party": dash.get("default_party", "YSRCP"),
     "mode": "maj" if dash.get("default_mode", "Majorities") == "Majorities" else "seat",
+    "res": RES_SCALE,
 }
 
 TEMPLATE = (Path(__file__).resolve().parent.parent / "explorer.html").read_text(encoding="utf-8")

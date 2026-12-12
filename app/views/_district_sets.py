@@ -15,7 +15,7 @@ import streamlit as st
 
 import theme  # noqa: E402
 from common import html_frame, scenario_basis  # noqa: E402
-from delimitation.dashboard import SEAT_PALETTE  # noqa: E402
+from delimitation.dashboard import RES_SCALE, SEAT_PALETTE  # noqa: E402
 
 
 def _f(x, nd=4):
@@ -143,7 +143,7 @@ def render(D, cfg, scenario: str, dc: str) -> None:
     runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
     basis = scenario_basis(cfg, scenario)
     data = build(D, scenario, f"{runs_}|{cfg.version}", dc, basis, short)
-    ui = {"quick": bool(D.maps_from_quick_run(scenario)), "basis": basis, "pal": SEAT_PALETTE, "compact": True,
+    ui = {"quick": bool(D.maps_from_quick_run(scenario)), "basis": basis, "pal": SEAT_PALETTE, "res": RES_SCALE, "compact": True,
           "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
     template = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
