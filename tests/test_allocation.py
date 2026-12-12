@@ -84,3 +84,22 @@ def test_seat_quotas_state_or_district_basis():
     assert q["A"] == pytest.approx(201349) and q["B"] == 150000
     with pytest.raises(ValueError):
         seat_quotas(pops, seats, 1.0, "region")
+
+
+def test_sample_districts_can_all_meet_the_state_limit():
+    """The synthetic sample must be drawable under base (±10% of the state average seat with 266 seats); the map
+    tests build seats from it. District 07 was +10.2% after the 263 -> 266 change (fixed 2026-12-12)."""
+    from pathlib import Path
+
+    import pandas as pd
+
+    from delimitation.allocation import allocate_seats, quota, seat_totals
+    from delimitation.config import load_config
+    cfg = load_config()
+    d = pd.read_csv(Path(__file__).resolve().parents[1] / "data" / "sample" / "sample_district_population.csv")
+    d = d[d["district_map"] == 28]
+    ac, _ = seat_totals(cfg, {"id": "base", "census_base": 2011, "district_map": 28})
+    q = quota(float(d["population"].sum()), ac)
+    seats = allocate_seats(dict(zip(d["district_name"], d["population"])), ac, cfg.rule("min_seats_per_district"))
+    worst = max(abs(p / seats[n] / q - 1) for n, p in zip(d["district_name"], d["population"]))
+    assert worst <= cfg.rule("tolerance") - 0.02          # with room to spare, so seed maps can be found
