@@ -226,23 +226,25 @@ def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None
     out = Path(out_path or (data_dir.parent / "deploy" / DB_FILENAME))
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
-    if tmp.exists():
-        tmp.unlink()
-    con = duckdb.connect(str(src), read_only=True)
+    for leftover in (tmp, Path(str(tmp) + ".wal")):
+        if leftover.exists():
+            leftover.unlink()
+    con = duckdb.connect(str(tmp))                       # the new file is the writable database ...
     try:
-        con.execute(f"ATTACH '{_sql_path(tmp)}' AS dst")
-        objs = con.execute("SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = current_database() "
+        con.execute(f"ATTACH '{_sql_path(src)}' AS src (READ_ONLY)")   # ... the read layer is only read
+        objs = con.execute("SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = 'src' "
                            "UNION ALL SELECT schema_name, view_name FROM duckdb_views() "
-                           "WHERE database_name = current_database() AND NOT internal").fetchall()
+                           "WHERE database_name = 'src' AND NOT internal").fetchall()
         for layer in LAYERS:
-            con.execute(f"CREATE SCHEMA IF NOT EXISTS dst.{layer}")
+            con.execute(f"CREATE SCHEMA IF NOT EXISTS {layer}")
         n = 0
         for schema, name in sorted(objs):
             if schema not in ("gold", "silver"):
                 continue
-            con.execute(f'CREATE TABLE dst.{schema}."{name}" AS SELECT * FROM {schema}."{name}"')
+            con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
             n += 1
-        con.execute("DETACH dst")
+        con.execute("DETACH src")
+        con.execute("CHECKPOINT")
     finally:
         con.close()
     os.replace(tmp, out)
