@@ -119,7 +119,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <div class="page"><header class="hero">
-  <div class="eyebrow"><span id="eyebrow">District probabilities</span> <span id="qb"></span></div>
+  <div class="eyebrow"><span id="eyebrow">Seat options &amp; Lok Sabha</span> <span id="qb"></span></div>
   <h1 id="title"></h1>
   <div class="sub" id="sub"></div>
   <div class="kpis" id="kpis"></div>
@@ -211,7 +211,7 @@ svg.append(gm,gl,go,gt);const EL={};
   window.Lac=mk(D.acb,"stroke:#101828;stroke-width:.7;opacity:.5");window.Ld=mk(D.db,"stroke:#101828;stroke-width:1.2;stroke-dasharray:4 3;opacity:.6");window.Lpc=mk(D.pcb,"stroke:#101828;stroke-width:1.9;stroke-linejoin:round")})();
 let VB=[0,0,D.W,D.H],anim=null;
 function setVB(v){VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
-function fitBox(b,pad=.06){const w=Math.max(b[2]-b[0],20),h=Math.max(b[3]-b[1],20),r=svg.clientWidth/Math.max(svg.clientHeight,1)||1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
+function fitBox(b,pad=.06){const w=Math.max(b[2]-b[0],20),h=Math.max(b[3]-b[1],20),r=(svg.clientWidth>10&&svg.clientHeight>10)?svg.clientWidth/svg.clientHeight:1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
 function zoomTo(t){cancelAnimationFrame(anim);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)setVB(t);else anim=requestAnimationFrame(step)}
 function bboxOf(codes){let b=[1e9,1e9,-1e9,-1e9];for(const c of codes){const m=M[c];if(m)b=[Math.min(b[0],m.bb[0]),Math.min(b[1],m.bb[1]),Math.max(b[2],m.bb[2]),Math.max(b[3],m.bb[3])]}return b[0]>1e8?[0,0,D.W,D.H]:b}
@@ -313,7 +313,7 @@ function deep(hex){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=
 /* ---------- header */
 function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pcs=new Set(d.acs.map(a=>A[a].pc));
   const wholeTop=(d.cw||[]).slice().sort((a,b)=>b[1]-a[1])[0];
-  $("eyebrow").textContent=`District probabilities · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
+  $("eyebrow").textContent=`Seat options & Lok Sabha · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
   $("title").textContent=`${d.n}: ${d.seats} Assembly seats, worth ${d.wpc.toFixed(2)} Lok Sabha seats`;
   const kk=Math.floor(d.seats/PCSIZE),whole=Math.floor(d.wac),frac=d.wac-whole;
   const why=d.seats>whole?`the leftover ${frac.toFixed(2)} ranked high enough statewide to win one more seat`:(d.seats===whole&&frac>=.5?`the leftover ${frac.toFixed(2)} was not high enough statewide to win one more (seats are shared by largest remainder, not by rounding)`:`the leftover ${frac.toFixed(2)} is too small for another seat`);
@@ -470,6 +470,7 @@ function syncToolbar(){$("dsel").value=S.dist;
   document.querySelector('#colour button[data-v="kw"]').classList.toggle("hidden",S.view==="st");
   document.querySelector('#colour button[data-v="ac"]').classList.toggle("hidden",S.view==="st");$("sectbl").classList.toggle("hidden",S.view==="st");
   $("ssel").innerHTML=`<option value="">All ${DI[S.dist].seats} seats</option>`+seatList().map(a=>`<option value="${a}">${esc(A[a].n)} · ${esc(A[a].code)}</option>`).join("");$("ssel").value=S.only||""}
+if(U.lockdist){const f=$("dsel").closest(".fld");if(f)f.style.display="none"}
 $("dsel").innerHTML=D.dists.map(d=>`<option value="${d.c}">${esc(d.n)} · ${d.seats} seats</option>`).join("");
 $("dsel").onchange=e=>setDist(e.target.value);
 $("fbtn").onclick=()=>{const tb=$("tb"),open=tb.classList.toggle("closed")===false;$("fbtn").setAttribute("aria-expanded",open);$("fbtn").textContent=open?"Hide filters ▴":"Filters ▾";fitFrame()};
@@ -494,5 +495,6 @@ function fitFrame(){try{const f=window.frameElement;if(!f)return;const pg=docume
   const h=Math.ceil((pg?pg.getBoundingClientRect().height:document.body.scrollHeight)+16);
   if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 new ResizeObserver(fitFrame).observe(document.body);
+let lastW=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-lastW)>40){lastW=innerWidth;fit()}});   // a hidden tab opens: map gets its width
 syncToolbar();render(false);requestAnimationFrame(()=>fit());
 </script></body></html>

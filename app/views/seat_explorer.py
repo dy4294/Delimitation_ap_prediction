@@ -19,8 +19,6 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Seat explorer · AP Delimitation", page_icon="🗺️", layout="wide",
-                   initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
 from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402

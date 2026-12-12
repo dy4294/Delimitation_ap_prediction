@@ -1,0 +1,93 @@
+"""Rules & runs: which pipeline steps have been run for the chosen scenario, and every rule with its status.
+
+Moved off the Overview page on 2026-12-12 (it is the audit trail, not a first stop). Displays only.
+"""
+from __future__ import annotations
+
+import streamlit as st
+
+import theme
+from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar
+from delimitation.dashboard import rule_status_table
+
+theme.inject()
+cfg = config()
+D = data_or_stop()
+scenario = scenario_sidebar(D, cfg)
+page_header(D, scenario, cfg, "Rules & runs",
+            "What has been run for this scenario, and every legal or modelling rule with its status.")
+
+with st.container(border=True, key="card_scen"):
+    st.markdown("**Scenarios**")
+    rows = [{"Scenario": s["id"], "Assembly seats": "263 (as is)" if s.get("ac_total_rule") == "as_is" else "266",
+             "Districts": s.get("district_map"), "Seat size limit": f"±{float(s.get('tolerance', 0.1)):.0%} of the "
+             + ("district's own average seat" if s.get("tolerance_basis", scenario_basis(cfg, s["id"])) == "district"
+                else "state average seat"), "Run": "yes" if s["id"] in D.scenarios() else "not yet"}
+            for s in cfg.model.get("mvp_ensemble_scenarios", [])]
+    st.dataframe(rows, hide_index=True, width="stretch")
+    st.caption("base is the main scenario. alt_dtol measures the ±10% against each district's own average, as the "
+               "2008 Commission Guidelines word it. Pick a scenario in the sidebar.")
+
+left, right = st.columns([3, 2])
+with left:
+    st.markdown("**What has been run**")
+    ps = D.pipeline_status(scenario, cfg.version)
+    ps["status"] = ps.apply(lambda r: ("done" + (" (older settings)" if r["stale"] else "")) if r["done"]
+                            else "not yet", axis=1)
+    st.dataframe(ps[["what", "status", "run_id", "command"]], hide_index=True, width="stretch",
+                 column_config={"what": "Step", "status": "Status", "run_id": "Latest run", "command": "Command"})
+with right:
+    st.markdown("**Rules and assumptions**")
+    rs = rule_status_table(cfg)
+    rs["status"] = rs["status"].str.title()
+    nice = {"rounding": "Seat rounding", "census_base": "Census base", "district_map": "Districts",
+            "tolerance": "Seat size tolerance", "ac_per_pc_allowed": "ACs per PC allowed",
+            "mandal_surcharge": "Penalty for splitting a mandal", "booth_to_mandal": "Booth → mandal matching",
+            "results_qa_max_share_diff": "Results QA: max share difference",
+            "results_qa_contested_share": "Results QA: contested share",
+            "results_qa_other_share_for_missing_party": "Results QA: 'other' share for a missing party",
+            "results_qa_ls_segment_max_gap": "Results QA: Lok Sabha segment gap",
+            "seat_vote_weights": "Vote weights on new seats", "pc_tolerance": "PC size tolerance",
+            "min_seats_per_district": "Min. seats per district", "reservation_order": "Reservation order (ACs)",
+            "sc_district_spread": "Spread SC seats across districts", "pc_reservation_order":
+            "Reservation order (PCs)", "pc_sc_district_spread": "Spread SC PCs across districts",
+            "reservation_population_base": "Reservation population base",
+            "khammam_transfer_districts": "Khammam transfer: districts", "adult_18plus_method":
+            "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
+            "expansion_factor": "Seat expansion factor", "ac_total_rule": "Assembly total rule",
+            "pc_continuity_2008": "Keep 2008 Lok Sabha cores", "pc_district_preference": "Lok Sabha seats inside a district",
+            "krishna_banks": "Krishna banks (benchmark check)", "district_allocation": "Seats per district method", "plan_tight": "District plans: tight balance",
+            "plan_extra": "District plans: extra seats shared", "plan_limit": "District plans: list cap",
+            "plan_max_districts": "District plans: districts per Lok Sabha seat",
+            "ac_within_district": "Assembly seat inside one district", "lowest_unit": "Smallest unit never split", "set_member_share": "Mandal-set membership share",
+            "mandal_name_aliases": "Newer mandal names → 2011 mandals", "women_share": "Women's reservation share",
+            "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
+            "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":
+            "Khammam transfer: old districts"}
+    vals = {"half_up": "Half up", "nearest_multiple_of_ls": "Nearest multiple of 38 (262.5 → 266)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
+            "adults_18plus_est": "Estimated adults (18+)", "census_graph_nodes": "Census villages / towns",
+            "district_share_of_7plus": "District share of 7+ population"}
+    pct_rules = {"tolerance", "pc_tolerance"}
+    share_rules = {"women_share", "results_qa_max_share_diff", "results_qa_contested_share",
+                   "results_qa_other_share_for_missing_party", "results_qa_ls_segment_max_gap"}
+
+    def nice_value(rule, v):
+        if rule in pct_rules:
+            return f"±{float(v):.0%}"
+        if rule in share_rules:
+            return f"{float(v):.0%}" if rule != "women_share" else "One third (33%)"
+        if rule == "ac_per_pc_allowed":  # arrives as text, e.g. "[6, 7]"
+            nums = [x for x in str(v).replace("[", " ").replace("]", " ").replace(",", " ").split() if x.isdigit()]
+            return "–".join(nums) if len(nums) == 2 else ", ".join(nums)
+        if rule == "expansion_factor":
+            return f"×{float(v):g}"
+        s = str(v)
+        if s.startswith(("dict (", "list (")):
+            return s.split("(", 1)[1].rstrip(")") + " (see config)"
+        return vals.get(s, s.replace("_", " "))
+    rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
+    rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
+    st.dataframe(rs[["rule", "value", "status"]], hide_index=True, width="stretch", height=360,
+                 column_config={"rule": "Rule", "value": "Value", "status": "Status"})
+    st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
+               "assumption until the Act or Commission says otherwise.")

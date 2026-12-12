@@ -20,8 +20,6 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-st.set_page_config(page_title="Map · AP Delimitation", page_icon="🗺️", layout="wide",
-                   initial_sidebar_state="collapsed")
 
 import theme  # noqa: E402
 from common import (config, data_or_stop, label_odds, page_header, pct_table, remember_district,  # noqa: E402

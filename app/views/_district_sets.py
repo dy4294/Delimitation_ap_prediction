@@ -13,27 +13,9 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="District sets · AP Delimitation", page_icon="🗺️", layout="wide",
-                   initial_sidebar_state="collapsed")
-
 import theme  # noqa: E402
-from common import (config, data_or_stop, page_header, remember_district, scenario_basis,  # noqa: E402
-                    scenario_sidebar, shared_district)
-
-theme.inject()
-cfg = config()
-D = data_or_stop()
-scenario = scenario_sidebar(D, cfg)
-SHORT = cfg.raw.get("dashboard", {}).get("short_names", {})
-
-page_header(D, scenario, cfg, "District sets",
-            "Every way a district's mandals can be divided into its Assembly seats: Set 1, Set 2, Set 3…")
-
-if not D.has("district_sets") or "silver.map_mandals" not in D.tables:
-    theme.alert("This page needs the latest mandals step (it now also writes whole-district sets) and map shapes.",
-                "warning")
-    st.code(f"delim --map-shapes\ndelim --stage mandals --scenario {scenario}", language="bash")
-    st.stop()
+from common import scenario_basis  # noqa: E402
+from delimitation.dashboard import SEAT_PALETTE  # noqa: E402
 
 
 def _f(x, nd=4):
@@ -44,19 +26,9 @@ def _f(x, nd=4):
     return None if math.isnan(x) else round(x, nd)
 
 
-dist_all = D.districts(scenario)
-dnames = {SHORT.get(r.district_name, r.district_name): r.district_code for r in dist_all.sort_values("district_name").itertuples()}
-opts = list(dnames)
-shared_district("district_sets", opts)
-default = next((i for i, n in enumerate(opts) if "alluri" in n.lower()), 0)
-pick = st.selectbox("District", opts, index=default, key="district_sets",
-                    help="Each district is shown on its own so its villages can be drawn and named.")
-remember_district(pick, "district_sets")
-dc = dnames[pick]
-
-
 @st.cache_data(show_spinner="Preparing the district…", max_entries=8)
-def build(scenario: str, token: str, dc: str, basis: str = "state") -> dict:  # noqa: C901
+def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: tuple = ()) -> dict:  # noqa: C901
+    D, SHORT = _D, dict(short)
     ds = D.table("district_sets", scenario)
     ds = ds[ds["district_code"] == dc]
     dist_ = D.districts(scenario)
@@ -161,13 +133,20 @@ def build(scenario: str, token: str, dc: str, basis: str = "state") -> dict:  # 
             "dideal": int(round(dideal)), "basis": basis}
 
 
-runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
-basis = scenario_basis(cfg, scenario)
-data = build(scenario, f"{runs_}|{cfg.version}", dc, basis)
-ui = {"quick": bool(D.maps_from_quick_run(scenario)),
-      "basis": scenario_basis(cfg, scenario),
-      "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
-      "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
-TEMPLATE = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
-safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731
-st.components.v1.html(TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2000, scrolling=False)
+def render(D, cfg, scenario: str, dc: str) -> None:
+    """Whole-district divisions (F19) for one district, as the 'Divisions' tab of the Districts page."""
+    if not D.has("district_sets") or "silver.map_mandals" not in D.tables:
+        theme.alert("This view needs the latest mandals step (it writes whole-district sets) and map shapes.", "warning")
+        st.code(f"delim --map-shapes\ndelim --stage mandals --scenario {scenario}", language="bash")
+        return
+    short = tuple(sorted(cfg.raw.get("dashboard", {}).get("short_names", {}).items()))
+    runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
+    basis = scenario_basis(cfg, scenario)
+    data = build(D, scenario, f"{runs_}|{cfg.version}", dc, basis, short)
+    ui = {"quick": bool(D.maps_from_quick_run(scenario)), "basis": basis, "pal": SEAT_PALETTE,
+          "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
+          "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
+    template = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
+    safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731
+    st.components.v1.html(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2000,
+                          scrolling=False)

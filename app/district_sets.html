@@ -76,7 +76,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 @media(max-width:1100px){.main{grid-template-columns:1fr}aside{max-height:none}}
 @media(max-width:600px){.hero h1{font-size:20px}.sets{grid-template-columns:1fr}.sel,.navb button,.seg button{min-height:44px}}
 </style></head><body><div class="page">
-<header class="hero"><div class="eyebrow"><span id="eyebrow">District sets</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
+<header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
 <div class="toolbar card" role="toolbar" aria-label="District sets controls">
   <div class="fld"><label>Sets to show</label><div class="seg" id="topn" role="group" aria-label="Sets to show">
     <button data-v="6" aria-pressed="true">Top 6</button><button data-v="12" aria-pressed="false">Top 12</button><button data-v="99" aria-pressed="false">All</button></div></div>
@@ -101,7 +101,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
 const sgn=x=>x==null?"–":(x>0?"+":"")+(x*100).toFixed(1)+"%";
-const SEATCOL=["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
+const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
 const M=D.mandals,V=D.villages,DS=D.dist,SETS=D.sets;
 const S={set:1,top:6,lev:"auto",focus:null};
 const splits=set=>!!set&&set.seats.some(x=>x.codes.includes("*"));
@@ -120,7 +120,7 @@ function seatOfMandal(set){const m={};ordered(set).forEach((s,i)=>codesOf(s.code
 /* ---------- map with pan / zoom */
 const svg=$("map");let VB=[0,0,D.W,D.H],anim=null;
 function setVB(v){VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
-function fitBox(b,pad=.05){const w=Math.max(b[2]-b[0],5),h=Math.max(b[3]-b[1],5),r=svg.clientWidth/Math.max(svg.clientHeight,1)||1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
+function fitBox(b,pad=.05){const w=Math.max(b[2]-b[0],5),h=Math.max(b[3]-b[1],5),r=(svg.clientWidth>10&&svg.clientHeight>10)?svg.clientWidth/svg.clientHeight:1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
 function zoomTo(t){cancelAnimationFrame(anim);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)setVB(t);else anim=requestAnimationFrame(step)}
 const gF=document.createElementNS(NS,"g"),gB=document.createElementNS(NS,"g"),gT=document.createElementNS(NS,"g");svg.append(gF,gB,gT);
@@ -175,7 +175,7 @@ function mini(set){const codes=dcodes(),b=bbox(codes,M),w=b[2]-b[0],h=b[3]-b[1],
   return s+"</svg>"}
 /* ---------- sections */
 function head(){const top=SETS[0],n=top?top.n:0;
-  $("eyebrow").textContent=`District sets · ${fmt(DS.maps)} simulated maps`;
+  $("eyebrow").textContent=`Divisions · ${fmt(DS.maps)} simulated maps`;
   $("qb").innerHTML=U.quick?`<span class="qbadge">Quick run: chances are rough</span>`:"";
   $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${n} possible way${n===1?"":"s"} to divide them`;
   $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the simulated maps produce <b>${n} different set${n===1?"":"s"}</b>. Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.`;
@@ -221,5 +221,6 @@ $("back").onclick=whole;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.focus)whole()});
 let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f)return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 new ResizeObserver(fitFrame).observe(document.body);
+let lastW=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-lastW)>40){lastW=innerWidth;if(S.focus)zoomTo(M[S.focus].bb?fitBox(M[S.focus].bb,.15):fitBox(bbox(Object.keys(M),M),.03));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}else labels()});   // a hidden tab opens
 render(true);
 </script></body></html>
