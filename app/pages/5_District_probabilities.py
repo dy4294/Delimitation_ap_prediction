@@ -160,7 +160,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
                         "code": labels.get(r.ac_id, r.ac_id).split(" (")[0], "dc": r.district_code, "pc": int(r.pc_no),
                         "res": cat if cat in ("SC", "ST") else "GEN", "rk": k_, "rt": tot,
                         "pop": int(r.population), "dev": _f(r.deviation), "col": ac_col.get(r.ac_id, "#ccc"),
-                        "set": str(getattr(r, "shown_set", "") or ""), "sets": []}
+                        "set": str(getattr(r, "shown_set", "") or ""), "sets": [], "ns": 0}
     for r in combos.sort_values(["ac_id", "option"]).itertuples():
         if r.ac_id not in acs:
             continue
@@ -170,6 +170,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
                 a_, b_ = x.split(":")
                 ps[a_] = _f(b_, 3)
         pop_ = _f(getattr(r, "population", None), 0)
+        acs[r.ac_id]["ns"] = max(acs[r.ac_id]["ns"], int(getattr(r, "n_sets", 0) or 0), int(r.option))
         acs[r.ac_id]["sets"].append({"o": int(r.option), "codes": str(r.mandal_codes), "p": _f(r.p_sop, 4), "pr": _f(r.p, 4),
                                      "maps": int(r.maps), "pop": pop_, "lo": _f(getattr(r, "pop_min", None), 0),
                                      "hi": _f(getattr(r, "pop_max", None), 0), "ps": ps,
@@ -191,6 +192,9 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
                    "dev": _f(pop / ideal_pc - 1), "res": pc_cat.get(pc) if pc_cat.get(pc) in ("SC", "ST") else "GEN",
                    "dist": [[dc, int(n)] for dc, n in sorted(dcount.items())], "col": pc_col.get(pc, "#ccc"),
                    "ao": [[str(x.ac_id), _f(x.p_sop, 3), int(x.maps)] for x in ao.sort_values("p_sop", ascending=False).itertuples()]}
+    wts = D.table("map_sop_weights", scenario) if D.has("map_sop_weights") else pd.DataFrame()
+    ess = (1 / wts.groupby("district_code")["weight"].apply(lambda w: float((w ** 2).sum()))).to_dict() \
+        if len(wts) and "weight" in wts else {}
     pat = D.table("district_pc_patterns", scenario)
     par = D.table("district_pc_partners", scenario) if D.has("district_pc_partners") else pd.DataFrame()
     cnt_ = D.table("district_pc_counts", scenario) if D.has("district_pc_counts") else pd.DataFrame()
@@ -202,7 +206,7 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
         q_ = par[par["district_code"] == dc] if len(par) else par
         c_ = cnt_[cnt_["district_code"] == dc] if len(cnt_) else cnt_
         dists.append({"c": dc, "n": dshort.get(dc, dc), "full": dname.get(dc, dc), "pop": int(pop), "seats": int(r.seats),
-                      "wac": _f(pop / ideal_ac, 2), "wpc": _f(pop / ideal_pc, 2), "mandals": int(r.mandals),
+                      "wac": _f(pop / ideal_ac, 3), "ess": _f(ess.get(dc), 1), "wpc": _f(pop / ideal_pc, 2), "mandals": int(r.mandals),
                       "kw": [_f(r.kept_whole_mean, 1), _f(r.kept_whole_p05, 0), _f(r.kept_whole_p95, 0)],
                       "sc": [_f(r.sc_seats_mean, 1), _f(r.sc_seats_p05, 0), _f(r.sc_seats_p95, 0)],
                       "st": [_f(r.st_seats_mean, 1), _f(r.st_seats_p05, 0), _f(r.st_seats_p95, 0)],
@@ -227,6 +231,7 @@ ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
       "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
       "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
       "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,
+      "acper": list(cfg.rules["ac_per_pc_allowed"].value) if "ac_per_pc_allowed" in cfg.rules else [7],
       "district": st.session_state.get("sel_district") or ""}
 TEMPLATE = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
 html = TEMPLATE.replace("__DATA__", json.dumps(data, separators=(",", ":"))).replace(

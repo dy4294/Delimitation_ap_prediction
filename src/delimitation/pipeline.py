@@ -473,16 +473,17 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
                                     float(scenario.get("tolerance", cfg.rule("tolerance"))),
                                     cfg.raw.get("sop_weighting", {}))
         run.write_table("map_sop_weights", weights.assign(scenario_id=sid))
-    rep = M.likely_map(am, weights) if weights is not None else M.representative_maps(ms, pairs)
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    rep = M.likely_map(am, weights, share) if weights is not None else M.representative_maps(ms, pairs)
     pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
     track = M.seat_track(pred, assign, nodes)
     on_shown = track.merge(pred[["ac_id", "map_no"]], on=["ac_id", "map_no"])
-    shown_sets = M.seat_members(on_shown, am).groupby("ac_id")[["mandal_code", "part"]].apply(M.set_key)
+    shown_sets = M.seat_members(on_shown, am, share).groupby("ac_id")[["mandal_code", "part"]].apply(M.set_key)
     pred["shown_set"] = pred["ac_id"].map(shown_sets)
     pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
     if "category" in cat_full.columns:
         pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
-    combos_all = M.seat_combos(track, am, top=10_000, weights=weights)
+    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share)
     own = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
                            on=["ac_id", "mandal_codes"])[["ac_id", "maps", "p", "p_sop"]]
     pred = pred.drop(columns=[c for c in ("maps_with_grouping", "p_grouping") if c in pred.columns]).merge(
@@ -496,7 +497,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
     if "pc_no" in cat_full.columns and "pc_no" in pred.columns:       # possible mandals / Assembly seats per Lok Sabha seat
         pmo, pao = M.pc_mandal_odds(pred, track, am, cat_full[["map_no", "ac_id", "pc_no"]], weights,
-                                    assign=assign, nodes=nodes)
+                                    min_share=share, assign=assign, nodes=nodes)
         run.write_table("pc_mandal_odds", pmo.assign(scenario_id=sid))
         run.write_table("pc_ac_odds", pao.assign(scenario_id=sid))
     shown_opt = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),

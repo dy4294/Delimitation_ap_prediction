@@ -432,7 +432,7 @@ def set_key(g: pd.DataFrame) -> str:
 
 
 def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
-                weights: pd.DataFrame | None = None) -> pd.DataFrame:
+                weights: pd.DataFrame | None = None, min_share: float = 0.10) -> pd.DataFrame:
     """The possible SETS of mandals that form each seat of the shown map (followed by its core node), with how often
     each set appears across all simulated maps (p) and with maps weighted by the Commission's guidelines (p_sop).
     Returns ac_id, option (1 = highest p_sop), mandal_codes (';'-joined, '*' = part of the mandal), n_mandals, maps,
@@ -441,7 +441,7 @@ def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
     mw = _map_weights(track, weights)
     n_maps = mw.groupby("ac_id")["map_no"].nunique()
     wsum = mw.groupby("ac_id")["w"].sum().where(lambda x: x > 0)
-    mem = seat_members(track, am)
+    mem = seat_members(track, am, min_share)
     sets = (mem.groupby(["ac_id", "map_no"])[["mandal_code", "part"]].apply(set_key).rename("mandal_codes")
             .reset_index().merge(mw, on=["ac_id", "map_no"]))
     # the seat's people on each map (all its pieces), and the share of each split mandal that is inside it
@@ -466,19 +466,20 @@ def seat_combos(track: pd.DataFrame, am: pd.DataFrame, top: int = 10,
     c["n_mandals"] = c["mandal_codes"].str.count(";") + 1
     c = c.sort_values(["ac_id", "p_sop", "maps", "mandal_codes"], ascending=[True, False, False, True])
     c["option"] = c.groupby("ac_id").cumcount() + 1
+    c["n_sets"] = c.groupby("ac_id")["option"].transform("max")          # all sets seen, before the top-N cap
     return c[c["option"] <= top][["ac_id", "option", "mandal_codes", "n_mandals", "maps", "p", "p_sop", "population",
-                                  "pop_min", "pop_max", "part_shares"]].reset_index(drop=True)
+                                  "pop_min", "pop_max", "part_shares", "n_sets"]].reset_index(drop=True)
 
 
-def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None) -> pd.DataFrame:
+def likely_map(am: pd.DataFrame, weights: pd.DataFrame | None, min_share: float = 0.10) -> pd.DataFrame:
     """ONE statewide map to show (reservation and Lok Sabha seats are decided per statewide map): the map whose seats'
     mandal sets are, on average, the most common under the guideline weights. Per district: f(set) = weighted share
     of maps with a seat of exactly that set; map score = mean f over its seats; statewide score = sum over districts.
     Ties -> lowest map number. Returns district_code, map_no, score (one row per district, same map everywhere)."""
     x = am[am["population"] > 0][["map_no", "district_code", "ac_id", "mandal_code", "share_of_mandal"]]
-    keep = x["share_of_mandal"] >= 0.10
+    keep = x["share_of_mandal"] >= min_share
     if "share_of_seat" in am:
-        keep |= am.loc[x.index, "share_of_seat"] >= 0.10
+        keep |= am.loc[x.index, "share_of_seat"] >= min_share
     x = x[keep].assign(part=lambda d: d["share_of_mandal"] < 0.999)
     keys = x.groupby(["district_code", "map_no", "ac_id"])[["mandal_code", "part"]].apply(set_key).rename("key")
     keys = keys.reset_index()

@@ -710,7 +710,9 @@ $("notes").innerHTML=[
 /* ---------------- render + frame height ---------------- */
 let QUIET=0;
 function render(fit){S.hl=null;QUIET=performance.now()+350;toolbar();head();panel();detail();paint();if(fit)fitSel();fitFrame()}
-function fitFrame(){try{const f=window.frameElement;if(f&&!document.body.classList.contains("present"))f.style.height=(document.documentElement.scrollHeight+6)+"px"}catch(e){}}
+let lastH=0;
+function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("present"))return;
+  const h=Math.ceil(document.body.getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 const fit=fitFrame;new ResizeObserver(fitFrame).observe(document.body);
 addEventListener("resize",()=>labels());
 setVB(fitBox([0,0,D.W,D.H],.02));render(false);
