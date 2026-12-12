@@ -176,7 +176,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
             pop_n = per + (1 if n < extra else 0)
             rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
                          "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100,
-                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name})
+                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name,
+                         "ac_2008_no": i + 1})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
         if i:                                                 # join to the previous district along one side
             edges += [(f"{code - 1}_{(side - 1) * side + k}", f"{code}_{k}") for k in range(side)]
@@ -203,9 +204,10 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
         assert per.sum(axis=1).eq(n).all() and all(per[c].eq(rc[(lvl, c)]).all() for c in ("SC", "ST", "GEN"))
     assert (pd.read_parquet(folder / "reservation_district_range.parquet").eval("p05 <= mean <= p95")).all()
     mandals = sorted({r_["mandal_2011_code"] for r_ in rows})                                     # test votes
-    mv = pd.DataFrame([{"year": y, "mandal_code": m, "district_code": 9000 + int(m[:3]), "YSRCP": 40 + int(m[3:]),
-                        "TDP": 50, "JSP": 0, "BJP": 0, "INC": 0, "OTHER_PARTIES": 10 - int(m[3:]), "valid_votes": 100}
-                       for y in (2019, 2024) for m in mandals])
+    k = 1000                                    # votes in the thousands, so mandal-years pass the coverage check
+    mv = pd.DataFrame([{"year": y, "mandal_code": m, "district_code": 9000 + int(m[:3]), "YSRCP": (40 + int(m[3:])) * k,
+                        "TDP": 50 * k, "JSP": 0, "BJP": 0, "INC": 0, "OTHER_PARTIES": (10 - int(m[3:])) * k,
+                        "valid_votes": 100 * k} for y in (2019, 2024) for m in mandals])
     mv.to_parquet(silver / "mandal_votes.parquet", index=False)
     folder = run_stage("mandals", "base", sample=False, data_dir=tmp_path, config_path=small)       # district page
     ov = pd.read_parquet(folder / "district_overview.parquet")
@@ -223,7 +225,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     ps = pd.read_parquet(folder / "predicted_seats.parquet")
     assert len(ps) == 266 and ps["map_no"].nunique() == 1 and ps["pc_no"].nunique() == 38
     pv = pd.read_parquet(folder / "predicted_seat_votes.parquet")
-    assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].between(0, 1).all()
+    assert set(pv["party"]) >= {"YSRCP", "TDP"} and pv["share"].dropna().between(0, 1).all()
+    assert pv.loc[pv["party"].isin(["YSRCP", "TDP"]), "share"].notna().any()   # parties not on the ballot stay empty
 
     # F16 benchmark: a "reference plan" that is exactly our shown map must agree with it completely
     shown = am.merge(ps[["map_no", "ac_id"]], on=["map_no", "ac_id"])
@@ -231,9 +234,9 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     ac_no = {a: i + 1 for i, a in enumerate(sorted(ps["ac_id"]))}
     feats = []
     for m, g in shown.groupby("mandal_code"):
-        main = g.sort_values("share_of_mandal").iloc[-1]
-        feats.append({"d": "M0,0", "m": m, "dist": dname[main["district_code"]], "pop": int(g["population"].sum()),
-                      "ac": ac_no[main["ac_id"]], "pc": int(ps.set_index("ac_id").loc[main["ac_id"], "pc_no"]),
+        top = g.sort_values("share_of_mandal").iloc[-1]           # not 'main': that name is the CLI entry point
+        feats.append({"d": "M0,0", "m": m, "dist": dname[top["district_code"]], "pop": int(g["population"].sum()),
+                      "ac": ac_no[top["ac_id"]], "pc": int(ps.set_index("ac_id").loc[top["ac_id"], "pc_no"]),
                       "acs": "; ".join(f"AC {ac_no[r_.ac_id]} X ({r_.share_of_mandal * 100:.4f}%)" for r_ in g.itertuples())})
     pcs = [{"no": int(pc), "name": f"P{pc}", "res": "GEN", "pop": int(g["population"].sum()), "dev": 0,
             "districts": "", "acs": [{"no": ac_no[r_.ac_id], "name": r_.ac_id, "res": "GEN", "pop": int(r_.population),

@@ -262,3 +262,30 @@ def test_district_sets_group_identical_divisions():
     assert [s["codes"] for s in first] == ["a;b", "c;d"] and first[0]["pop"] == 200
     assert ds["example_map"].iloc[1] == 2 and ds["example_map"].iloc[0] in (0, 1)   # a map that has the set
     assert [s["ac"] for s in first] == ["D-01", "D-02"]                              # its seat ids, for village colours
+
+
+def test_district_sets_and_seat_combos_carry_reservation_shares():
+    """Each set's seats carry the share of maps (with that set) on which they are SC / ST."""
+    import json
+
+    from delimitation.mandals import district_sets
+    rows, cat = [], []
+    for m, split, res in ((0, ("a", "b"), ("SC", "GEN")), (1, ("a", "b"), ("GEN", "GEN")), (2, ("a", "c"), ("ST", "SC"))):
+        g2 = tuple(x for x in "abcd" if x not in split)
+        for (seat, ms), r in zip((("D-01", split), ("D-02", g2)), res):
+            cat.append({"map_no": m, "ac_id": seat, "category": r})
+            for c in ms:
+                rows.append({"map_no": m, "district_code": "D", "ac_id": seat, "mandal_code": c, "population": 100,
+                             "share_of_mandal": 1.0})
+    ds = district_sets(pd.DataFrame(rows), cat=pd.DataFrame(cat))
+    first, second = json.loads(ds.iloc[0]["seats"]), json.loads(ds.iloc[1]["seats"])
+    assert first[0]["sc"] == pytest.approx(0.5) and first[0]["st"] == 0 and first[1]["sc"] == 0
+    assert second[0]["st"] == 1 and second[1]["sc"] == 1
+    assert "sc" not in json.loads(district_sets(pd.DataFrame(rows)).iloc[0]["seats"])[0]   # no categories, no field
+
+
+def test_party_record_with_no_usable_votes_is_empty_not_an_error():
+    from delimitation.mandals import party_record
+    v = pd.DataFrame({"mandal_code": ["a"], "year": [2024], "election": ["Assembly"], "valid_votes": [0], "TDP": [0]})
+    out = party_record(v, ["mandal_code"], ["TDP"])
+    assert out.empty and {"party", "wins", "majorities"} <= set(out.columns)

@@ -541,7 +541,8 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
     if "category" in cat_full.columns:
         pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
-    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share)
+    cat3 = cat_full[["map_no", "ac_id", "category"]] if "category" in cat_full.columns else None
+    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share, cat=cat3)
     own = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
                            on=["ac_id", "mandal_codes"])[["ac_id", "maps", "p", "p_sop"]]
     pred = pred.drop(columns=[c for c in ("maps_with_grouping", "p_grouping") if c in pred.columns]).merge(
@@ -564,7 +565,7 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
                        ignore_index=True).drop_duplicates(["ac_id", "option"])
     combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
     run.write_table("seat_combos", combos.assign(scenario_id=sid))
-    run.write_table("district_sets", M.district_sets(am, weights, share).assign(scenario_id=sid))   # F19
+    run.write_table("district_sets", M.district_sets(am, weights, share, cat=cat3).assign(scenario_id=sid))   # F19
     pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
     pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
     run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
@@ -584,7 +585,10 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         wn = pd.read_parquet(wpath, columns=["node_id", "parent_unit_id"])
         towns = pd.read_parquet(names_path, columns=["unit_id", "village_town_name"]).set_index("unit_id")
         city_of = dict(zip(wn["node_id"], wn["parent_unit_id"].map(towns["village_town_name"])))
-    run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    if "ac_2008_no" in nodes.columns:            # today's constituency of each block (from --ingest-boundaries)
+        run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    else:
+        print("current_to_new skipped: graph_nodes has no ac_2008_no (re-run --ingest-boundaries)", file=sys.stderr)
     bpath = silver / "map_node_borders.parquet"
     if bpath.exists():
         run.add_input(bpath)
@@ -595,6 +599,8 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         run.add_input(mv_path)
         mv = pd.read_parquet(mv_path)
         mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        if "election" not in mv.columns:          # older single-election files: Assembly
+            mv["election"] = "Assembly"
         parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
         vq = cfg.raw.get("vote_quality", {})
         blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}

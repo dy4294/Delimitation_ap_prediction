@@ -21,7 +21,7 @@ import streamlit as st
 
 
 import theme  # noqa: E402
-from common import config, data_or_stop, page_header, scenario_basis, scenario_sidebar  # noqa: E402
+from common import config, data_or_stop, html_frame, page_header, scenario_basis, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
                                     seat_labels, seat_place_names)
 
@@ -258,7 +258,8 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901   token: rebuild whe
                         ps[k_] = float(v_)
                 acs[r.ac_id]["sets"].append({"o": int(r.option), "codes": str(r.mandal_codes), "p": _f(r.p_sop, 3),
                                              "pr": _f(r.p, 3), "maps": int(r.maps),
-                                             "pop": _f(getattr(r, "population", None), 0), "ps": ps})
+                                             "pop": _f(getattr(r, "population", None), 0), "ps": ps,
+                                             "sc": _f(getattr(r, "p_sc", None), 3), "st": _f(getattr(r, "p_st", None), 3)})
     if len(sv):
         for (aid, party, el), g in sv.groupby(["ac_id", "party", "election"]):
             if aid in acs:
@@ -385,4 +386,4 @@ ui = {
 TEMPLATE = (Path(__file__).resolve().parent.parent / "explorer.html").read_text(encoding="utf-8")
 safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>' in data
 html = TEMPLATE.replace("__DATA__", safe(data)).replace("__UI__", safe(ui))
-st.components.v1.html(html, height=2400, scrolling=False)
+html_frame(html, 2400)

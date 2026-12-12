@@ -20,7 +20,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import scenario_basis  # noqa: E402
+from common import html_frame, scenario_basis  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
                                     seat_place_names)
@@ -154,6 +154,7 @@ def build(_D, _cfg, scenario: str, token: str) -> dict:  # noqa: C901
         acs[r.ac_id]["ns"] = max(acs[r.ac_id]["ns"], int(getattr(r, "n_sets", 0) or 0), int(r.option))
         acs[r.ac_id]["sets"].append({"o": int(r.option), "codes": str(r.mandal_codes), "p": _f(r.p_sop, 4), "pr": _f(r.p, 4),
                                      "maps": int(r.maps), "pop": pop_, "lo": _f(getattr(r, "pop_min", None), 0),
+                                     "sc": _f(getattr(r, "p_sc", None), 3), "st": _f(getattr(r, "p_st", None), 3),
                                      "hi": _f(getattr(r, "pop_max", None), 0), "ps": ps,
                                      "dev": _f(pop_ / ideal_ac - 1) if pop_ else None})
 
@@ -264,5 +265,4 @@ def render(D, cfg, scenario: str, district_name: str) -> None:
           "district": district_name}
     template = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>'
-    st.components.v1.html(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2400,
-                          scrolling=False)
+    html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2400)

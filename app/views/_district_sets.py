@@ -14,7 +14,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import scenario_basis  # noqa: E402
+from common import html_frame, scenario_basis  # noqa: E402
 from delimitation.dashboard import SEAT_PALETTE  # noqa: E402
 
 
@@ -148,5 +148,4 @@ def render(D, cfg, scenario: str, dc: str) -> None:
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
     template = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731
-    st.components.v1.html(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), height=2000,
-                          scrolling=False)
+    html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2000)
