@@ -5,21 +5,22 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 
 | ID | Question | Formula | Plain words | Example | Code |
 |---|---|---|---|---|---|
-| F1 | How many seats does AP get? | `round_half_up(1.5 × current)` | 50% more seats, rounded normally | LS 25→38, AC 175→263 | `allocation.new_seats` |
-| F2 | Fair people per seat? | `population ÷ seats` | The "fair share" each seat should hold | ≈1,88,506 per AC; ≈13,04,661 per PC (2011) | `allocation.quota` |
+| F1 | How many seats does AP get? | `round_half_up(1.5 × current)` | 50% more seats, rounded normally | LS 25→38; AC 175 × 1.5 = 262.5 (then F1b → 266) | `allocation.new_seats` |
+| F2 | Fair people per seat? | `population ÷ seats` | The "fair share" each seat should hold | ≈1,86,380 per AC (266); ≈13,04,661 per PC (2011) | `allocation.quota` |
 | F3 | Seats per district? | Largest remainder: floor of `pop ÷ quota`, leftovers to biggest decimals, min 1 | Sharing sweets: full sweets first, extras to whoever was closest | 10.61 → 10 seats, high in queue for 11th | `allocation.allocate_seats` |
 | F4 | Can a district's seats be fair? | `(district pop ÷ district seats − quota) ÷ quota` | Warns before drawing maps if a district is squeezed | 11 seats → −3.5% GREEN | `allocation.district_deviation`, `feasibility_status` |
 | F5 | How unequal is a seat / map? | `(seat pop − quota) ÷ quota`; `MAL = ½ Σ |seat share − pop share|` | +8% = voters count slightly less; MAL 0 = perfect | ±10% rule | `allocation.seat_deviation`, `malapportionment` |
 | F1b | Assembly total | nearest multiple of 38 to 1.5 × 175 | Delimitation (Second) Bill 2026 s.8: Assembly seats an integral multiple of Lok Sabha seats | 262.5 → 266 | `allocation.assembly_total` (rule `ac_total_rule`; 263 in scenario alt_263) |
 | F6 | How many ACs per PC? | `x×7 + (38−x)×6 = total` | With 266 every PC has 7; with 263, 3 PCs hold 6 | 38×7 (or 35×7 + 3×6) | `allocation.pc_composition` |
-| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC spread across districts | Reservation follows population | 45 SC, 15 ST of 263 ACs; 6 SC, 2 ST of 38 PCs (2011, present-day AP incl. the 2014 Khammam transfer: SC 17.08%, ST 5.53%) | `reservation.assign_reservation` |
-| F8 | Which seats for women? | `round(n ÷ 3)` inside SC, ST, GEN; chance 1/3 per seat | One in three, method not yet known | 88 of 263 ACs (15 SC + 5 ST + 68 GEN); 13 of 38 PCs | `reservation.women_seat_counts` |
+| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC spread across districts | Reservation follows population | 45 SC, 15 ST of 266 ACs; 6 SC, 2 ST of 38 PCs (2011, present-day AP incl. the 2014 Khammam transfer: SC 17.08%, ST 5.53%) | `reservation.assign_reservation` |
+| F8 | Which seats for women? | `round(n ÷ 3)` inside SC, ST, GEN; chance 1/3 per seat | One in three, method not yet known | 89 of 266 ACs (15 SC + 5 ST + 69 GEN); 13 of 38 PCs | `reservation.women_seat_counts` |
 | F9 | How would a new seat have voted? | `Σ weight × booth votes`, weight = electors share | Booths are buckets; pour them into new seats | 60/40 split of 500 → 300/200 | `crosswalk.reaggregate` |
 | F10 | Do alliance votes add up? | `lead + efficiency × partners` | Not every supporter follows the alliance | 40+0.9×11 = 49.9% | `votes.alliance_vote` |
 | F11 | Change support safely? | Log-odds → add swing → softmax | Dimmer switch: never below 0, always 100% | 55/40/5 → 52.5/42.2/5.3 | `votes.apply_swing` |
 | F12 | Who wins, how sure? | 10,000 simulated elections | Roll dice many times, report range | mean, 5–95%, P(≥132) | `simulate.monte_carlo` |
 | F13 | Does the draft map favour anyone? | `draft seats − median ensemble seats` | Same votes, only the lines change | 160 − 150 = +10 | `effects.map_effect`, `ensemble_percentile` |
 | F14 | Which MLAs are hit? | `shared ÷ (old + new − shared)` | 1 = same seat, 0 = new seat; flag < 0.5 or reservation flip | 1.5/(2+1.9−1.5) = 0.63 | `effects.overlap_score` |
+| F16 | Does a reference plan agree with the model? | rules on both; `shared people ÷ ref seat people`; weighted share of maps drawing the same mandal set | Lay two maps over each other and count who lands in the same seat | Mangalagiri-1: 3 of 3 mandals shared, same set on 53% of maps | `benchmark.compare_plan` (stage `benchmark`) |
 | F15 | Population today? | `P0 × (1 + g)^years` | Compound interest for people | 20L at 1% × 16y ≈ 23.5L | `projection.project` |
 
 ## Seed map (T3.1) in plain words
@@ -119,3 +120,31 @@ and the Assembly seats of the map shown whose core node is in it. The **chance**
 share of maps where it is in, with maps weighted by the anchor seat's district guideline weight (`sop_weighting`).
 Output: `pc_mandal_odds` (pc_no, mandal_code, maps, p, p_sop, p_part) and `pc_ac_odds` (pc_no, ac_id, maps, p, p_sop).
 Display only; the Lok Sabha grouping itself follows the rules of `pc_grouping` (F6).
+
+
+## Benchmarking a reference plan (F16, 2026-12-12) in plain words
+
+A *reference plan* is one finished map made elsewhere (for example a district-by-district plan of 38 Lok Sabha and
+266 Assembly seats built from 2011 mandals). `delim --ingest-plan path/to/mapdata.json` keeps the file as received in
+`data/bronze/reference_plans/` and writes its seats and mandals to silver. `delim --stage benchmark` then compares it
+with the latest model run. The Benchmark page only shows the results.
+
+1. **Mandal names.** Each reference mandal gets our 2011 mandal code: same name in the same district, else one name
+   starting with the other, else a close spelling, else a unique name elsewhere in the state. Mandals created after
+   2011 use the `mandal_name_aliases` rule (Nellipaka → Bhadrachalam). Every match and miss is kept in
+   `benchmark_match`.
+2. **Rule checks.** The same checks for both plans: seat totals, SC / ST seats, largest Lok Sabha deviation, Assembly
+   seats beyond ±10% of the state average and of the district average (2008 guideline), Lok Sabha seats inside one
+   district or over 3+ districts, Lok Sabha seats across the Krishna (rule `krishna_banks`), mandals split between
+   Assembly seats. The reference plan is checked on its own population figures; ours on every simulated map (mean,
+   5th / 95th percentile) and on the shown map. "Closer to the rule" = the reference value lies outside our 5–95%
+   range on the better side.
+3. **Same mandal set.** A mandal is in a seat's set if ≥ 10% of its people are in the seat or it gives ≥ 10% of the
+   seat's people (rule `set_member_share`, as on the Seat explorer). For each reference seat: the weighted share of
+   simulated maps where some seat of ours has exactly that set (weights = the Commission-guideline weights used for
+   the other pages), the share with a close set (≥ 80% the same mandals, Jaccard), and the most common closest set.
+4. **Same seat.** Each reference seat is matched to the seat on our shown map sharing most of its people. Inside a
+   mandal split by either plan the villages of each piece are unknown, so shared people = the smaller of the two
+   pieces (an upper bound). "People in the same Assembly seat" = shared people ÷ all people, over all seats.
+5. **What it is not.** It does not say which plan is right. A reference plan that breaks a rule is shown as breaking
+   it; one that differs from the model may still be legal.

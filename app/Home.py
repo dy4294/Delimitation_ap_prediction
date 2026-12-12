@@ -116,7 +116,9 @@ with st.expander("Run and rules: what has been run, and every rule with its stat
                 "khammam_transfer_districts": "Khammam transfer: districts", "adult_18plus_method":
                 "18+ population method", "boundary_source": "Boundary sources", "boundary_rules": "Boundary rules",
                 "expansion_factor": "Seat expansion factor", "ac_total_rule": "Assembly total rule",
-                "pc_continuity_2008": "Keep 2008 Lok Sabha cores", "pc_district_preference": "Lok Sabha seats inside a district", "women_share": "Women's reservation share",
+                "pc_continuity_2008": "Keep 2008 Lok Sabha cores", "pc_district_preference": "Lok Sabha seats inside a district",
+                "krishna_banks": "Krishna banks (benchmark check)", "set_member_share": "Mandal-set membership share",
+                "mandal_name_aliases": "Newer mandal names → 2011 mandals", "women_share": "Women's reservation share",
                 "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
                 "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":
                 "Khammam transfer: old districts"}

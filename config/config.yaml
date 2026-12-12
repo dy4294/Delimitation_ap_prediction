@@ -4,7 +4,7 @@
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.21.0"
+version: "0.22.0"
 state: "Andhra Pradesh"
 
 rules:
@@ -27,6 +27,9 @@ rules:
   pc_continuity_2008: {value: 1.0, status: ASSUMED, source: "Practice, not law: new Lok Sabha seats keep the cores of the 2008 seats where possible (links across a 2008 Lok Sabha line cost this much extra; ties go to the fewest 2008 seats mixed). No 2008 AP Lok Sabha seat crossed the Krishna, so this also stops river-crossing seats without a reason. 0 = off"}
   pc_district_preference: {value: 1.0, status: ASSUMED, source: "2008 Delimitation Commission practice (not in s.9 of the Act, which only requires whole ACs): a PC is, as far as practicable, inside one district. Links across a district line cost this much extra in the random spanning trees, and cuts with the fewest districts are taken (0 = ignore districts)"}
   pc_tolerance:       {value: 0.10, status: ASSUMED, source: "T3.3: each PC within +/-10% of the state PC quota (population / 38), as for ACs; PCs are whole, contiguous groups of ACs and may cross district lines (as in 2008)"}
+  krishna_banks:      {value: {north: [NTR, Krishna], south: [Guntur, Palnadu, Bapatla]}, status: ASSUMED, source: "F16 benchmark check: a Lok Sabha seat with Assembly seats in districts on both banks crosses the Krishna (none did in 2008). District-level test; Krishna district's Diviseema stays north"}
+  set_member_share:   {value: 0.10, status: ASSUMED, source: "A mandal is part of a seat's mandal set if >= 10% of its people are in the seat or it gives >= 10% of the seat's people (same rule as the Seat explorer sets; used by the F16 benchmark)"}
+  mandal_name_aliases: {value: {"Polavaram/Nellipaka": "Bhadrachalam"}, status: ASSUMED, source: "F16 benchmark: mandals created after 2011 named in a reference plan -> the 2011 mandal holding their villages (Nellipaka = Bhadrachalam rural villages transferred in 2014)"}
   min_seats_per_district: {value: 1, status: ASSUMED, source: "Each district gets at least one AC"}
   reservation_order:  {value: ST_first, status: ASSUMED, source: "Modelling choice; Act silent on order"}
   sc_district_spread: {value: true, status: ASSUMED, source: "2002 Act practice: SC seats spread across the state"}

@@ -13,7 +13,7 @@ A predictive, interactive dashboard for the post-2026 delimitation of **Andhra P
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F15 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F16 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -55,6 +55,7 @@ src/delimitation/
   simulate.py             F12    Monte Carlo seat projections
   effects.py              F13–F14 map effect, incumbent overlap
   projection.py           F15    population projection
+  benchmark.py            F16    reference plan vs model (ingest + comparison)
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)
@@ -88,6 +89,9 @@ delim --map-shapes                                     # simplified village / ma
 delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
+delim --ingest-plan path/to/mapdata.json --plan-name "Name"   # a reference plan drawn elsewhere -> bronze + silver (F16)
+delim --stage benchmark --scenario base                # compare every ingested plan with the latest run (Benchmark page)
+scripts/rebuild.sh                                     # all six model stages (+ benchmark if a plan is loaded), then the dashboard
 scripts/dashboard.sh                                   # dashboard on localhost:8502, read-only (needs requirements-geo.txt)
 # Step-by-step real-data run on Windows: docs/QUICKRUN.md
 ```

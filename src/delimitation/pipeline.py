@@ -568,8 +568,60 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     run.write_table("district_overview", ov.assign(scenario_id=sid))
 
 
+def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """F16: compare every ingested reference plan (`--ingest-plan`) with this model (see benchmark.py).
+
+    Reads silver reference_plan_* tables, the latest successful `reservation` run (ensemble_maps, pc_reservation)
+    and `mandals` run (ac_mandals, predicted_seats, mandal_seats, map_sop_weights), and silver graph_nodes.
+    Writes benchmark_summary, benchmark_ac, benchmark_pc, benchmark_mandal, benchmark_district, benchmark_match
+    (one block of rows per plan_id)."""
+    from . import benchmark as B
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    plan_files = [silver / f"{t}.parquet" for t in B.SILVER_TABLES]
+    if not all(p.exists() for p in plan_files):
+        raise FileNotFoundError("No reference plan ingested. Run `delim --ingest-plan path/to/mapdata.json` first.")
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    man = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if res is None or man is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    gold = run.data_dir / "gold" / "runs"
+    paths = {"ensemble_maps": gold / res["run_id"] / "ensemble_maps.parquet",
+             "pc_reservation": gold / res["run_id"] / "pc_reservation.parquet",
+             "ac_mandals": gold / man["run_id"] / "ac_mandals.parquet",
+             "predicted_seats": gold / man["run_id"] / "predicted_seats.parquet",
+             "mandal_seats": gold / man["run_id"] / "mandal_seats.parquet",
+             "map_sop_weights": gold / man["run_id"] / "map_sop_weights.parquet",
+             "graph_nodes": silver / "graph_nodes.parquet"}
+    for p in [*plan_files, *(p for p in paths.values() if p.exists())]:
+        run.add_input(p)
+    t = {k: pd.read_parquet(p) for k, p in paths.items() if p.exists()}
+    plans = {name: pd.read_parquet(p) for name, p in zip(B.SILVER_TABLES, plan_files)}
+    nodes = t["graph_nodes"]
+    names = nodes.groupby("district_code")["district_current"].first().to_dict()
+    ours = t["mandal_seats"][["district_code", "mandal_code", "mandal_name", "district_name", "population"]]
+    ac_total, pc_total = seat_totals(cfg, scenario)
+    banks = cfg.rule("krishna_banks")
+    north, south = {B.norm(x) for x in banks["north"]}, {B.norm(x) for x in banks["south"]}
+    tol = float(scenario.get("tolerance", cfg.rule("tolerance")))
+    out: dict[str, list] = {}
+    for pid in plans["reference_plans"]["plan_id"]:
+        pick = lambda k: plans[k][plans[k]["plan_id"] == pid].drop(columns=["plan_id"])
+        r = B.compare_plan(pid, pick("reference_plan_ac"), pick("reference_plan_pc"), pick("reference_plan_mandal_ac"),
+                           ours, t["ensemble_maps"], t["pc_reservation"], t["ac_mandals"], t["predicted_seats"],
+                           t.get("map_sop_weights"), names, ac_total, pc_total,
+                           float(nodes["total_population"].sum()), tol, north, south,
+                           float(cfg.rule("set_member_share")), cfg.rule("mandal_name_aliases"))
+        for k, v in r.items():
+            out.setdefault(k, []).append(v)
+    for k, v in out.items():
+        run.write_table(k, pd.concat(v, ignore_index=True).assign(scenario_id=scenario["id"]))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
-          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals}
+          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
+          "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner
@@ -635,7 +687,20 @@ def main(argv: list[str] | None = None) -> int:
                     help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
+    ap.add_argument("--ingest-plan", metavar="JSON",
+                    help="reference plan (mapdata.json: pcs + feats) -> bronze copy + silver reference_plan_* (F16)")
+    ap.add_argument("--plan-name", help="display name for --ingest-plan (default: the file's title or folder)")
     a = ap.parse_args(argv)
+
+    if a.ingest_plan:
+        from .benchmark import ingest_plan
+        r = ingest_plan(a.ingest_plan, a.data_dir, name=a.plan_name)
+        print(f"Reference plan '{r['plan_name']}' (id {r['plan_id']}): {r['pcs']} Lok Sabha, {r['acs']} Assembly seats, "
+              f"{r['mandals']} mandals, population {r['population']:,}")
+        print("     next: delim --stage benchmark --scenario base")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
 
     if a.ingest_census_village is not None:
         from .ingest_census_village import ingest_census_village
