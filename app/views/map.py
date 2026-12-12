@@ -132,6 +132,16 @@ if len(ctn):
               .drop_duplicates("ac_2008"))
     for a, dc in sorted(zip(main_d["ac_2008"].astype(str), main_d["district_code"]), key=lambda x: int(x[0])):
         find_opts[f"ac|{a}|{dc}"] = f"{ac_text(a).split(' (')[0]} · current constituency (no. {a})"
+    # constituencies made of city wards (e.g. Guntur East / West): one entry per city, findable by their names
+    _cacs = D.silver_rows("ac_2008_city") if hasattr(D, "silver_rows") else pd.DataFrame()
+    _wards = (ctn[~ctn["ac_2008"].astype(str).str.isdigit()].sort_values("population", ascending=False)
+              .drop_duplicates("ac_2008"))
+    for _a, _dc in zip(_wards["ac_2008"].astype(str), _wards["district_code"]):
+        _city = _a.replace("city wards: ", "")
+        _nm = (sorted(_cacs.loc[_cacs["city"] == _city, "ac_name"].astype(str).unique())
+               if len(_cacs) and {"city", "ac_name"} <= set(_cacs.columns) else [])
+        find_opts[f"ac|{_a}|{_dc}"] = (f"{' / '.join(_nm)} ({ac_text(_a)})" if _nm else ac_text(_a)) + \
+            " · current constituency"
 for sid in sorted(all_seats["ac_id"], key=lambda s: labels.get(s, s)):
     find_opts[f"seat|{sid}|{sid.rsplit('-', 1)[0]}"] = f"{labels.get(sid, sid).split(' (')[0]} · new seat"
 
@@ -745,12 +755,16 @@ def story_line() -> str:
         return (f"<b>{labels.get(seat_pick, seat_pick).split(' (')[0]}</b> · {int(s_['population']) / 1000:,.0f}k "
                 f"people" + (f", mostly from today's {frm}" if frm else "") + f". {sure}")
     if sel_ac:
-        gt = goes_to(sel_ac)
+        gt_all = goes_to(sel_ac)
+        gt = [(n, sh) for n, sh in gt_all if sh >= 0.005]           # display: slivers under 1% counted apart
+        tiny = len(gt_all) - len(gt)
         if gt:
             parts_ = " · ".join(f"<b>{n}</b> {sh:.0%}" for n, sh in gt[:3])
             more = f" and {len(gt) - 3} more" if len(gt) > 3 else ""
-            return (f"Today's <b>{ac_text(sel_ac).split(' (')[0]}</b> is split across <b>{len(gt)}</b> new "
-                    f"seat{'s' if len(gt) != 1 else ''}: {parts_}{more}.")
+            return (f"Today's <b>{ac_text(sel_ac).split(' (')[0]}</b> {'is' if str(sel_ac).isdigit() else 'are'} split "
+                    f"across <b>{len(gt)}</b> new "
+                    f"seat{'s' if len(gt) != 1 else ''}" + (f" (+{tiny} under 1%)" if tiny else "") +
+                    f": {parts_}{more}.")
     if code:
         today = _today_seats(code)
         dr = dist[dist["district_code"] == code]
@@ -906,9 +920,10 @@ with right:
             gt = goes_to(sel_ac)
             if gt:
                 st.markdown("<div class='ta-label' style='margin-top:6px'>Where its people go (new seats)</div>" +
-                            "".join(theme.bar_html(n, round(100 * sh), 100, "#6941c6", "%") for n, sh in gt[:8]),
+                            "".join(theme.bar_html(n, round(100 * sh), 100, "#6941c6", "%",
+                                                  value=None if sh >= 0.005 else "<b>&lt;1</b>") for n, sh in gt[:8]),
                             unsafe_allow_html=True)
-            st.caption("Amber outline on the map. Full table: tab *Today → new seats*.")
+            st.caption("Purple outline on the map. Full table: tab *Today → new seats*.")
             st.button("Clear selection", on_click=clear_selection, key="clear_ac", width="stretch")
         else:
             st.markdown(f"<div class='ta-eyebrow'>{'District' if code else 'State'}</div>"
