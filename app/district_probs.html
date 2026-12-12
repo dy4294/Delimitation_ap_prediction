@@ -117,6 +117,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 @media(max-width:600px){.hero h1{font-size:20px}#map{height:min(55vh,400px)}.toolbar{position:static}.seg button,.sel,.navb button{min-height:44px}.zoom button{width:44px;height:44px}.strip{grid-auto-columns:78%}.rt .hm{display:none}.lists{grid-template-columns:1fr}}
 .fbtn{display:none}@media(max-width:600px){.fbtn{display:block;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:700}.toolbar.closed .fld:not(:first-child){display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+body.compact .kpis{display:none}body.compact .hero{padding:14px 20px 12px}
 </style></head><body>
 <div class="page"><header class="hero">
   <div class="eyebrow"><span id="eyebrow">Seat options &amp; Lok Sabha</span> <span id="qb"></span></div>
@@ -183,7 +184,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(-
 <section class="section card notes"><h3>How the chances are worked out, and where they could be wrong</h3><ul id="notes"></ul></section>
 </div><div id="tip" role="tooltip"></div>
 <script>
-const D=__DATA__, U=__UI__;
+const D=__DATA__, U=__UI__;if(U.compact)document.body.classList.add("compact");
 const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");

@@ -256,7 +256,7 @@ def render(D, cfg, scenario: str, district_name: str) -> None:
              f"{D.has('district_pc_patterns')}")
     data = build(D, cfg, scenario, token)
     ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
-          "basis": scenario_basis(cfg, scenario), "lockdist": True,
+          "basis": scenario_basis(cfg, scenario), "lockdist": True, "compact": True,
           "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
           "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,
