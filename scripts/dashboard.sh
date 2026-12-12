@@ -13,7 +13,7 @@ PY=".venv/bin/python"
 [ -x "$PY" ] || PY="python3"
 BASE=(-m streamlit run app/Home.py --server.port "$PORT" --server.address localhost --server.headless true
       --browser.gatherUsageStats false --client.toolbarMode minimal)
-THEME=(--theme.primaryColor "#465fff" --theme.backgroundColor "#f9fafb"
+THEME=(--theme.primaryColor "#1d4ed8" --theme.backgroundColor "#eef4fb"
        --theme.secondaryBackgroundColor "#f2f4f7" --theme.textColor "#1d2939")
 
 echo "Dashboard: http://localhost:$PORT   (stop with Control+C)"

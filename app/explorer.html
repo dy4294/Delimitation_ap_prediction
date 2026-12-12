@@ -187,6 +187,8 @@ details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:ce
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
 @media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
 @media(max-width:640px){.kpis .kpi:nth-child(n+3){display:none}.hero .sub{display:none}}
+.chance{display:inline-block;width:46px;height:6px;border-radius:3px;background:#e4e7ec;margin-right:6px;vertical-align:1px;overflow:hidden}.chance i{display:block;height:100%;background:#1d4ed8}
+.legend .muted{white-space:normal}
 </style></head>
 <body>
 <div id="app">
@@ -464,7 +466,7 @@ function head(){
     k=[[p.acs.length,"Assembly seats"],[D.has_pc_odds?`${core} + ${poss-core}`:inSetCodes().size,D.has_pc_odds?"mandals: core + possible":"mandals"],
        [fmt(p.pop),`people · ${sgn(p.dev)} vs average`],[p.res==="GEN"?"General":p.res,"reservation (shown map)",p.res!=="GEN"?"a":""],
        [yk(cv),`${plab()} ${YRS[YRS.length-1]} on its area · ${cv.slice(0,-1).map(x=>`${x.y}: ${x.v==null?"—":pct(x.v)}`).join(", ")}`,"g"]];
-  }else{t=`Andhra Pradesh after delimitation: ${D.cur_pc} → ${D.pcs.length} Lok Sabha, ${D.cur_ac} → ${D.nac} Assembly seats`;
+  }else{t=`Seat explorer: ${D.pcs.length} Lok Sabha and ${D.nac} Assembly seats, mandal by mandal`;
     sub=`Pick a Lok Sabha or Assembly seat to see every mandal or set of mandals it could be made of across ${D.nmaps} simulated legal maps, with past results for the party you pick (now: ${esc(plab())}).`;
     k=[[`${D.cur_pc} → ${D.pcs.length}`,"Lok Sabha seats"],[`${D.cur_ac} → ${D.nac}`,"Assembly seats"],
        [(D.pc_sc+D.pc_st)>0?`${D.pc_sc} SC · ${D.pc_st} ST`:"—",(D.pc_sc+D.pc_st)>0?`Lok Sabha reserved · ${D.ac_sc} SC, ${D.ac_st} ST Assembly`:`Lok Sabha reserved: step not run yet · ${D.ac_sc} SC, ${D.ac_st} ST Assembly`,""],
@@ -624,7 +626,7 @@ function detailPC(){const p=PC[S.pc];const IN=inSetCodes();
     if(xs.length>24)return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.slice(0,20).map(chip).join("")}</div><details style="margin-top:6px"><summary class="muted" style="cursor:pointer">Show all ${xs.length}</summary><div class="chips" style="margin-top:6px">${xs.slice(20).map(chip).join("")}</div></details></div>`;
     return `<div class="tier"><h4>${t} <span>· ${pl(xs.length,"mandal")}</span></h4><div class="chips">${xs.map(chip).join("")}</div></div>`}).join("");
   const rows=mo.slice(0,S.allRows?9999:30).map(([c,pr,pp,maps])=>{const m=D.mandals[c]||{n:c,pop:0,d:""};const a=D.acs[m.ac];
-    return `<tr class="r" data-m="${c}"><td><b>${esc(m.n)}</b></td><td>${esc(m.d)}</td><td class="n">${fmt(m.pop)}</td><td class="n"><span class="cell" style="background:${oddsCol(pr)};color:${textOn(oddsCol(pr))}">${pct(pr)}</span></td><td>${IN.has(c)?`${esc(a?a.n:"")}`:'<span class="muted">other seat</span>'}</td>${YRS.map(y=>`<td class="n">${shareCell(c,y)}</td>`).join("")}<td>${majCells(c)}</td></tr>`}).join("");
+    return `<tr class="r" data-m="${c}"><td><b>${esc(m.n)}</b></td><td>${esc(m.d)}</td><td class="n">${fmt(m.pop)}</td><td class="n"><span class="chance"><i style="width:${Math.round(100*pr)}%"></i></span>${pct(pr)}</td><td>${IN.has(c)?`${esc(a?a.n:"")}`:'<span class="muted">other seat</span>'}</td>${YRS.map(y=>`<td class="n">${shareCell(c,y)}</td>`).join("")}<td>${majCells(c)}</td></tr>`}).join("");
   const accards=p.acs.map(id=>{const a=D.acs[id];const cs=codeSet(a.set);const sv=((a.votes[S.party]||{})[S.el]||[]);
     return `<div class="card accard" data-ac="${id}" tabindex="0" role="button"><div class="row"><b>${esc(a.n)}</b><span class="tag ${a.res}">${a.res==="GEN"?"General":a.res}</span></div>
      <div class="muted" style="font-size:12px">around ${esc(a.around)} · ${fmt(a.pop)} people · ${sgn(a.dev)}</div>${mini(cs.map(x=>x.c),cs)}

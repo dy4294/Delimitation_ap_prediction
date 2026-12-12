@@ -31,7 +31,7 @@ Real-data walkthrough (Windows): `docs/QUICKRUN.md`.
 | Rules status, Seat calculator, Reservation, Party projections, Incumbent impact | T6.2 | next |
 
 Look: `app/theme.py`, a TailAdmin-style design system for Streamlit (cards, stat tiles, badges, alerts; Outfit
-font, brand blue #465fff). Map and table colours stay in `config.yaml` → `dashboard` and are the same for every party.
+font, brand blue #1d4ed8, navy and light blue with a green accent). Map and table colours stay in `config.yaml` → `dashboard` and are the same for every party.
 
 All data access goes through `src/delimitation/dashboard.py` (tested in `tests/test_dashboard.py`); pages only
 display. While a pipeline stage is writing, refresh the page after `delim` finishes (it rebuilds the views).

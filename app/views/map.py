@@ -602,7 +602,10 @@ basemap = "data:application/json;charset=utf-8," + quote(json.dumps(
     {"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef4fb"}}]},
     separators=(",", ":")))
 view.min_zoom = max(0.0, float(view.zoom) - 1.0)
-deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap)
+# mouse wheel scrolls the page (it used to zoom the map away); zoom with the +/− buttons, double-click or pinch
+deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap,
+                views=[pdk.View(type="MapView", controller={"scrollZoom": False,
+                                                            "doubleClickZoom": True, "touchZoom": True})])
 
 # ---------------------------------------------------------------- legend
 if mode == "Vote share":

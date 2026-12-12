@@ -63,7 +63,7 @@ aside h2{font-size:20px;margin-top:2px}
 .setcard .ln{font-size:13px;margin-top:3px;display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:start}
 .setcard .ln .sw{margin-top:3px;width:11px;height:11px}
 .setcard .ln .p{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
-.setcard .ln .p.hi{color:#101828;font-weight:800}.setcard .ln .p.hi:before{content:'▲ ';font-size:9px;color:#1d4ed8}
+.setcard .ln .p.hi{color:#101828;font-weight:800}.setcard .ln .p.hi:before{content:'▲ ';font-size:11px;color:#1d4ed8}
 .pbar{height:5px;background:var(--line2);border-radius:3px;overflow:hidden;margin-top:8px}.pbar div{height:100%;background:var(--brand)}
 .rest{justify-content:center;background:#fcfcfd;cursor:default}
 .tw{overflow-x:auto}
@@ -241,7 +241,7 @@ function mini(set){const codes=dcodes(),b=bbox(codes,M),w=b[2]-b[0],h=b[3]-b[1],
 /* ---------- sections */
 function head(){const top=SETS[0],n=top?top.n:0;
   $("eyebrow").textContent=`Divisions · ${fmt(DS.maps)} simulated maps`;
-  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
+  $("qb").innerHTML=U.quick&&!U.compact?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
   $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${n} possible way${n===1?"":"s"} to divide them`;
   $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the simulated maps produce <b>${n} different set${n===1?"":"s"}</b>. Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.${resLine(curSet())}`;
   const k=[[`${DS.seats}`,"Assembly seats"],[`${n}`,"ways to divide them (sets)"],[top?pct(top.p):"–","maps using Set 1"],[`${DS.mandals}`,"mandals"],[fmt(Object.keys(V).length),"villages / wards"]];

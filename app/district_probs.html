@@ -77,7 +77,7 @@ aside h2{font-size:20px;margin-top:2px}
 .seatrow{padding:12px 14px;margin-bottom:10px;scroll-margin-top:16px}
 .pccard{scroll-margin-top:16px}
 .page{max-width:1440px;margin:0 auto}
-.seatrow.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand2),var(--sh)}
+.seatrow.on{border-color:var(--sel);box-shadow:0 0 0 3px #fef0c7,var(--sh)}
 .seathd{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:baseline;cursor:pointer}
 .seathd h4{font-size:16px}.seathd .meta{font-size:13px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:4px 14px}
 .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;padding:8px 2px 6px}
@@ -143,6 +143,7 @@ body.present details.notes{display:none}
 .hero{box-shadow:inset 0 -4px 0 #16a34a}
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
 @media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
+@media(min-width:1101px){.seatrow:has(.strip>.setcard:only-child){display:grid;grid-template-columns:minmax(0,1fr) 280px;align-items:center;column-gap:14px}.seatrow:has(.strip>.setcard:only-child) .strip{display:block;padding:0}}
 </style></head><body>
 <div class="page"><header class="hero">
   <div class="eyebrow"><span id="eyebrow">Seat options &amp; Lok Sabha</span> <span id="qb"></span></div>
@@ -360,7 +361,7 @@ function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pc
     [`${Math.round(d.kw[0])} of ${d.mandals}`,"mandals kept whole",`range ${d.kw[1]}–${d.kw[2]} across maps`],
     [`${d.sc[0].toFixed(0)} SC · ${d.st[0].toFixed(0)} ST`,"reserved Assembly seats",`SC ${d.sc[1]}–${d.sc[2]} · ST ${d.st[1]}–${d.st[2]} across maps`]];
   $("kpis").innerHTML=k.map(([v,l,s])=>`<div class="kpi"><b>${v}</b><span>${l}</span>${s?`<small>${s}</small>`:""}</div>`).join("");
-  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(D.nmaps)} maps per district${d.ess?`, about ${Math.round(d.ess)} effective after weighting`:""}. Chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:(d.ess?`<span class="qbadge" style="background:#eff6ff;color:#1d4ed8">${fmt(D.nmaps)} maps · about ${Math.round(d.ess)} effective after weighting</span>`:"")}
+  $("qb").innerHTML=U.quick&&!U.compact?`<span class="qbadge" title="Quick test run: ${fmt(D.nmaps)} maps per district${d.ess?`, about ${Math.round(d.ess)} effective after weighting`:""}. Chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:(d.ess?`<span class="qbadge" style="background:#eff6ff;color:#1d4ed8">${fmt(D.nmaps)} maps · about ${Math.round(d.ess)} effective after weighting</span>`:"")}
 
 /* ---------- Assembly seats */
 const seatList=()=>DI[S.dist].acs.slice().sort((a,b)=>A[a].code.localeCompare(A[b].code,undefined,{numeric:true}));
@@ -443,7 +444,7 @@ function stateHead(){const pcs=Object.values(P),one=pcs.filter(p=>p.dist.length=
     [rc.SC||rc.ST?`${rc.SC} SC · ${rc.ST} ST`:"–","Lok Sabha seats reserved",rc.SC||rc.ST?"shown map":"not in this run"],[`±${(maxdev*100).toFixed(1)}%`,"largest Lok Sabha deviation","shown map"],
     ...(s?[[`${s.fewest_shared}`,"fewest two-district seats","exact district plans"],[fmt(s.plans),"plans with that many",`${fmt(s.plans_within_tight)} within ±${Math.round(s.tight*100)}%`]]:[])];
   $("kpis").innerHTML=k.map(([v,l,x])=>`<div class="kpi"><b>${v}</b><span>${l}</span>${x?`<small>${x}</small>`:""}</div>`).join("");
-  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run; chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:""}
+  $("qb").innerHTML=U.quick&&!U.compact?`<span class="qbadge" title="Quick test run; chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:""}
 const PL=D.plans||{};
 function stateSection(){const s=PL.s;
   const pcs=Object.entries(P).map(([k,v])=>[+k,v]).sort((a,b)=>a[0]-b[0]);

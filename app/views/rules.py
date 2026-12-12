@@ -34,10 +34,13 @@ with st.container(border=True, key="card_runs"):
     ps["status"] = ps.apply(lambda r: ("Done" + (" (older settings)" if r["stale"] else "")) if r["done"]
                             else "Not yet", axis=1)
     _tint = {"Done": "background-color:#ecfdf3;color:#027a48", "Not yet": "background-color:#f2f4f7;color:#475467"}
-    st.dataframe(ps[["what", "status", "run_id", "command"]].style.map(
+    st.dataframe(ps[["what", "status"]].style.map(
                      lambda v: _tint.get(v, "background-color:#fffaeb;color:#b54708" if str(v).startswith("Done") else ""),
-                     subset=["status"]), hide_index=True, width="stretch",
-                 column_config={"what": "Step", "status": "Status", "run_id": "Latest run", "command": "Command"})
+                     subset=["status"]), hide_index=True, width="stretch", height=(len(ps) + 1) * 35 + 3,
+                 column_config={"what": "Step", "status": "Status"})
+    with st.expander("Technical details (run IDs and commands)"):
+        st.dataframe(ps[["what", "run_id", "command"]], hide_index=True, width="stretch",
+                     column_config={"what": "Step", "run_id": "Latest run", "command": "Command"})
 with st.container(border=True, key="card_rules"):
     st.markdown("**Rules and assumptions**")
     rs = rule_status_table(cfg)
@@ -98,7 +101,7 @@ with st.container(border=True, key="card_rules"):
     _rt = {"CONFIRMED": "background-color:#ecfdf3;color:#027a48", "PENDING": "background-color:#eff6ff;color:#1d4ed8",
            "ASSUMED": "background-color:#fffaeb;color:#b54708"}
     st.dataframe(rs[["rule", "value", "status"]].style.map(lambda v: _rt.get(str(v).upper(), ""), subset=["status"])
-                 .format({"status": lambda v: str(v).title()}), hide_index=True, width="stretch", height=520,
+                 .format({"status": lambda v: str(v).title()}), hide_index=True, width="stretch", height=(len(rs) + 1) * 35 + 3,
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
     st.caption("Full sources in config/config.yaml. Pending = passed but not in force; Assumed = our working "
                "assumption until the Act or Commission says otherwise.")
