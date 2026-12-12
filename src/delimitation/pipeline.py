@@ -585,7 +585,10 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         wn = pd.read_parquet(wpath, columns=["node_id", "parent_unit_id"])
         towns = pd.read_parquet(names_path, columns=["unit_id", "village_town_name"]).set_index("unit_id")
         city_of = dict(zip(wn["node_id"], wn["parent_unit_id"].map(towns["village_town_name"])))
-    run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    if "ac_2008_no" in nodes.columns:            # today's constituency of each block (from --ingest-boundaries)
+        run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    else:
+        print("current_to_new skipped: graph_nodes has no ac_2008_no (re-run --ingest-boundaries)", file=sys.stderr)
     bpath = silver / "map_node_borders.parquet"
     if bpath.exists():
         run.add_input(bpath)

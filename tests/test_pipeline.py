@@ -176,7 +176,8 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
             pop_n = per + (1 if n < extra else 0)
             rows.append({"node_id": f"{code}_{n}", "district_code": code, "total_population": pop_n,
                          "sc_population": pop_n * ((n * 7 + i) % 40) // 100, "st_population": pop_n * ((n * 3 + i) % 20) // 100,
-                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name})
+                         "mandal_2011_code": f"{i:03d}{n // 50:02d}", "district_current": r.district_name,
+                         "ac_2008_no": i + 1})
         edges += [(f"{code}_{a}", f"{code}_{b}") for a, b in G.edges]
         if i:                                                 # join to the previous district along one side
             edges += [(f"{code - 1}_{(side - 1) * side + k}", f"{code}_{k}") for k in range(side)]
