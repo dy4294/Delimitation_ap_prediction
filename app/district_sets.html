@@ -18,7 +18,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
 .kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
 .kpi b{display:block;font-size:24px;line-height:1.15}.kpi span{font-size:12px;color:#dbeafe;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
-.qbadge{display:inline-block;background:#fef0c7;color:#93370d;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;text-transform:none;letter-spacing:.02em}
+.qbadge{display:inline-block;background:#dbeafe;color:#1e3a8a;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;text-transform:none;letter-spacing:.02em}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0 10px;padding:10px 12px}
 .fld{display:flex;flex-direction:column;gap:4px}.fld>label{font-size:11.5px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.02em}
 .sel{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff;min-height:38px;font-weight:600}
@@ -34,7 +34,7 @@ button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visi
 #map path.v{stroke:#fff;stroke-width:.35;vector-effect:non-scaling-stroke}
 #map path.mb{fill:none;stroke:#101828;stroke-width:1.4;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .mlab{font:700 12px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
-#map .slab{font:800 24px system-ui,sans-serif;fill:#0a1a40;paint-order:stroke;stroke:#fff;stroke-width:5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none;opacity:.9}
+#map .slab{font:800 24px "Source Sans 3","Source Sans Pro",system-ui,sans-serif;fill:#0a1a40;paint-order:stroke;stroke:#fff;stroke-width:5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none;opacity:.9}
 #map .vlab{font:500 10px system-ui,sans-serif;fill:#344054;paint-order:stroke;stroke:#fff;stroke-width:2.5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 #map path{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke}
 #map path.hov{stroke:#101828;stroke-width:2}
@@ -63,7 +63,7 @@ aside h2{font-size:20px;margin-top:2px}
 .setcard .ln{font-size:13px;margin-top:3px;display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:start}
 .setcard .ln .sw{margin-top:3px;width:11px;height:11px}
 .setcard .ln .p{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
-.setcard .ln .p.hi{color:#b54708;font-weight:700}
+.setcard .ln .p.hi{color:#101828;font-weight:800}.setcard .ln .p.hi:before{content:'▲ ';font-size:9px;color:#1d4ed8}
 .pbar{height:5px;background:var(--line2);border-radius:3px;overflow:hidden;margin-top:8px}.pbar div{height:100%;background:var(--brand)}
 .rest{justify-content:center;background:#fcfcfd;cursor:default}
 .tw{overflow-x:auto}
@@ -110,6 +110,7 @@ body.present details.notes{display:none}
 @media(max-width:700px){#key th:nth-child(4),#key td:nth-child(4){display:none}#key td,#key th{padding-left:6px;padding-right:6px}}
 .hero{box-shadow:inset 0 -4px 0 #16a34a}
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
+@media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
 </style></head><body><div class="page">
 <header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
 <div class="toolbar card" role="toolbar" aria-label="District sets controls">
@@ -140,7 +141,7 @@ const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
-const sgn=x=>x==null?"–":(x>0?"+":"")+(x*100).toFixed(1)+"%";
+const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"")+(x*100).toFixed(1)+"%");
 const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
 const M=D.mandals,V=D.villages,DS=D.dist,SETS=D.sets;
 const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat"};
@@ -193,14 +194,14 @@ function paint(){const set=curSet(),som=set?seatOfMandal(set):{},lv=set?letterOf
     for(const e of els){e.style.display=showV?"":"none";e.style.fill=i!=null?(resMatch(set,i)?fillOf(set,i):"#f2f4f7"):"#e4e7ec";e.style.opacity=(S.focus&&S.focus!==v.m)?".3":"1"}}
   legend();labels()}
 function labels(){gT.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1),z=D.W/VB[2];const cw=svg.clientWidth,ch=svg.clientHeight,placed=[];
-  const put=(x,y,txt,cls,fs)=>{const px=(x-VB[0])/VB[2]*cw,py=(y-VB[1])/VB[3]*ch,hw=txt.length*fs*.3+3;if(px<0||py<0||px>cw||py>ch)return;
+  const put=(x,y,txt,cls,fs,pad=0)=>{const px=(x-VB[0])/VB[2]*cw,py=(y-VB[1])/VB[3]*ch,hw=txt.length*fs*.3+3+pad;if(px<0||py<0||px>cw||py>ch)return;
     if(placed.some(([a,b,w])=>Math.abs(a-px)<w+hw&&Math.abs(b-py)<fs+2))return;placed.push([px,py,hw]);
     const t=document.createElementNS(NS,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("class",cls);t.style.fontSize=(fs*k)+"px";t.style.strokeWidth=(fs*.25*k)+"px";t.textContent=txt;gT.appendChild(t)};
   const set=curSet();if(set&&!S.focus){const som=seatOfMandal(set),acc={};   // seat letter at the middle of each seat
     for(const c of dcodes()){const x=som[c],m=M[c];if(!x||x.part||m.cx==null)continue;const w=m.pop||1,o=acc[x.i]||(acc[x.i]={x:0,y:0,w:0,whole:1});o.x+=m.cx*w;o.y+=m.cy*w;o.w+=w}
     if(set.v){const lv=letterOf(set);for(const [id,k] of Object.entries(set.v)){const i=lv[k],v=V[id];if(i==null||acc[i]&&acc[i].whole||!v||v.cx==null)continue;
       const o=acc[i]||(acc[i]={x:0,y:0,w:0});o.x+=v.cx;o.y+=v.cy;o.w+=1}}
-    for(const [i,o] of Object.entries(acc))if(o.w)put(o.x/o.w,o.y/o.w,L[i],"slab",24)}
+    for(const [i,o] of Object.entries(acc))if(o.w)put(o.x/o.w,o.y/o.w,L[i],"slab",24,10)}
   for(const c of dcodes()){const m=M[c];if(m.cx!=null)put(m.cx,m.cy,`${m.no}. ${m.n}`,"mlab",12)}
   if(S.focus||z>2.2){const list=Object.entries(V).filter(([id,v])=>v.cx!=null&&(!S.focus||v.m===S.focus));
     if(S.focus||z>2.2)for(const [id,v] of list)put(v.cx,v.cy,v.n,"vlab",10)}}
@@ -240,17 +241,17 @@ function mini(set){const codes=dcodes(),b=bbox(codes,M),w=b[2]-b[0],h=b[3]-b[1],
 /* ---------- sections */
 function head(){const top=SETS[0],n=top?top.n:0;
   $("eyebrow").textContent=`Divisions · ${fmt(DS.maps)} simulated maps`;
-  $("qb").innerHTML=U.quick?`<span class="qbadge">Quick run: chances are rough</span>`:"";
+  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
   $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${n} possible way${n===1?"":"s"} to divide them`;
   $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the simulated maps produce <b>${n} different set${n===1?"":"s"}</b>. Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.${resLine(curSet())}`;
   const k=[[`${DS.seats}`,"Assembly seats"],[`${n}`,"ways to divide them (sets)"],[top?pct(top.p):"–","maps using Set 1"],[`${DS.mandals}`,"mandals"],[fmt(Object.keys(V).length),"villages / wards"]];
   $("kpis").innerHTML=k.map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("")}
 function setsSection(){const shown=SETS.slice(0,S.top),sum=SETS.reduce((a,x)=>a+(x.p||0),0),base=new Set(SETS[0]?SETS[0].seats.map(t=>t.codes):[]);
   $("sethd").textContent=`${DS.n}: the ${SETS.length} way${SETS.length===1?"":"s"} to divide its ${DS.seats} Assembly seats`;
-  $("setp").textContent=`Most common first. Each line is one seat: the mandal numbers it holds, its people and size against ${D.basis==="district"?`this district's average seat (${fmt(D.dideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`:`the state average seat (${fmt(D.ideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`}. Seats highlighted in amber differ from Set 1. A tag such as “SC · 74%” means the seat is SC-reserved on 74% of the maps with that set (SC / ST from 50%; below that it is shown as General). Click a set to show it on the map.`;
+  $("setp").textContent=`Most common first. Each line is one seat: the mandal numbers it holds, its people and size against ${D.basis==="district"?`this district's average seat (${fmt(D.dideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`:`the state average seat (${fmt(D.ideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`}. Seats marked with a blue edge differ from Set 1; ▲ = close to the size limit. A tag such as “SC · 74%” means the seat is SC-reserved on 74% of the maps with that set (SC / ST from 50%; below that it is shown as General). Click a set to show it on the map.`;
   $("sets").innerHTML=shown.map(x=>`<button class="setcard${x.o===S.set?" on":""}" data-o="${x.o}"${x.o===S.set?' aria-current="true"':""} aria-label="Set ${x.o}, ${pct(x.p)} of maps${(()=>{const n={SC:0,ST:0};ordered(x).forEach(t=>{const r=resCat(t);if(r.v>=RS.cut[0])n[r.c]++});return n.SC||n.ST?`, ${n.SC} SC and ${n.ST} ST seats`:""})()}"><div class="top"><b>Set ${x.o}</b><span class="pct">${pct(x.p)}</span></div>${mini(x)}
       <div class="meta">${x.maps} of ${fmt(DS.maps)} maps${Math.abs((x.p||0)-(x.pr||0))>.2?` · ${pct(x.pr)} unweighted`:""}</div>
-      ${ordered(x).map((s,i)=>{const diff=x.o>1&&!base.has(s.codes);return`<div class="ln${resMatch(x,i)?"":" dim"}"${diff?' style="background:#fffaeb;border-radius:6px"':""}><span class="sw" style="background:${seatCol(i)}"></span><span><b>Seat ${L[i]}</b>: ${seatTxt(s)}${resTag(s)}${diff?' <span class="muted nowrap" style="font-size:11.5px">≠ Set 1</span>':""}</span><span class="p${Math.abs(s.dev||0)>U.tol*.8?" hi":""}" title="${D.basis==="district"?`vs district average; vs state average ${sgn(s.devs)}`:"vs state average"}">${fmt(s.pop)} · ${sgn(s.dev)}</span></div>`}).join("")}
+      ${ordered(x).map((s,i)=>{const diff=x.o>1&&!base.has(s.codes);return`<div class="ln${resMatch(x,i)?"":" dim"}"${diff?' style="background:#eff6ff;box-shadow:inset 3px 0 0 #1d4ed8;border-radius:6px"':""}><span class="sw" style="background:${seatCol(i)}"></span><span><b>Seat ${L[i]}</b>: ${seatTxt(s)}${resTag(s)}${diff?' <span class="muted nowrap" style="font-size:11.5px">≠ Set 1</span>':""}</span><span class="p${Math.abs(s.dev||0)>U.tol*.8?" hi":""}" title="${D.basis==="district"?`vs district average; vs state average ${sgn(s.devs)}`:"vs state average"}">${fmt(s.pop)} · ${sgn(s.dev)}</span></div>`}).join("")}
       <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div></button>`).join("")+
     ((SETS.length>shown.length||1-sum>.005)?`<div class="morerow">${SETS.length>shown.length?`<button class="more" id="moresets">Show ${SETS.length-shown.length} more set${SETS.length-shown.length===1?"":"s"}</button>`:""}${1-sum>.005?`<span class="muted" style="font-size:12.5px">${pct(1-sum)} of maps use rarer sets that are not stored</span>`:""}</div>`:"");
   if($("moresets"))$("moresets").onclick=()=>document.querySelector('#topn button[data-v="99"]').click();

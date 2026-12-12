@@ -100,7 +100,7 @@ def status_badges(D: DashboardData, scenario: str, cfg) -> tuple[str, list[str]]
     if D.maps_from_quick_run(scenario):
         d = D.districts(scenario)
         n = int(d["maps"].max()) if len(d) and "maps" in d else None
-        badges.append(theme.badge(f"QUICK run{f' · {n} maps' if n else ''}", "warning"))
+        badges.append(theme.badge(f"Quick run{f' · {n} maps' if n else ''}", "info"))
         notes.append(f"The simulated maps come from a QUICK test run{f' ({n} maps per district)' if n else ''}: "
                      f"chains not converged, so ranges and 'x of N maps' are too narrow. Fine for trying the "
                      f"dashboard; do not draw conclusions from it.")
@@ -140,11 +140,14 @@ def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str 
     with mid:
         scenario_picker(cfg)
     with right:
-        with st.popover("Data notes", width="stretch"):
+        with st.popover("Data notes", width="content"):
             for n in notes:
                 st.markdown(f"- {n}")
             st.markdown(f"Config version `{cfg.version}` · rules: " + " · ".join(
                 f"{v} {k.lower()}" for k, v in status_counts(cfg).items()))
+            runs = D.latest(scenario)
+            if runs:
+                st.caption("Runs behind this page: " + "; ".join(f"{k}: {r.label()}" for k, r in runs.items()))
 
 
 def data_warnings(D: DashboardData, scenario: str, cfg, compact: bool = False) -> None:

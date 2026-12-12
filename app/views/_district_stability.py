@@ -11,6 +11,7 @@ from __future__ import annotations
 import streamlit as st
 
 from common import BADGE, indian, rng  # noqa: E402
+from delimitation.allocation import round_half_up  # noqa: E402
 
 
 def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
@@ -21,6 +22,13 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
         return
     d = dist[dist["district_code"] == code].iloc[0]
 
+    m_ = D.district_mandals(scenario, code)
+    kw = int(m_["p_kept_whole"].ge(0.5).sum()) if len(m_) else 0       # display count only
+    st.markdown(f'<div class="ta-stabhead"><div class="ta-eyebrow">Stability & reservation · {int(d["maps"])} simulated maps'
+                f'</div><div class="ta-card-title" style="font-size:1.25rem">{pick}: how stable are the lines?</div>'
+                f'<div class="ta-sub">{kw} of {len(m_)} mandals stay whole on most maps. Each row: how often the mandal '
+                f'is kept in one seat, how many seats it touches, and how often its main seat is reserved.</div></div>',
+                unsafe_allow_html=True)
     st.caption(f"Ranges: 5th–95th percentile across {int(d['maps'])} simulated maps. The simulator keeps mandals whole "
                f"where population allows (2008 Commission practice; whole-mandal preference "
                f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). Mandals "
@@ -28,15 +36,17 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
                f"**Divisions** tab; seats with past votes: **Seat explorer**.")
 
     # ---------------------------------------------------------------- mandals
-    st.subheader("Mandals")
-    m = D.district_mandals(scenario, code)
+    m = m_
     show = m[["mandal_name", "population", "sc_share", "st_share", "p_kept_whole", "seats_mean", "seats_p05",
               "seats_p95", "p_main_seat_sc", "p_main_seat_st"]].copy()
     for c in ("sc_share", "st_share", "p_kept_whole", "p_main_seat_sc", "p_main_seat_st"):
         show[c] = show[c] * 100
-    show["split over"] = [rng(a, b, c) for a, b, c in zip(show["seats_mean"], show["seats_p05"], show["seats_p95"])]
+    show["split over"] = [(f"{round_half_up(lo)} (every map)" if round_half_up(lo) == round_half_up(hi)
+                           and abs(a - round_half_up(lo)) < 0.05 else rng(a, lo, hi))
+                          for a, lo, hi in zip(show["seats_mean"], show["seats_p05"], show["seats_p95"])]
     pct = lambda label, help=None: st.column_config.NumberColumn(label, format="%.0f%%", help=help)  # noqa: E731
     st.dataframe(indian(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"])), hide_index=True, width="stretch",
+                 height=(len(show) + 1) * 35 + 3,
                  column_config={
                      "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population"),
                      "sc_share": pct("SC %"), "st_share": pct("ST %"),

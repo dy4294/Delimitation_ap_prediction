@@ -23,7 +23,7 @@ h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
 .kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
 .kpi b{display:block;font-size:24px;line-height:1.15;font-weight:700}
 .kpi span{font-size:12px;color:#dbeafe;text-transform:uppercase;letter-spacing:.04em;font-weight:600}.kpi small{display:block;font-size:12px;color:#93c5fd;margin-top:2px}
-.qbadge{display:inline-block;background:#fef0c7;color:#93370d;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;letter-spacing:.02em;text-transform:none}
+.qbadge{display:inline-block;background:#dbeafe;color:#1e3a8a;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;letter-spacing:.02em;text-transform:none}
 /* toolbar */
 .toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0 10px;padding:10px 12px;position:sticky;top:0;z-index:10;box-shadow:0 6px 16px -8px rgba(16,24,40,.25)}
 .fld{display:flex;flex-direction:column;gap:4px}
@@ -89,7 +89,7 @@ aside h2{font-size:20px;margin-top:2px}
 .setcard svg{width:100%;height:140px;display:block;margin:6px 0;background:#fbfcfe;border-radius:8px}
 .setcard svg path{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke}
 .setcard .ms{font-size:12px;color:var(--ink2);line-height:1.35;margin-top:4px}
-.setcard .meta{font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 10px}.setcard .meta span{white-space:nowrap}.setcard .meta .hi{color:#b54708;font-weight:700}
+.setcard .meta{font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 10px}.setcard .meta span{white-space:nowrap}.setcard .meta .hi{color:#101828;font-weight:700}
 .pbar{height:5px;background:var(--line2);border-radius:3px;overflow:hidden;margin-top:6px}.pbar div{height:100%;background:var(--brand)}
 .setcard.rest{display:flex;flex-direction:column;justify-content:center;background:#fcfcfd;cursor:default}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
@@ -142,6 +142,7 @@ body.present details.notes{display:none}
 .legend span{white-space:nowrap}
 .hero{box-shadow:inset 0 -4px 0 #16a34a}
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
+@media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
 </style></head><body>
 <div class="page"><header class="hero">
   <div class="eyebrow"><span id="eyebrow">Seat options &amp; Lok Sabha</span> <span id="qb"></span></div>
@@ -213,7 +214,7 @@ const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=(x,d=0)=>x==null?"–":(x<.005&&x>0?"<1%":(x*100).toFixed(d)+"%");
-const sgn=x=>x==null?"–":(x>0?"+":"")+(x*100).toFixed(1)+"%";
+const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"")+(x*100).toFixed(1)+"%");
 const M=D.mandals,A=D.acs,P=D.pcs,DI=Object.fromEntries(D.dists.map(d=>[d.c,d]));
 const DNFIX={"Ntr":"NTR","Y.s.r. Kadapa":"Y.S.R. Kadapa","Y.s.r.":"Y.S.R."};const dn=c=>{const v=D.dn[c]||c;return DNFIX[v]||v};
 const want=(U.district||"").toLowerCase();
@@ -359,7 +360,7 @@ function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pc
     [`${Math.round(d.kw[0])} of ${d.mandals}`,"mandals kept whole",`range ${d.kw[1]}–${d.kw[2]} across maps`],
     [`${d.sc[0].toFixed(0)} SC · ${d.st[0].toFixed(0)} ST`,"reserved Assembly seats",`SC ${d.sc[1]}–${d.sc[2]} · ST ${d.st[1]}–${d.st[2]} across maps`]];
   $("kpis").innerHTML=k.map(([v,l,s])=>`<div class="kpi"><b>${v}</b><span>${l}</span>${s?`<small>${s}</small>`:""}</div>`).join("");
-  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(D.nmaps)} maps per district${d.ess?`, about ${Math.round(d.ess)} effective after weighting`:""}. Chances are rough.">Quick run · ${fmt(D.nmaps)} maps${d.ess?` (≈${Math.round(d.ess)} effective)`:""}</span>`:(d.ess?`<span class="qbadge" style="background:#eff6ff;color:#1d4ed8">${fmt(D.nmaps)} maps · about ${Math.round(d.ess)} effective after weighting</span>`:"")}
+  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(D.nmaps)} maps per district${d.ess?`, about ${Math.round(d.ess)} effective after weighting`:""}. Chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:(d.ess?`<span class="qbadge" style="background:#eff6ff;color:#1d4ed8">${fmt(D.nmaps)} maps · about ${Math.round(d.ess)} effective after weighting</span>`:"")}
 
 /* ---------- Assembly seats */
 const seatList=()=>DI[S.dist].acs.slice().sort((a,b)=>A[a].code.localeCompare(A[b].code,undefined,{numeric:true}));
@@ -442,7 +443,7 @@ function stateHead(){const pcs=Object.values(P),one=pcs.filter(p=>p.dist.length=
     [rc.SC||rc.ST?`${rc.SC} SC · ${rc.ST} ST`:"–","Lok Sabha seats reserved",rc.SC||rc.ST?"shown map":"not in this run"],[`±${(maxdev*100).toFixed(1)}%`,"largest Lok Sabha deviation","shown map"],
     ...(s?[[`${s.fewest_shared}`,"fewest two-district seats","exact district plans"],[fmt(s.plans),"plans with that many",`${fmt(s.plans_within_tight)} within ±${Math.round(s.tight*100)}%`]]:[])];
   $("kpis").innerHTML=k.map(([v,l,x])=>`<div class="kpi"><b>${v}</b><span>${l}</span>${x?`<small>${x}</small>`:""}</div>`).join("");
-  $("qb").innerHTML=U.quick?`<span class="qbadge">Quick run: ${fmt(D.nmaps)} maps</span>`:""}
+  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run; chances are rough.">Quick run · ${fmt(D.nmaps)} maps</span>`:""}
 const PL=D.plans||{};
 function stateSection(){const s=PL.s;
   const pcs=Object.entries(P).map(([k,v])=>[+k,v]).sort((a,b)=>a[0]-b[0]);

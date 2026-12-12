@@ -158,7 +158,7 @@ if st.session_state.get("map_party") not in parties + [None]:
     st.session_state["map_party"] = None
 
 with st.container(border=True, key="card_toolbar"):
-    t = st.columns([2.0, 1.4, 3.1, 1.6, 1.2], vertical_alignment="bottom")
+    t = st.columns([1.7, 1.3, 3.9, 1.5, 1.1], vertical_alignment="bottom")
     t[0].selectbox("Find a constituency or new seat", list(find_opts), index=None, key="find",
                    format_func=lambda k: find_opts.get(k, k), on_change=on_find,
                    placeholder="e.g. Gurazala")

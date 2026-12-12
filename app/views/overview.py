@@ -24,7 +24,7 @@ page_header(D, scenario, cfg, "Andhra Pradesh after delimitation",
 h = D.headline(scenario)
 red = h["districts_red"]
 fstatus = cfg.rules["expansion_factor"].status if "expansion_factor" in cfg.rules else "ASSUMED"
-TONE = {"CONFIRMED": "success", "PENDING": "warning", "ASSUMED": "light"}
+TONE = {"CONFIRMED": "success", "PENDING": "info", "ASSUMED": "warning"}
 res = h.get("reserved") or {}
 
 
@@ -44,7 +44,7 @@ theme.stats([
 st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Act is not yet notified) and on "
            f"rounding half up {BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}. "
            f"{fmt(h['seats_ac'])} Assembly seats assume the Bill's s.8 multiple-of-Lok-Sabha proviso prevails; read with "
-           f"s.10's +50% alone it could be 262 or 263 (scenario alt_263). {src.label() if src else ''}")
+           f"s.10's +50% alone it could be 262 or 263 (scenario alt_263).")
 
 st.markdown("#### Explore")
 go = st.columns(3)
@@ -61,8 +61,7 @@ for col, page, title, text in (
         st.caption(text)
 if res:
     st.caption("Reserved seats: the same count on every map, which seats varies. Women's seats: the selection method "
-               f"is not yet known, so no seat is named. {BADGE[cfg.rules['women_share'].status]} · "
-               f"{latest['reservation'].label() if 'reservation' in latest else ''}")
+               f"is not yet known, so no seat is named. {BADGE[cfg.rules['women_share'].status]}")
 
 # ---------------------------------------------------------------- districts
 alloc = D.table("allocation", scenario)
@@ -82,5 +81,5 @@ if len(alloc):
         "feasibility": "Feasibility"})
     st.caption(f"Avg seat vs state average: how far the district's average seat is from the state average seat. "
                f"{BADGE[cfg.rules['tolerance'].status]} tolerance ±{cfg.rule('tolerance'):.0%} · "
-               f"{src.label() if src else ''}. One district in detail: **Districts**. Rules and what has been run: **Rules & runs**.")
+               f"One district in detail: **Districts**. Rules and what has been run: **Rules & runs**.")
 

@@ -85,8 +85,27 @@ header[data-testid="stHeader"] a[aria-current="page"] [data-testid="stIconMateri
   background: #ffffff !important; color: #0a1a40 !important; }
 header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { color: #dbeafe; fill: currentColor; }
 /* no sidebar: the scenario picker sits in every page header */
-section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {
-  display: none !important; }
+@media (min-width: 641px) {
+  section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {
+    display: none !important; } }
+/* phones: Streamlit moves the page menu into the sidebar, so keep its open button, styled for the navy bar */
+@media (max-width: 640px) {
+  [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button {
+    background: #ffffff !important; color: #0a1a40 !important; border-radius: 8px !important; }
+  [data-testid="stExpandSidebarButton"] *, [data-testid="stSidebarCollapsedControl"] button * { color: #0a1a40 !important; }
+  section[data-testid="stSidebar"] { background: #0a1a40; }
+  section[data-testid="stSidebar"] a, section[data-testid="stSidebar"] a span { color: #dbeafe !important; }
+  section[data-testid="stSidebar"] a[aria-current="page"], section[data-testid="stSidebar"] a[aria-current="page"] span {
+    background: #fff !important; color: #0a1a40 !important; }
+  .ta-grid { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+  .ta-icon { display: none !important; }
+  .ta-stat { padding: 12px 12px 10px !important; }
+  .ta-value { font-size: 1.25rem !important; }
+  .ta-row .ta-badge { font-size: .7rem; padding: 1px 7px; }
+  .ta-title { font-size: 1.35rem !important; }
+  [data-testid="stExpandSidebarButton"] { box-shadow: 0 0 0 2px #93c5fd; }
+  div[data-testid="stColumn"] { min-width: 100% !important; }
+}
 h1, h2, h3, h4 { color: #1d2939; letter-spacing: -0.01em; }
 
 /* cards: any st.container(border=True, key="card...") */
@@ -123,6 +142,7 @@ div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {
 /* segmented controls never overflow their column: buttons wrap to a second line instead */
 @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
 /* project components */
+.ta-stabhead { background:#fff; border:1px solid #d3e0f3; border-left:4px solid #1d4ed8; border-radius:12px; padding:14px 18px; margin:4px 0 10px; }
 .ta-eyebrow { font-size: .78rem; font-weight: 700; color: #15803d; text-transform: uppercase; letter-spacing: .06em; }
 .ta-title { font-size: 1.625rem; font-weight: 600; color: #1d2939; margin: 2px 0 2px; line-height: 1.25; }
 .ta-sub { color: #475467; font-size: .92rem; margin-bottom: 4px; max-width: 980px; }

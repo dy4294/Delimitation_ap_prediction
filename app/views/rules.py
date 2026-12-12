@@ -68,7 +68,8 @@ with st.container(border=True, key="card_rules"):
             "Khammam transfer: old districts"}
     vals = {"half_up": "Half up", "nearest_multiple_of_ls": "Nearest multiple of 38 (262.5 → 266)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
             "adults_18plus_est": "Estimated adults (18+)", "census_graph_nodes": "Census villages / towns",
-            "district_share_of_7plus": "District share of 7+ population"}
+            "district_share_of_7plus": "District share of 7+ population",
+            "state": "State average seat", "district": "District average seat"}
     pct_rules = {"tolerance", "pc_tolerance"}
     share_rules = {"women_share", "results_qa_max_share_diff", "results_qa_contested_share",
                    "results_qa_other_share_for_missing_party", "results_qa_ls_segment_max_gap"}
@@ -89,6 +90,11 @@ with st.container(border=True, key="card_rules"):
         return vals.get(s, s.replace("_", " "))
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
     rs["rule"] = rs["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))
+    _order = {"Confirmed": 0, "Pending": 1, "Assumed": 2}
+    rs = rs.sort_values("status", key=lambda c: c.map(_order).fillna(3), kind="stable")
+    _cnt = rs["status"].value_counts()
+    st.markdown(" · ".join(f":{c}-badge[{_cnt.get(k, 0)} {k.lower()}]" for k, c in
+                           (("Confirmed", "green"), ("Pending", "blue"), ("Assumed", "orange"))))
     _rt = {"CONFIRMED": "background-color:#ecfdf3;color:#027a48", "PENDING": "background-color:#eff6ff;color:#1d4ed8",
            "ASSUMED": "background-color:#fffaeb;color:#b54708"}
     st.dataframe(rs[["rule", "value", "status"]].style.map(lambda v: _rt.get(str(v).upper(), ""), subset=["status"])

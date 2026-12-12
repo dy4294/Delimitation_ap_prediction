@@ -185,6 +185,8 @@ details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:ce
 .legend span{white-space:nowrap}
 .hero{box-shadow:inset 0 -4px 0 #16a34a}
 .card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
+@media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
+@media(max-width:640px){.kpis .kpi:nth-child(n+3){display:none}.hero .sub{display:none}}
 </style></head>
 <body>
 <div id="app">
@@ -252,7 +254,7 @@ const fmt=n=>n==null?"—":Math.round(n).toLocaleString("en-IN");
 const lakh=n=>fmt(n);   // one number format everywhere (Indian grouping)
 const pct=(v,d=0)=>v==null?"—":(v>0&&v<.005&&d===0?"<1%":(100*v).toFixed(d)+"%");
 const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+"s")}`;
-const sgn=(v,d=1)=>v==null?"—":(v>0?"+":"")+(100*v).toFixed(d)+"%";
+const sgn=(v,d=1)=>v==null?"—":(Math.abs(100*v)<.5*Math.pow(10,-d)?(0).toFixed(d)+"%":(v>0?"+":"")+(100*v).toFixed(d)+"%");
 const YRS=D.years, ELN={A:"Assembly",L:"Lok Sabha"};
 const S={view:"pc",dist:"",pc:0,ac:"",set:0,rf:"",colour:U.mode,year:YRS[YRS.length-1],party:U.party,el:(D.els[0]==="Lok Sabha"?"L":"A"),hl:null};
 const PC={};D.pcs.forEach(p=>PC[p.no]=p);
@@ -646,7 +648,7 @@ function detailDist(){const d=DI[S.dist];
   return `<div class="section"><div class="hd"><div><h3>Lok Sabha segments in ${esc(d.full)} and their Assembly seats (shown map)</h3><p>Each Assembly seat with its mandals on the shown map ("part" = a split mandal, divided by whole villages or wards as in the 2008 Delimitation Order). Click a seat for every possible set of mandals.</p></div></div>${cards}</div>`}
 function detailState(){
   const rows=D.pcs.map(p=>{const cs=Object.entries(D.mandals).filter(([c,m])=>m.pc===p.no).map(([c])=>({c,part:false}));const cv=combined(cs,null);
-    return `<tr class="r" data-pc="${p.no}" tabindex="0"><td class="n">${p.no}</td><td><b>${esc(p.n)}</b></td><td><span class="tag ${p.res}" style="margin:0">${p.res==="GEN"?"General":p.res}</span></td><td class="n">${fmt(p.pop)}</td><td class="n" style="color:${Math.abs(p.dev)>U.pctol?"var(--bad)":""}">${sgn(p.dev)}</td><td class="n">${pct(p.sc,1)}</td><td class="n">${pct(p.st,1)}</td><td class="wrap" style="min-width:180px">${p.dist.map(d=>`${esc(d[0])} (${d[1]})`).join(" + ")}${(p.flags||[]).map(f=>` <span class="tag" style="background:#f2f4f7;color:#344054;border:1px dashed #98a2b3;margin:0">⚑ ${esc(f[1])}</span>`).join("")}</td><td class="n">${p.same?`${p.same[0]}/${p.same[1]}`:"—"}</td>${cv.map(x=>`<td class="n">${x.v==null?"—":`<span class="cell" style="background:${shareCol(x.v)};color:${textOn(shareCol(x.v))}">${pct(x.v)}</span>`}</td>`).join("")}</tr>`}).join("");
+    return `<tr class="r" data-pc="${p.no}" tabindex="0" role="button" aria-label="Lok Sabha ${p.no} ${esc(p.n)}"${S.pc===p.no?' aria-current="true"':""}><td class="n">${p.no}</td><td><b>${esc(p.n)}</b></td><td><span class="tag ${p.res}" style="margin:0">${p.res==="GEN"?"General":p.res}</span></td><td class="n">${fmt(p.pop)}</td><td class="n" style="color:${Math.abs(p.dev)>U.pctol?"var(--bad)":""}">${sgn(p.dev)}</td><td class="n">${pct(p.sc,1)}</td><td class="n">${pct(p.st,1)}</td><td class="wrap" style="min-width:180px">${p.dist.map(d=>`${esc(d[0])} (${d[1]})`).join(" + ")}${(p.flags||[]).map(f=>` <span class="tag" style="background:#f2f4f7;color:#344054;border:1px dashed #98a2b3;margin:0">⚑ ${esc(f[1])}</span>`).join("")}</td><td class="n">${p.same?`${p.same[0]}/${p.same[1]}`:"—"}</td>${cv.map(x=>`<td class="n">${x.v==null?"—":`<span class="cell" style="background:${shareCol(x.v)};color:${textOn(shareCol(x.v))}">${pct(x.v)}</span>`}</td>`).join("")}</tr>`}).join("");
   const dev=[[-1,-.05],[-.05,0],[0,.05],[.05,1]].map(([a,b])=>D.pcs.filter(p=>p.dev>=a&&p.dev<b).length);
   const hi=D.pcs.filter(p=>p.same&&p.same[0]/p.same[1]>=.9).length;
   return `<div class="section"><div class="hd"><div><h3>At a glance</h3></div></div><div class="strip">
