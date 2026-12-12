@@ -119,7 +119,12 @@ def build(scenario: str, token: str, dc: str, basis: str = "state") -> dict:  # 
     for store in (mandals, villages):
         for m in store.values():
             m.pop("a", None)
-    order = sorted(mandals, key=lambda c: (round(mandals[c].get("cy", 0) / 60), mandals[c].get("cx", 0)))
+    for c in sorted(here - set(mandals)):         # e.g. transferred villages with no outline in the boundary data
+        mandals[c] = {"n": mname.get(c, c), "pop": int(mpop.get(c, 0) or 0), "kw": _f(kept.get(c), 3), "parts": [],
+                      "bb": None, "noshape": 1}
+    order = sorted((c for c in mandals if "cy" in mandals[c]),
+                   key=lambda c: (round(mandals[c]["cy"] / 60), mandals[c]["cx"]))
+    order += sorted(c for c in mandals if "cy" not in mandals[c])
     for i, c in enumerate(order, start=1):
         mandals[c]["no"] = i
 
