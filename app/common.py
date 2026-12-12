@@ -40,6 +40,13 @@ def config():
 def data_or_stop() -> DashboardData:
     if not DB_PATH.exists():
         st.error(f"No data yet: `{DB_PATH}` not found.")
+        hosted = ROOT / "deploy" / DB_FILENAME
+        head = (ROOT / ".git" / "HEAD")
+        branch = head.read_text().strip().rsplit("/", 1)[-1] if head.is_file() else "unknown"
+        st.caption(f"Also looked for the hosted copy `{hosted}`: {'found' if hosted.exists() else 'not found'}. "
+                   f"Code branch: `{branch}`. Folders here: "
+                   f"{', '.join(sorted(p.name for p in ROOT.iterdir() if not p.name.startswith('.')))}. "
+                   "On Streamlit Cloud the app must run from the `deploy` branch (it holds deploy/delimitation.duckdb).")
         st.markdown("Run a stage first, for example:\n\n```bash\ndelim --stage allocation --scenario base --sample\n```")
         st.stop()
     D = _data(str(DB_PATH), DB_PATH.stat().st_mtime)
