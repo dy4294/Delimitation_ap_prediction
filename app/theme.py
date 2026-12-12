@@ -149,8 +149,8 @@ div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p {
 /* segmented controls never overflow their column: buttons wrap to a second line instead */
 @media (min-width: 901px) { div[data-testid="stButtonGroup"] > div { flex-wrap: wrap !important; row-gap: 4px; overflow-x: visible !important; } }
 /* scrolling side panels: a soft fade shows there is more below */
-div.st-key-card_panel { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+div.st-key-card_panel::after { content: ""; position: sticky; bottom: -1px; display: block; height: 26px;
+  margin-top: -26px; background: linear-gradient(rgba(255,255,255,0), #fff); pointer-events: none; }
 /* compact page header: eyebrow and status pills on one line, level with the scenario picker */
 .ta-compact { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding-bottom: 10px; }
 /* project components */

@@ -30,9 +30,10 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
                 f'is kept in one seat, how many seats it touches, and how often its main seat is reserved.</div></div>',
                 unsafe_allow_html=True)
     st.caption(f"Seats it touches: mean (5th–95th percentile across {int(d['maps'])} simulated maps). The simulator keeps mandals whole "
-               f"where population allows (2008 Commission practice; whole-mandal preference: "
-               f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else ''}). Mandals "
-               f"bigger than one seat, or cities, are split by necessity. Which mandals go together, as whole divisions: the "
+               f"where population allows (2008 Commission practice). Mandals "
+               f"bigger than one seat, or cities, are split by necessity. Whole-mandal preference: "
+               f"{BADGE[cfg.rules['mandal_surcharge'].status] if 'mandal_surcharge' in cfg.rules else '—'} "
+               f"Which mandals go together, as whole divisions: the "
                f"**Divisions** tab; seats with past votes: **Seat explorer**.")
 
     # ---------------------------------------------------------------- mandals
@@ -45,15 +46,25 @@ def render(D, cfg, scenario: str, code: str, pick: str) -> None:  # noqa: C901
                            and abs(a - round_half_up(lo)) < 0.05 else rng(a, lo, hi))
                           for a, lo, hi in zip(show["seats_mean"], show["seats_p05"], show["seats_p95"])]
     pct = lambda label, help=None: st.column_config.NumberColumn(label, format="%.0f%%", help=help)  # noqa: E731
-    st.dataframe(indian(show.drop(columns=["seats_mean", "seats_p05", "seats_p95"])), hide_index=True, width="stretch",
+    bar = lambda label, help=None: st.column_config.ProgressColumn(label, format="%.0f%%", min_value=0,  # noqa: E731
+                                                                   max_value=100, help=help)
+    cols = ["mandal_name", "population", "p_kept_whole", "split over", "sc_share", "st_share",
+            "p_main_seat_sc", "p_main_seat_st"]
+    never = [c for c, w in (("p_main_seat_sc", "SC"), ("p_main_seat_st", "ST")) if not show[c].fillna(0).gt(0).any()]
+    cols = [c for c in cols if c not in never]              # display only: a column of 0% says nothing
+    st.dataframe(indian(show[cols]), hide_index=True, width="stretch",
                  height=(len(show) + 1) * 35 + 3,
                  column_config={
                      "mandal_name": "Mandal", "population": st.column_config.NumberColumn("Population"),
                      "sc_share": pct("SC %"), "st_share": pct("ST %"),
-                     "p_kept_whole": pct("Kept whole", "Share of maps where the whole mandal is in one seat"),
-                     "split over": st.column_config.TextColumn("Seats it touches", help="Mean (5th–95th percentile)"),
-                     "p_main_seat_sc": pct("Main seat SC", "Share of maps where its main seat is reserved SC"),
-                     "p_main_seat_st": pct("Main seat ST", "Share of maps where its main seat is reserved ST")})
+                     "p_kept_whole": bar("Kept whole", "Share of maps where the whole mandal is in one seat"),
+                     "split over": st.column_config.TextColumn("Seats it touches",
+                                                               help="Typical number (range on 9 in 10 maps)"),
+                     "p_main_seat_sc": bar("Main seat SC", "Share of maps where its main seat is reserved SC"),
+                     "p_main_seat_st": bar("Main seat ST", "Share of maps where its main seat is reserved ST")})
+    if never:
+        st.caption(" · ".join(f"No mandal's main seat is reserved {'SC' if c.endswith('sc') else 'ST'} on any map."
+                              for c in never))
 
     # ---------------------------------------------------------------- one map
     maps = D.map_numbers(scenario)
