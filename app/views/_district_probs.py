@@ -23,7 +23,7 @@ import theme  # noqa: E402
 from common import html_frame, scenario_basis  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
-                                    seat_place_names)
+                                    seat_place_names, RES_SCALE)
 
 SHORT: dict = {}
 
@@ -257,7 +257,7 @@ def render(D, cfg, scenario: str, district_name: str) -> None:
              f"{D.has('district_pc_patterns')}")
     data = build(D, cfg, scenario, token)
     ui = {"quick": bool(D.maps_from_quick_run(scenario)), "scenario": scenario,
-          "basis": scenario_basis(cfg, scenario), "lockdist": True, "compact": True,
+          "basis": scenario_basis(cfg, scenario), "lockdist": True, "compact": True, "res": RES_SCALE,
           "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
           "pctol": float(cfg.rules["pc_tolerance"].value) if "pc_tolerance" in cfg.rules else 0.10,
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,

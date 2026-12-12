@@ -26,6 +26,7 @@ from common import (config, data_or_stop, label_odds, page_header, pct_table, re
                     scenario_sidebar, shared_district)
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
+                                    RES_SCALE, res_shade,
                                     seat_labels, view_for)
 
 theme.inject()
@@ -367,18 +368,16 @@ elif mode == "New seats":
     def fill(r):
         return seat_rgb.get(r.seat_id, rgb(NODATA))
 elif mode == "Reserved seats":
-    RESCOL = {"SC": ["#f5a3d4", "#e04fa8", "#c11574"], "ST": ["#86e3b0", "#2fb873", "#067647"]}
-
     def fill(r):
         if r.seat_id not in seat_by_id.index:
             return rgb(NODATA)
         row = seat_by_id.loc[r.seat_id]
         cat = row.get("category")
         if cat not in ("SC", "ST"):
-            return rgb("#eef0f3")
+            return rgb(RES_SCALE["GEN"])
         k, n = row.get("maps_sc" if cat == "SC" else "maps_st"), row.get("maps_total")
         f = float(k) / float(n) if k is not None and n and not pd.isna(k) and not pd.isna(n) else 1.0
-        return rgb(RESCOL[cat][0 if f < 0.5 else (1 if f < 0.8 else 2)])
+        return rgb(res_shade(cat, f))
 elif mode == "Vote share":
     def fill(r):
         st_ = vote_state(r.mandal_code)
@@ -624,10 +623,11 @@ elif mode == "Times first":
               "".join(theme.chip(c, w) for c, w in zip(CPAL, FREQ_WORDS)) +
               theme.chip(NODATA, f"under {MIN_YEARS} elections / no data"))
 elif mode == "Reserved seats":
-    legend = ("<b>Reserved Assembly seats on the shown map</b> (darker = the same area is reserved on more of the "
-              f"{n_maps} simulated maps)" + theme.chip("#c11574", "SC, 80%+ of maps") + theme.chip("#e04fa8", "SC, 50–80%")
-              + theme.chip("#f5a3d4", "SC, under 50%") + theme.chip("#067647", "ST, 80%+") + theme.chip("#2fb873", "ST, 50–80%")
-              + theme.chip("#86e3b0", "ST, under 50%") + theme.chip("#eef0f3", "General"))
+    _R = RES_SCALE
+    legend = ("<b>Reserved seats (SC / ST) on the shown map</b> (darker = this seat is reserved on more of the "
+              f"{n_maps} simulated maps)" + "".join(
+                  theme.chip(_R[c][i], f"{c} · {w}") for c in ("SC", "ST")
+                  for i, w in ((2, "80%+ of maps"), (1, "50–80%"), (0, "under 50%"))) + theme.chip(_R["GEN"], "General"))
 else:
     legend = "<b>New seats</b> (one colour per seat)"
 if mode not in SEAT_MODES and not show_odds and any(est.get(m) for m in mand["mandal_code"]):
@@ -903,7 +903,10 @@ with right:
         else:
             st.markdown(f"<div class='ta-eyebrow'>{'District' if code else 'State'}</div>"
                         f"<div class='ta-card-title'>{pick}</div>", unsafe_allow_html=True)
-            st.markdown(theme.kv_html([("New assembly seats", f"{len(seats)}"), ("Mandals", f"{len(mand)}")]),
+            st.markdown(theme.kv_html([("New assembly seats", f"{len(seats)}")] + (
+                [("Reserved on the shown map", f"{int((seats['category'] == 'SC').sum())} SC · "
+                  f"{int((seats['category'] == 'ST').sum())} ST")] if "category" in seats else [])
+                + [("Mandals", f"{len(mand)}")]),
                         unsafe_allow_html=True)
             if not code and len(ctn):
                 gain = sorted(((SHORT.get(n, n), int((all_seats["ac_id"].str.rsplit("-", n=1).str[0] == c).sum()),

@@ -20,6 +20,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:     # the tab modules l
 
 import theme  # noqa: E402
 from common import config, data_or_stop, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402
+from delimitation.allocation import round_half_up  # noqa: E402
 
 import _district_probs  # noqa: E402
 import _district_sets  # noqa: E402
@@ -59,15 +60,30 @@ d = dist[dist["district_code"] == code].iloc[0]
 alloc = D.table("allocation", scenario)
 arow = alloc[alloc["district_code"] == code] if len(alloc) and "district_code" in alloc else alloc.iloc[0:0]
 dev = float(arow["district_deviation"].iloc[0]) if len(arow) and "district_deviation" in arow else None
+
+
+def _n(v) -> str:
+    """A mean as people read it: whole numbers stay whole, otherwise one decimal (no banker's rounding)."""
+    v = float(v)
+    return str(int(round_half_up(v))) if abs(v - round_half_up(v)) < 0.05 else f"{v:.1f}"
+
+
+def _rng(*parts) -> str:
+    """5th-95th percentile ranges, e.g. 'SC 1–2 · ST 0–1 across maps', or 'the same on every map'."""
+    rs = [(lab, _n(lo), _n(hi)) for lab, lo, hi in parts]
+    if all(lo == hi for _, lo, hi in rs):
+        return "the same on every map"
+    return " · ".join(f"{lab}{lo}–{hi}" for lab, lo, hi in rs) + " across maps"
+
+
 theme.stats([
     {"label": "People (2011)", "value": f"{int(d['population']):,}", "icon": "people", "note": full},
     {"label": "Assembly seats", "value": int(d["seats"]), "icon": "seats",
      "note": (f"average seat {dev:+.1%} vs the state's · " if dev is not None else "") + f"{int(d['mandals'])} mandals"},
-    {"label": "Mandals kept in one seat", "value": f"{d['kept_whole_mean']:.0f} of {int(d['mandals'])}",
-     "icon": "district", "note": f"range {d['kept_whole_p05']:.0f}–{d['kept_whole_p95']:.0f} across maps"},
-    {"label": "Reserved Assembly seats", "value": f"{d['sc_seats_mean']:.0f} SC · {d['st_seats_mean']:.0f} ST",
-     "icon": "shield", "note": f"SC {d['sc_seats_p05']:.0f}–{d['sc_seats_p95']:.0f} · "
-                               f"ST {d['st_seats_p05']:.0f}–{d['st_seats_p95']:.0f} across maps"},
+    {"label": "Mandals kept in one seat", "value": f"{_n(d['kept_whole_mean'])} of {int(d['mandals'])}",
+     "icon": "district", "note": _rng(("range ", d["kept_whole_p05"], d["kept_whole_p95"]))},
+    {"label": "Reserved Assembly seats", "value": f"{_n(d['sc_seats_mean'])} SC · {_n(d['st_seats_mean'])} ST",
+     "icon": "shield", "note": _rng(("SC ", d["sc_seats_p05"], d["sc_seats_p95"]), ("ST ", d["st_seats_p05"], d["st_seats_p95"]))},
 ])
 
 t_div, t_opts, t_stab = st.tabs(["Divisions", "Seat options & Lok Sabha", "Stability & reservation"])

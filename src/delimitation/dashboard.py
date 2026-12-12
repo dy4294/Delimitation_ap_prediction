@@ -390,6 +390,23 @@ SEAT_PALETTE = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948"
                 "#9c755f", "#86bcb6", "#d37295", "#a0cbe8", "#8cd17d", "#f1ce63", "#bab0ac", "#499894"]
 
 
+# One reservation colour scale for every view (display only). Purple / orange stay apart for colour-blind
+# readers; shades are bins of "share of maps on which the seat is reserved": under 50%, 50-80%, 80%+.
+# A seat counts as SC / ST in a set only when it is reserved on at least half of that set's maps (RES_CUT[0]).
+RES_SCALE = {"SC": ["#e9d7fe", "#b692f6", "#6941c6"], "ST": ["#fddcab", "#f38744", "#b54708"], "GEN": "#eef0f3",
+             "cut": [0.5, 0.8], "pill": {"SC": ["#f4ebff", "#6941c6"], "ST": ["#fef6ee", "#b54708"],
+                                         "GEN": ["#f2f4f7", "#475467"]}}
+
+
+def res_shade(cat: str, share: float | None) -> str:
+    """Fill colour for a seat reserved `cat` on `share` of the maps (0-1); General grey otherwise."""
+    if cat not in ("SC", "ST"):
+        return RES_SCALE["GEN"]
+    f = 1.0 if share is None else float(share)
+    lo, hi = RES_SCALE["cut"]
+    return RES_SCALE[cat][0 if f < lo else (1 if f < hi else 2)]
+
+
 def seat_colour(seat_ids: list[str]) -> dict:
     """Stable categorical colour per seat id (RGB list)."""
     return {s: list(_hex(SEAT_PALETTE[i % len(SEAT_PALETTE)])) for i, s in enumerate(sorted(set(seat_ids)))}
