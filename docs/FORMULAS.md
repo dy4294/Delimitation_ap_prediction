@@ -22,6 +22,7 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 | F14 | Which MLAs are hit? | `shared ÷ (old + new − shared)` | 1 = same seat, 0 = new seat; flag < 0.5 or reservation flip | 1.5/(2+1.9−1.5) = 0.63 | `effects.overlap_score` |
 | F16 | Does a reference plan agree with the model? | rules on both; `shared people ÷ ref seat people`; weighted share of maps drawing the same mandal set | Lay two maps over each other and count who lands in the same seat | Mangalagiri-1: 3 of 3 mandals shared, same set on 53% of maps | `benchmark.compare_plan` (stage `benchmark`) |
 | F17 | How can a district's seats be formed? | share of maps with each mandal set per seat (guideline-weighted); share of statewide maps with each Lok Sabha shape and neighbour | Count how often each shape turns up in thousands of legal maps | Nellore: 1 whole Lok Sabha seat on 85% of maps; shares one with Tirupati on all maps | `mandals.seat_combos`, `district_probs.district_patterns` (stage `mandals`) |
+| F18 | Fewest two-district Lok Sabha seats? | exact count over districts: each PC = 7 ACs from ≤ 2 neighbouring districts | List every way to pair districts' leftover Assembly seats, keep those with the fewest pairs | 19 shared seats; 1,008 plans; 420 within ±5%; 4 pairings in every plan | `pc_plans.summarise` (stage `mandals`) |
 | F15 | Population today? | `P0 × (1 + g)^years` | Compound interest for people | 20L at 1% × 16y ≈ 23.5L | `projection.project` |
 
 ## Seed map (T3.1) in plain words
@@ -180,3 +181,18 @@ sets with each other rather than reading any one number as a forecast. Lok Sabha
 statewide map (pc.py), so their shares describe that procedure. Known limits being worked on: convergence checks
 shown on the dashboard, matching seats across maps by people overlap instead of a core village, and vote figures
 with placement uncertainty (2024 Assembly mandal figures are constituency totals spread by adults).
+
+
+## Exact district-level Lok Sabha plans (F18, 2026-12-12) in plain words
+
+The shared reference plan grouped AP's districts into Lok Sabha seats by hand: every seat is 7 whole Assembly seats
+from at most 2 districts, with as few two-district seats as possible. `pc_plans` does the same exhaustively. A
+district with n Assembly seats fills whole seats of 7 and gives its other seats (its leftover, or leftover + 7, rule
+`plan_extra`) to seats shared with touching districts. A dynamic programme over the districts in breadth-first order
+finds the fewest shared seats, counts every plan that reaches it, and lists them (rule `plan_limit`). Balance uses
+district-average Assembly seats (a seat of 4 from A and 3 from B holds 4 x avg(A) + 3 x avg(B) people); plans are
+counted within ±10% (rule `tolerance`) and ±5% (rule `plan_tight`). On the reference plan's district counts it
+reproduces its figures exactly: 19 two-district seats, 1,008 plans, 420 within ±5%, and four pairings in every plan
+(Anakapalli + Kakinada, Chittoor + Tirupati, East + West Godavari, Eluru + Krishna). The page also shows each
+district's options across the plans and the best-balanced plan, next to how our simulated maps group the same
+districts (they keep 2008 cores and allow 3 districts, so they share more seats).

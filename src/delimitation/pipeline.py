@@ -578,6 +578,29 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
         run.write_table("district_pc_partners", dp["partners"].assign(scenario_id=sid))
         run.write_table("district_pc_counts", dp["counts"].assign(scenario_id=sid))
 
+        # F18 district-level Lok Sabha plans: fewest two-district seats, every plan reaching it, balance, pairings
+        if epath.exists():
+            from .pc_plans import district_adjacency, summarise
+            lgd = lambda c: str(c) if str(c).startswith("LGD-") else f"LGD-{c}"  # noqa: E731
+            nd = nodes[["node_id", "district_code"]].assign(district_code=nodes["district_code"].map(lgd))
+            adj = district_adjacency(nd, pd.read_parquet(epath, columns=["node_a", "node_b"]))
+            m0 = cat_full[cat_full["map_no"] == cat_full["map_no"].min()]
+            acs_d = m0.groupby("district_code").size().astype(int).to_dict()
+            pop_d = nodes.assign(dc=nodes["district_code"].map(lgd)).groupby("dc")["total_population"].sum().to_dict()
+            size = max(1, len(m0) // max(1, m0["pc_no"].nunique()))
+            plan = summarise({k: v for k, v in acs_d.items()}, {k: float(pop_d.get(k, 0)) for k in acs_d}, adj, size,
+                             int(cfg.rule("plan_limit")), float(scenario.get("tolerance", cfg.rule("tolerance"))),
+                             float(cfg.rule("plan_tight")), bool(cfg.rule("plan_extra")))
+            per_map = cat_full.groupby(["map_no", "pc_no"])["district_code"].nunique()
+            shared = (per_map > 1).groupby("map_no").sum()
+            within2 = (per_map <= 2).groupby("map_no").all()
+            plan["summary"] = plan["summary"].assign(
+                ens_shared_mean=float(shared.mean()), ens_shared_p05=float(shared.quantile(0.05)),
+                ens_shared_p95=float(shared.quantile(0.95)), ens_maps=int(shared.size),
+                ens_maps_max2=float(within2.mean()), size=size)
+            for k_, v_ in plan.items():
+                run.write_table(f"pc_plans_{k_}", v_.assign(scenario_id=sid))
+
 
 def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
     """F16: compare every ingested reference plan (`--ingest-plan`) with this model (see benchmark.py).

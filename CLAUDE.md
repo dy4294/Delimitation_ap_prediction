@@ -13,7 +13,7 @@ A predictive, interactive dashboard for the post-2026 delimitation of **Andhra P
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F17 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F18 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -43,7 +43,7 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ```
 app/                      Streamlit dashboard (phase 6)
 config/config.yaml        all rules and parameters (versioned)
-docs/FORMULAS.md          F1–F17 in plain language
+docs/FORMULAS.md          F1–F18 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
 data/bronze|silver|gold   data lake layers (not committed)
 src/delimitation/
@@ -57,6 +57,7 @@ src/delimitation/
   projection.py           F15    population projection
   benchmark.py            F16    reference plan vs model (ingest + comparison)
   district_probs.py       F17    Lok Sabha shapes and neighbours per district (District probabilities page)
+  pc_plans.py             F18    exact district-level Lok Sabha plans (fewest two-district seats)
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)

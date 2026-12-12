@@ -226,9 +226,33 @@ def build(scenario: str, token: str) -> dict:  # noqa: C901
                       "ct": [[int(x.k), _f(x.p, 4)] for x in c_[c_["kind"] == "touching"].sort_values("k").itertuples()]})
     dists.sort(key=lambda d: d["n"])
     n_maps = int(dist_["maps"].max()) if "maps" in dist_ else 0
+    # ---- F18 exact district-level Lok Sabha plans (fewest two-district seats)
+    plans = {}
+    if D.has("pc_plans_summary"):
+        ps_ = D.table("pc_plans_summary", scenario)
+        if len(ps_) and pd.notna(ps_.iloc[0].get("fewest_shared")):
+            r0 = ps_.iloc[0]
+            g = lambda k, nd=4: _f(r0.get(k), nd)  # noqa: E731
+            plans["s"] = {k: g(k) for k in ("fewest_shared", "plans", "pcs", "one_district_pcs", "plans_within_tol",
+                                             "plans_within_tight", "best_max_dev", "tol", "tight", "ens_shared_mean",
+                                             "ens_shared_p05", "ens_shared_p95", "ens_maps", "ens_maps_max2",
+                                             "district_pairs_in_every_plan", "size")}
+            plans["s"]["capped"] = bool(r0.get("capped", False))
+            dp_ = D.table("pc_plans_district_pairs", scenario) if D.has("pc_plans_district_pairs") else pd.DataFrame()
+            plans["dp"] = [[x.d1, x.d2, _f(x.p, 4), int(x.plans)] for x in dp_.itertuples()]
+            pp_ = D.table("pc_plans_pairs", scenario) if D.has("pc_plans_pairs") else pd.DataFrame()
+            plans["pp"] = [[x.d1, int(x.a1), x.d2, int(x.a2), _f(x.p, 4)] for x in pp_.itertuples()]
+            do_ = D.table("pc_plans_district", scenario) if D.has("pc_plans_district") else pd.DataFrame()
+            plans["do"] = {}
+            for x in do_.sort_values("p", ascending=False).itertuples():
+                sh = [[int(t.split(":", 1)[0]), t.split(":", 1)[1]] for t in str(x.shared or "").split(";") if ":" in t]
+                plans["do"].setdefault(x.district_code, []).append([int(x.whole), sh, _f(x.p, 4), int(x.plans)])
+            bp_ = D.table("pc_plans_best", scenario) if D.has("pc_plans_best") else pd.DataFrame()
+            plans["best"] = [[int(x.pc), x.d1, int(x.a1), (x.d2 if isinstance(x.d2, str) else None), int(x.a2),
+                              _f(x.population, 0), _f(x.deviation, 4)] for x in bp_.itertuples()]
     return {"W": W, "H": H, "mandals": mandals, "acb": acb, "pcb": pcb, "db": db, "acs": acs, "pcs": pcs,
             "dists": dists, "dn": dshort, "idealac": int(ideal_ac), "idealpc": int(ideal_pc), "nac": len(seats_),
-            "npc": n_pc, "nmaps": n_maps}
+            "npc": n_pc, "nmaps": n_maps, "plans": plans}
 
 
 runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
