@@ -45,6 +45,9 @@ st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Ac
            f"rounding half up ({BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}). "
            f"{fmt(h['seats_ac'])} Assembly seats assume the Bill's s.8 multiple-of-Lok-Sabha proviso prevails; read with "
            f"s.10's +50% alone it could be 262 or 263 (scenario alt_263).")
+if res:
+    st.caption("Reserved seats: the same count on every map, which seats varies. Women's seats: the selection method "
+               f"is not yet known, so no seat is named. {BADGE[cfg.rules['women_share'].status]}")
 
 st.markdown("#### Explore")
 go = st.columns(3)
@@ -59,9 +62,6 @@ for col, page, title, text in (
     with col.container(border=True, key=f"card_go_{title[:4].lower()}"):
         st.page_link(page, label=title, icon=":material/arrow_forward:")
         st.caption(text)
-if res:
-    st.caption("Reserved seats: the same count on every map, which seats varies. Women's seats: the selection method "
-               f"is not yet known, so no seat is named. {BADGE[cfg.rules['women_share'].status]}")
 
 # ---------------------------------------------------------------- districts
 alloc = D.table("allocation", scenario)

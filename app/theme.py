@@ -85,6 +85,8 @@ header[data-testid="stHeader"] a[aria-current="page"] [data-testid="stIconMateri
   background: #ffffff !important; color: #0a1a40 !important; }
 header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { color: #dbeafe; fill: currentColor; }
 /* no sidebar: the scenario picker sits in every page header */
+div.st-key-card_toolbar [data-testid="stPopoverButton"] { min-height: 40px; justify-content: space-between;
+  font-weight: 400; border-color: #d0d5dd; }
 @media (min-width: 641px) {
   section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {
     display: none !important; } }
@@ -93,6 +95,11 @@ header[data-testid="stHeader"] button, header[data-testid="stHeader"] svg { colo
   [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button {
     background: #ffffff !important; color: #0a1a40 !important; border-radius: 8px !important; }
   [data-testid="stExpandSidebarButton"] *, [data-testid="stSidebarCollapsedControl"] button * { color: #0a1a40 !important; }
+  [data-testid="stExpandSidebarButton"]::after { content: "Menu"; margin-left: 4px; font-weight: 600; font-size: 14px;
+    color: #0a1a40; }
+  [data-testid="stExpandSidebarButton"] { width: auto !important; padding: 0 10px !important; }
+  div.st-key-card_map::before { content: "Pinch or tap − to see the whole state"; display: block; font-size: 12px;
+    color: #475467; margin-bottom: 4px; }
   section[data-testid="stSidebar"] { background: #0a1a40; }
   section[data-testid="stSidebar"] a, section[data-testid="stSidebar"] a span { color: #dbeafe !important; }
   section[data-testid="stSidebar"] a[aria-current="page"], section[data-testid="stSidebar"] a[aria-current="page"] span {
