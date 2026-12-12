@@ -28,7 +28,7 @@ from common import (config, data_or_stop, indian, label_odds, page_header, pct_t
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
                                     RES_SCALE, res_shade,
-                                    seat_labels, view_for)
+                                    seat_labels, seat_place_names, view_for)
 
 theme.inject()
 STATE = "Whole state"
@@ -77,6 +77,27 @@ years_by_el = {e: sorted({y for y, x in elections if x == e}) for e in ("Assembl
 all_seats = D.table("predicted_seats", scenario)
 seat_by_id = all_seats.set_index("ac_id")
 labels = label_odds(seat_labels(all_seats, dnames), all_seats)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _seat_places(scenario: str, token: str) -> dict:
+    """The same place names as Seat explorer and Seat options ('Tenali North'); labels only."""
+    seats_ = D.table("predicted_seats", scenario)
+    nodes_ = D.silver_rows("graph_nodes")
+    nseat_ = D.table("predicted_node_seat", scenario) if D.has("predicted_node_seat") else pd.DataFrame()
+    if not (len(nodes_) and len(nseat_) and {"x", "y"} <= set(nodes_.columns) and "anchor" in seats_):
+        return {}
+    mand_ = D.table("mandal_seats", scenario)
+    mn_ = {c: str(n).split(" H/O")[0].split(" H/o")[0].title() for c, n in zip(mand_["mandal_code"], mand_["mandal_name"])}
+    return seat_place_names(seats_, nodes_, nseat_, mn_)
+
+
+_runs = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
+_places = _seat_places(scenario, f"{_runs}|{cfg.version}|{len(all_seats)}|"
+                                 f"{int(all_seats['map_no'].iloc[0]) if 'map_no' in all_seats else ''}")
+if _places:     # "Tenali North · Guntur 5 (SC, 18/20 maps)": place name first, code kept, as in Seat explorer
+    labels = {k: (f"{_places[k].replace(' (', ', ').rstrip(')')} · {v}" if _places.get(k) else v)
+              for k, v in labels.items()}
 ac_name = D.ac_names()
 all_lines = D.seat_lines(scenario, None)
 seat_rgb = seat_colour_graph(list(all_seats["ac_id"]),
@@ -186,7 +207,7 @@ with st.container(border=True, key="card_toolbar"):
         st.session_state["map_year"] = max(yrs)
     year = st.session_state["map_year"] if mode == "Vote share" else None
     short = {"Lok Sabha": "LS", "Assembly": "Assembly"}.get(election, election)
-    t[4].markdown('<div style="font-size:14px;color:#31333f;margin-bottom:6px">Election</div>', unsafe_allow_html=True)
+    t[4].markdown('<div style="font-size:14px;color:#1d2939;margin-bottom:6px">Election</div>', unsafe_allow_html=True)
     with t[4].popover(f"{short} · {year or '2014–24'}", width="stretch", disabled=mode in SEAT_MODES,
                       help="Election and year"):
         election = st.segmented_control("Election", ["Lok Sabha", "Assembly"], key="map_election",
