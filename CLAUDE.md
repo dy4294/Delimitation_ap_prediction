@@ -61,6 +61,7 @@ src/delimitation/
   district_probs.py       F17    Lok Sabha shapes and neighbours per district (Districts page, "Seat options & Lok Sabha" tab)
   pc_plans.py             F18    exact district-level Lok Sabha plans (fewest two-district seats)
   urban.py                F20    urban / rural mix of the seats (Census 2011 towns), ranges across maps
+  combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)
@@ -94,6 +95,7 @@ delim --map-shapes                                     # simplified village / ma
 delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage urban --scenario base                    # F20 urban / rural mix of the seats (needs mandals; minutes)
+delim --stage combos --scenario base                   # seat combinations per mandal, their estimated votes + present constituencies (needs mandals; seconds)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
 delim --ingest-plan path/to/mapdata.json --plan-name "Name"   # a reference plan drawn elsewhere -> bronze + silver (F16)
 delim --stage benchmark --scenario base                # compare every ingested plan with the latest run (Benchmark page)

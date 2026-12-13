@@ -35,6 +35,12 @@ def test_divisions_script_parses(tmp_path):
     "function voteTable(",            # mandal panel: vote share by year
     "function shareShort(",           # vote % under each mandal name
     "constituency total, no booth results yet",   # 2024 (no booth data) flagged, never passed off as mandal-level
+    "function mandalCombos(",          # requirement #4: a mandal's seat combinations
+    "Weighted share of maps",          # combinations shown as a table, one row each
+    "function yrCell(",                # estimated first place + lead per year
+    "function comboDetail(",           # requirement #6: estimated votes + present constituencies and their results
+    "function pastLine(",              # whole-seat past votes on every set seat
+    "no election was held on these lines",    # estimates are labelled as estimates
 ])
 def test_divisions_features_present(hook):
     assert hook in HTML.read_text(encoding="utf-8")

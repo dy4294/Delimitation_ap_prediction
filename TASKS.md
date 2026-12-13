@@ -62,6 +62,8 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T6.10 Urban / rural mix of the seats (F20): `urban` stage (urban_seats, urban_mix), Overview section and Map panel line — Owner: Developer — Dep: T6.2 — **Built 2026-12-12**. Tick after `delim --stage urban --scenario base` runs on real data
 - [x] T6.11 District abstract on Overview (seats, sets covering 90% of maps, all sets, combinations, population, avg per seat, SC / ST seats with ranges, CSV download) — 2026-12-13
 - [x] T6.12 Requirement #3 map look (four seat colours, striped split mandals, mandal dots; Map page too) + Divisions 'Past results' colouring (party majorities, seat borders, vote % on the map, in the Mandal key and in the mandal panel) — 2026-12-13
+- [ ] T6.13 Requirements #4/#5/#6 + whole-seat past results: `combos` stage (mandal_combos, combo_votes, combo_ac_overlap), Divisions mandal panel and seat lines, Map layer switches — built 2026-12-13, owner review pending
+- [ ] T1.10 Fix Tadepalle town (census unit 802975, 64,149 people) placed near Sattenapalle in graph_nodes (wrong 2008 constituency, wrong neighbours); re-run boundaries + map steps — found 2026-12-13
 - [ ] T6.4 Event log: analyst-maintained `data/silver/events.csv` (date, source link, event, status) shown as the tracker — Owner: Analyst
 - [ ] T6.5 Every number shows scenario + config version + CONFIRMED/ASSUMED badge — Owner: Developer
 
