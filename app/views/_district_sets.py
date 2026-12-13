@@ -152,9 +152,54 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
     dist = {"c": dc, "n": SHORT.get(row.district_name, row.district_name), "full": row.district_name,
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
+    cmb = combos_for(D, scenario, dc)
     return {"W": W, "H": H, "mandals": mandals, "villages": villages, "sets": sets, "dist": dist, "ideal": int(ideal),
-            "madj": [list(p) for p in madj],
+            "madj": [list(p) for p in madj], "cmb": cmb,
             "dideal": int(round(dideal)), "basis": basis}
+
+
+def combos_for(D, scenario: str, dc: str) -> dict:
+    """Seat combinations of one district (combos stage), compact for the page: each combination's frequency and
+    people, each mandal's combinations (most frequent first), estimated Assembly votes per combination, the present
+    constituencies it overlaps and their actual results (silver.results_totals). Display only; {} if not run."""
+    if not D.has("mandal_combos"):
+        return {}
+    mc = D.rows("mandal_combos", scenario, district_code=dc)
+    if mc.empty:
+        return {}
+    c_info, m_list = {}, {}
+    for r in mc.itertuples(index=False):
+        c_info.setdefault(r.codes, {"p": _f(r.p, 4), "ps": _f(r.p_sop, 4), "n": int(r.n_sets), "maps": int(r.maps),
+                                    "pop": _f(r.population, 0), "lo": _f(r.pop_min, 0), "hi": _f(r.pop_max, 0)})
+        m_list.setdefault(str(r.mandal_code).zfill(5), []).append(r.codes)
+    votes: dict = {}
+    if D.has("combo_votes"):
+        cv = D.rows("combo_votes", scenario, district_code=dc, election="Assembly")
+        for r in cv.itertuples(index=False):
+            v = votes.setdefault(r.codes, {}).setdefault(str(int(r.year)), {"m": _f(r.margin, 4), "s": []})
+            v["s"].append([r.party, _f(r.share, 4), _f(r.share_p05, 4), _f(r.share_p95, 4),
+                           None if pd.isna(r.rank) else int(r.rank)])
+    over, acs = {}, {}
+    if D.has("combo_ac_overlap"):
+        ov = D.rows("combo_ac_overlap", scenario, district_code=dc)
+        for r in ov.itertuples(index=False):
+            over.setdefault(r.codes, []).append([int(r.ac_2008_no), _f(r.share, 3)])
+        nos = sorted({int(x) for x in ov["ac_2008_no"] if int(x) > 0})
+        if nos and "silver.results_totals" in D.tables:
+            ph = ",".join("?" * len(nos))
+            rt = D._q(f"SELECT * FROM silver.results_totals WHERE election = 'Assembly' AND ac_no IN ({ph})", tuple(nos))
+            parties = [c for c in ("YSRCP", "TDP", "JSP", "BJP", "INC") if c in rt.columns]
+            for r in rt.itertuples(index=False):
+                vv = float(r.valid_votes or 0)
+                if vv <= 0:
+                    continue
+                sh = {p: round(float(getattr(r, p) or 0) / vv, 4) for p in parties if (getattr(r, p) or 0) > 0}
+                order = sorted(sh.items(), key=lambda kv: -kv[1])
+                a_ = acs.setdefault(str(int(r.ac_no)), {"n": str(r.constituency).split(" ", 1)[-1]
+                                                        if str(r.constituency)[:1].isdigit() else str(r.constituency), "r": {}})
+                a_["r"][str(int(r.year))] = {"v": int(vv), "s": sh, "w": order[0][0] if order else None,
+                                             "m": round(order[0][1] - (order[1][1] if len(order) > 1 else 0), 4) if order else None}
+    return {"c": c_info, "m": m_list, "v": votes, "o": over, "a": acs}
 
 
 def past_results(D, cfg, scenario: str, dc: str) -> dict:

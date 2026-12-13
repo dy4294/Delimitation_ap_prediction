@@ -786,9 +786,71 @@ def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None
     run.write_table("urban_mix", mix.assign(scenario_id=sid))
 
 
+def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """Seat combinations (requirements #4, #6): mandal_combos (each mandal's combinations: share of maps, sets,
+    people), combo_votes (estimated past votes per combination, mean / 5th / 95th percentile over its maps, who came
+    first and by how much) and combo_ac_overlap (present constituencies each combination overlaps). Reads the latest
+    mandals run (ac_mandals, map_sop_weights), its ensemble assignment, silver graph_nodes and mandal_votes.
+    No new simulation."""
+    from . import combos as C
+    from . import mandals as M
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if mrun is None:
+        raise FileNotFoundError(f"Needs a successful mandals run for '{scenario['id']}'.")
+    mdir = run.data_dir / "gold" / "runs" / mrun["run_id"]
+    ens = [i["path"] for i in mrun["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if ens and not Path(ens[0]).exists():          # recorded on another machine / path: same run folder under data_dir
+        alt = run.data_dir / "gold" / "runs" / Path(ens[0]).parent.name / Path(ens[0]).name
+        ens = [str(alt)] if alt.exists() else ens
+    need = [mdir / "ac_mandals.parquet", silver / "graph_nodes.parquet"]
+    missing = [str(p_) for p_ in need if not p_.exists()] + ([] if ens else ["ensemble_assignment (in the mandals run inputs)"])
+    if missing:
+        raise FileNotFoundError(f"Missing: {missing}")
+    for p_ in need + [ens[0]]:
+        run.add_input(p_)
+    am = pd.read_parquet(mdir / "ac_mandals.parquet")
+    am["mandal_code"] = am["mandal_code"].astype(str).str.zfill(5)
+    wpath = mdir / "map_sop_weights.parquet"
+    weights = pd.read_parquet(wpath) if wpath.exists() else None
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    keep_share = float(cfg.rule("combo_min_share")) if "combo_min_share" in cfg.rules else 0.0
+    groups = C.seat_groups(am, share)
+    keep = C.keep_combos(groups, keep_share)
+    sid = scenario["id"]
+    run.write_table("mandal_combos", C.mandal_combos(groups, weights, keep_share).assign(scenario_id=sid))
+    nodes = pd.read_parquet(silver / "graph_nodes.parquet")
+    assign = pd.read_parquet(ens[0], columns=["map_no", "district_code", "node_id", "seat"])
+    assign["node_id"] = assign["node_id"].astype(str)
+    nodes["node_id"] = nodes["node_id"].astype(str)
+    run.write_table("combo_ac_overlap", C.combo_ac_overlap(groups, assign, nodes, keep).assign(scenario_id=sid))
+
+    mv_path = silver / "mandal_votes.parquet"
+    if mv_path.exists():                       # same guards and sharing as the mandals stage (predicted_seat_votes)
+        run.add_input(mv_path)
+        mv = pd.read_parquet(mv_path)
+        mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        if "election" not in mv.columns:
+            mv["election"] = "Assembly"
+        parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+        vq = cfg.raw.get("vote_quality", {})
+        blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
+        together = cfg.raw.get("alliance_contested_together", {})
+        adults = am.groupby(["map_no", "mandal_code"])["adults"].sum().groupby("mandal_code").mean()
+        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)))
+        cols = parties + ["OTHER_PARTIES"] + list(blocs)
+        sv = M.seat_votes(am, mv, [c for c in cols if c != "OTHER_PARTIES"], float(vq.get("min_seat_coverage", 0.0)),
+                          float(vq.get("min_contested_share", 0.0)))
+        if "OTHER_PARTIES" in sv and "share_OTHER_PARTIES" not in sv:
+            sv["share_OTHER_PARTIES"] = sv["OTHER_PARTIES"] / sv["valid_votes"].where(sv["valid_votes"] > 0)
+        run.write_table("combo_votes", C.combo_votes(groups, sv, cols, keep, blocs).assign(scenario_id=sid))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
           "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
-          "urban": stage_urban, "benchmark": stage_benchmark}
+          "urban": stage_urban, "combos": stage_combos, "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner

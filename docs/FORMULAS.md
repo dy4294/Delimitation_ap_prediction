@@ -268,3 +268,25 @@ Written by the `urban` stage (needs a mandals run; no new simulation):
   (mean across maps). The scope's urban share of people is the same on every map.
 
 Plain maps are counted equally here (no guideline weighting), like the other "middle 90% of maps" ranges.
+
+## Seat combinations (2026-12-13) in plain words
+
+A **combination** is the set of mandals that makes up one Assembly seat on a simulated map, written like
+`05053;05054;05055*` (`*` = only part of that mandal). A mandal counts if at least `set_member_share` (10%) of its
+people are in the seat, or it gives that share of the seat's people: the same rule as the Districts sets.
+
+The `combos` stage (after `mandals`; no new simulation) writes three tables, keeping only combinations on at least
+`combo_min_share` (1%, ASSUMED) of a district's maps:
+
+- `mandal_combos`: for every mandal, each combination it is in, on what share of the district's maps (plain and
+  weighted by the guidelines), in how many different whole-district sets, and the combination's people
+  (mean, smallest, largest over those maps).
+- `combo_votes`: estimated past votes of each combination. On every map the seat's votes are built as for the Map
+  page (each mandal's booth votes shared over its pieces by adults; mandal-years with too few votes dropped; a seat
+  share only when 80% of its adults are covered). Over the maps with that combination: mean, 5th and 95th
+  percentile per party, who came first on the mean shares and by how much. **Estimates, not results**: no election
+  was held on these lines. 2024 Assembly is built from constituency totals until booth results are imported.
+- `combo_ac_overlap`: share of the combination's people in each present (2008) constituency, averaged over its maps.
+
+Example: Thullur + Tadepalle + part of Mangalagiri is a seat on 56% of Guntur's maps (51% weighted), in 6 sets,
+about 1,85,000 people; estimated 2024 votes TDP 62.4%, YSRCP 35.5% (TDP first by 26.9 points).

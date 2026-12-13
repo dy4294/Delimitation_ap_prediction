@@ -244,6 +244,17 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     assert st_["urban_share"].iloc[0] == pytest.approx(units.loc[units.rural_urban == "Urban", "total_population"].sum()
                                                        / units["total_population"].sum())
 
+    # seat combinations (requirements #4, #6): every mandal in its combinations, votes, present constituencies
+    folder = run_stage("combos", "base", sample=False, data_dir=tmp_path, config_path=small)
+    mc = pd.read_parquet(folder / "mandal_combos.parquet")
+    assert mc["p"].between(0, 1).all() and (mc.groupby(["district_code", "mandal_code"])["p"].sum() >= 0.9).all()
+    assert (mc["pop_min"] <= mc["population"] + 0.5).all() and (mc["population"] <= mc["pop_max"] + 0.5).all()
+    ov = pd.read_parquet(folder / "combo_ac_overlap.parquet")
+    assert ov.groupby(["district_code", "codes"])["share"].sum().between(0.95, 1.0001).all()
+    cv = pd.read_parquet(folder / "combo_votes.parquet")
+    assert len(cv) and cv["share"].dropna().between(0, 1).all() and (cv["share_p05"] <= cv["share_p95"] + 1e-9).all()
+    assert set(cv["codes"]) <= set(mc["codes"])
+
     # F16 benchmark: a "reference plan" that is exactly our shown map must agree with it completely
     shown = am.merge(ps[["map_no", "ac_id"]], on=["map_no", "ac_id"])
     dname = dict(zip(dp["district_code"], dp["district_name"]))

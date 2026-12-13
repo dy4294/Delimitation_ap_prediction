@@ -490,6 +490,11 @@ def centre(pts) -> list:
 
 # ---------------------------------------------------------------- layers
 # no font_family on TextLayers: any custom font makes Streamlit 1.68's deck.gl draw empty label boxes
+# requirement #5: map layers the reader can switch on and off (state read here, the switches sit above the map)
+LAYER_OPTS = ["New seat borders", "Today's constituencies", "Mandal borders", "Mandal names", "Mandal dots",
+              "District borders"]
+LAYER_DEFAULT = ["New seat borders", "Mandal borders", "Mandal names", "Mandal dots", "District borders"]
+LAY = set(st.session_state.get("map_layers", LAYER_DEFAULT) or [])
 layers = []
 if code and len(ms):                    # mandal fill underneath: covers places without a village outline
     base = ms.copy()
@@ -509,12 +514,12 @@ if est and any(est.values()) and mode not in SEAT_MODES:
                             get_fill_color=rgb(DOT) + [170], get_radius=1,
                             radius_min_pixels=1.6 if code else 2.2, radius_max_pixels=3, pickable=False))
 if code:
-    if len(ms):
+    if len(ms) and "Mandal borders" in LAY:
         layers.append(pdk.Layer("PathLayer", id="mandals", data=ms[["polygon"]], get_path="polygon",
                                 get_color=[102, 112, 133, 150], width_min_pixels=0.7))
     lines = all_lines[((all_lines["district_code"] == code) | (all_lines["district_b"] == code)) &
                       (all_lines["seat_b"] != "")] if len(all_lines) else all_lines    # black lines: between seats
-    if len(lines):
+    if len(lines) and "New seat borders" in LAY:
         lines = lines.assign(p=lines["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="seat_lines", data=lines[["p"]], get_path="p",
                                 get_color=[16, 24, 40, 210], width_min_pixels=2))
@@ -549,7 +554,7 @@ if code:
         boxes.append((cx, cy + dy, hw, hh))
         offs.append((sid, dy))
     off = dict(offs)
-    if st.session_state.get("mandal_names", True) and len(ms):
+    if ("Mandal names" in LAY or "Mandal dots" in LAY) and len(ms):
         big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
@@ -561,22 +566,23 @@ if code:
                 boxes.append((cx, cy, hw, hh))
             keep_rows.append(ok)
         ml = ml[keep_rows]
-        if LOOK_AFTER:      # a dot at every mandal's centre, its name just below
+        if LOOK_AFTER and "Mandal dots" in LAY:      # a dot at every mandal's centre, its name just below
             layers.append(pdk.Layer("ScatterplotLayer", id="mandal_dots",
                                     data=pd.DataFrame({"p": big["polygon"].map(centre)}), get_position="p",
                                     get_fill_color=[10, 26, 64, 255], get_line_color=[255, 255, 255, 255], stroked=True,
                                     line_width_min_pixels=1.2, get_radius=1, radius_min_pixels=3.5, radius_max_pixels=5,
                                     pickable=False))
-        layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
-                                get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
-                                get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
-                                background_padding=[2, 1, 2, 1]))
+        if "Mandal names" in LAY:
+            layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
+                                    get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
+                                    get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
+                                    background_padding=[2, 1, 2, 1]))
     lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index], "o": [[0, off.get(s, 0)] for s in sv.index]})
     layers.append(pdk.Layer("TextLayer", id="seat_labels", data=lab, get_position="p", get_text="t", get_size=14,
                             get_color=[16, 24, 40, 255], font_weight=700, background=True, get_pixel_offset="o",
                             get_background_color=[255, 255, 255, 235], background_padding=[4, 2, 4, 2]))
 else:
-    if len(all_lines):
+    if len(all_lines) and "District borders" in LAY:
         borders = all_lines[all_lines["district_code"] != all_lines["district_b"]]
         borders = borders.assign(p=borders["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="district_lines", data=borders[["p"]], get_path="p",
@@ -611,6 +617,22 @@ else:
                                 get_position="p", get_text="t", get_size=10, get_color=[29, 41, 57, 255],
                                 font_weight=600, background=True, get_pixel_offset="o",
                                 get_background_color=[255, 255, 255, 235], background_padding=[3, 1, 3, 1]))
+if "Today's constituencies" in LAY:                 # all 2008 constituencies in view, thin purple outlines + names
+    _cur = D.current_acs(scenario, code) if code else pd.DataFrame()
+    _nos = (sorted({int(a) for a in _cur["ac_2008"].astype(str) if a.isdigit()}) if len(_cur) and "ac_2008" in _cur
+            else list(range(1, 176)))
+    _acs = D.map_acs(_nos)
+    if len(_acs):
+        _acs = _acs.assign(path=_acs["ring"].map(json.loads))
+        layers.append(pdk.Layer("PathLayer", id="ac2008_all", data=_acs[["path"]], get_path="path",
+                                get_color=[105, 65, 198, 200], width_min_pixels=1.6))
+        if "ac_name" in _acs and code:            # names only in a district (175 names statewide would pile up)
+            _lab = _acs.groupby("ac_2008_no").agg(path=("path", lambda s: [p for r in s for p in r]),
+                                                  n=("ac_name", "first")).reset_index()
+            _lab = pd.DataFrame({"p": _lab["path"].map(centre), "t": _lab["n"].astype(str).str.title()})
+            layers.append(pdk.Layer("TextLayer", id="ac2008_names", data=_lab, get_position="p", get_text="t",
+                                    get_size=10, get_color=[83, 56, 158, 255], font_weight=600, background=True,
+                                    get_background_color=[255, 255, 255, 200], background_padding=[2, 1, 2, 1]))
 if combo_set and len(ms):                          # another possible set: thin dark outline of its mandals
     cs = ms[ms["mandal_code"].isin(combo_set)]
     layers.append(pdk.Layer("PathLayer", id="combo_outline", data=cs[["polygon"]], get_path="polygon",
@@ -841,6 +863,8 @@ main = st.container(key="mainrow")
 left, right = main.columns([3.2, 1.1], gap="small")
 with left:
     with st.container(border=True, key="card_map"):
+        st.pills("Layers", LAYER_OPTS, selection_mode="multi", default=LAYER_DEFAULT, key="map_layers",
+                 help="Switch map layers on or off. Rivers and hills need a map file not loaded yet.")
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
         if foot:
             st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)
@@ -1000,8 +1024,6 @@ with right:
                   st.markdown("<div class='ta-label' style='margin-top:10px'>Seats on the shown map (reservation · "
                               "people; 'res.' = maps where a general seat's area is reserved)</div>" +
                               theme.kv_html(rows_), unsafe_allow_html=True)
-        if code:
-            st.toggle("Mandal names on the map", value=True, key="mandal_names")
         # distribution of the scope, matching the colour mode, weighted by people
         if len(scope_rec) and mode not in SEAT_MODES:
             pop = scope_rec["mandal_code"].map(mpop).fillna(0)

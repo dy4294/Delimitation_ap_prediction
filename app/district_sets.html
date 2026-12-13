@@ -33,6 +33,10 @@ button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visi
 #map.drag{cursor:grabbing}
 #map path.v{stroke:#fff;stroke-width:.35;vector-effect:non-scaling-stroke}
 #map path.mb{fill:none;stroke:#101828;stroke-width:1.4;vector-effect:non-scaling-stroke;pointer-events:none}
+.ctab td,.ctab th{vertical-align:top;font-size:12px}.ctab tr.crow{cursor:pointer}.ctab tr.crow:hover td{background:#eef4fc}.ctab tr.crow.open td{background:#e3edf9}.ctab .car{display:inline-block;transition:transform .15s;color:var(--mut)}.ctab tr.open .car{transform:rotate(90deg)}.ctab tr.cdet td{background:#f7f9fc;padding:6px 8px 10px}.pl{font-size:12px;margin-top:3px;color:var(--ink)}.cmbs h3{font-size:13px;margin:12px 0 6px}
+details.cmb{border:1px solid #e4e7ec;border-radius:8px;padding:6px 8px;margin:6px 0;background:#fff}details.cmb>summary{cursor:pointer;font-size:12.5px;list-style:revert}
+details.cmb.in{border:0;padding:0;margin:2px 0 0;background:none}.cp{display:inline-block;min-width:38px;font-weight:800;color:#1d4ed8}
+.ovl{font-size:12px;margin-top:6px}
 table.vt{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}table.vt caption{text-align:left;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#475467;padding-bottom:4px}
 table.vt th,table.vt td{padding:3px 6px;border-bottom:1px solid #eaecf0;text-align:left}table.vt .num{text-align:right;font-variant-numeric:tabular-nums}
 table.vt td.top{font-weight:800}table.vt tr.me td:first-child{font-weight:700;box-shadow:inset 3px 0 0 #1d4ed8}
@@ -161,6 +165,38 @@ const voteFill=c=>{const r=(VK[S.party]||{})[c];return r==null?(VO.nodata||"#d0d
 const pShares=c=>(((VO.shares||{})[c]||{})[S.party])||null;
 const pct0=v=>v==null?"–":Math.round(v*100)+"";
 function shareShort(c){const v=pShares(c);if(!v)return"";const est=VO.est||[],ys=VO.years||[];return v.map((x,j)=>pct0(x)+(est.includes(ys[j])&&x!=null?"*":"")).join(" · ")}
+/* ---------- seat combinations (combos stage): estimated past votes, present constituencies, actual results */
+const CB=D.cmb||{},PORDER=["YSRCP","TDP","JSP","BJP","INC","NDA","OTHER_PARTIES"];
+const pn=p=>p==="OTHER_PARTIES"?"Others":((VO.names||{})[p]||p),pc=v=>v==null?"–":(v*100).toFixed(1)+"%";
+const yrs=()=>{const y=new Set();for(const v of Object.values(CB.v||{}))for(const k of Object.keys(v))y.add(k);return[...y].sort()};
+const estMark=y=>(VO.est||[]).includes(+y)?"*":"";
+function pastLine(codes){const v=(CB.v||{})[codes];if(!v)return"";const me=S.party||"YSRCP";
+  const parts=yrs().map(y=>{const r=v[y];if(!r)return`${y}${estMark(y)} –`;const w=r.s.find(x=>x[4]===1);const mine=r.s.find(x=>x[0]===me);
+    const short=p=>(VO.blocs||[]).includes(p)?p:pn(p),lead=r.m!=null&&r.m<0.001?"level":`+${(r.m*100).toFixed(1)}`;
+    return`${y}${estMark(y)} ${w?`<b>${esc(short(w[0]))}</b> ${lead}`:"–"}${mine&&w&&w[0]!==me?` <span class="muted">(${esc(short(me))} ${pc(mine[1])})</span>`:""}`});
+  return`<div class="pl" title="Estimated from booth results placed on these mandals; no election was held on these lines. NDA = the alliance in years it fought together (2014 TDP + BJP, 2024 TDP + JSP + BJP).">Past votes (est.): ${parts.join(" · ")}</div>`}
+function comboDetail(codes){const v=(CB.v||{})[codes]||{},ys=yrs(),o=(CB.o||{})[codes]||[];let h="";
+  if(ys.length){const ps=PORDER.filter(p=>ys.some(y=>v[y]&&v[y].s.some(x=>x[0]===p&&x[1]!=null)));
+    h+=`<table class="vt"><caption>Estimated votes in this combination (Assembly)</caption><thead><tr><th>Party</th>${ys.map(y=>`<th class="num">${y}${estMark(y)}</th>`).join("")}</tr></thead><tbody>`
+      +ps.map(p=>`<tr${p===S.party?' class="me"':""}><td>${esc(pn(p))}</td>${ys.map(y=>{const x=v[y]&&v[y].s.find(z=>z[0]===p);if(!x||x[1]==null)return'<td class="num muted">–</td>';
+        return`<td class="num${x[4]===1?" top":""}" title="${x[2]!=null?`middle 90% of maps: ${pc(x[2])}–${pc(x[3])}`:""}">${pc(x[1])}</td>`}).join("")}</tr>`).join("")
+      +`</tbody></table>`}
+  if(o.length){h+=`<div class="ovl"><b>Present constituencies (2008) in it:</b> ${o.map(([n,sh])=>`${n>0?esc(((CB.a||{})[n]||{}).n||("No. "+n)):"city wards (no number)"} ${Math.round(sh*100)}%`).join(" · ")}</div>`;
+    const rows=o.filter(([n])=>n>0&&(CB.a||{})[n]).map(([n])=>{const a=CB.a[n];return`<tr><td>${esc(a.n)}</td>${ys.map(y=>{const r=a.r[y];return r?`<td>${esc(pn(r.w))} +${(r.m*100).toFixed(1)}<span class="muted"> · ${(r.v/100000).toFixed(2)} L</span></td>`:'<td class="muted">–</td>'}).join("")}</tr>`});
+    if(rows.length)h+=`<table class="vt"><caption>Actual results of those constituencies (winner, margin, valid votes)</caption><thead><tr><th>Constituency</th>${ys.map(y=>`<th>${y}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`}
+  return h+`<p class="muted" style="font-size:11.5px;margin:4px 0 0">Estimates: each mandal's booth votes shared over its pieces by adults, averaged over the maps with this combination. A dash = too few booth results for that year.${(VO.est||[]).length?` *${VO.est.join(", ")}: built from constituency totals (no booth results yet).`:""} Candidate names are not in the data yet.</p>`}
+function yrCell(codes,y){const r=((CB.v||{})[codes]||{})[y];if(!r)return'<td class="muted">–</td>';const me=S.party||"YSRCP";
+  const w=r.s.find(x=>x[4]===1),mine=r.s.find(x=>x[0]===me);if(!w)return'<td class="muted">–</td>';
+  const short=p=>(VO.blocs||[]).includes(p)?p:pn(p);
+  if(r.m!=null&&r.m<0.001){const sec=r.s.filter(x=>x[0]!==w[0]&&x[4]===2)[0];return`<td>level <span class="muted">(${esc(short(w[0]))} = ${esc(short(sec?sec[0]:me))} ${pc(w[1])})</span></td>`}
+  return`<td><b>${esc(short(w[0]))}</b> +${(r.m*100).toFixed(1)}${mine&&w[0]!==me?` <span class="muted">(${esc(short(me))} ${pc(mine[1])})</span>`:""}</td>`}
+function mandalCombos(c){const list=((CB.m||{})[c]||[]);if(!list.length)return"";const ys=yrs(),sh=list.slice(0,12);
+  const rows=sh.map((k,j)=>{const i=(CB.c||{})[k]||{},cs=codesOf(k),me=cs.find(x=>x.c===c);
+    const others=cs.filter(x=>x.c!==c).map(x=>`${esc(M[x.c]?M[x.c].n:x.c)}${x.part?" (part)":""}`).join(" + ");
+    const name=`<b>${esc(M[c].n)}${me&&me.part?" (part)":""}</b>${others?" + "+others:" on its own"}`;
+    return`<tr class="crow" data-j="${j}" title="Click to see estimated votes, present constituencies and their actual results"><td><span class="car">▸</span> ${name}</td><td class="num"><b>${pct(i.ps)}</b><br><span class="muted">${i.maps} maps · ${i.n} set${i.n===1?"":"s"} · ${fmt(i.pop)} people</span></td>${ys.map(y=>yrCell(k,y)).join("")}</tr><tr class="cdet" data-j="${j}" hidden><td colspan="${2+ys.length}">${comboDetail(k)}</td></tr>`}).join("");
+  return`<div class="cmbs"><h3>Seat combinations with this mandal <span class="muted">(${list.length})</span></h3><p class="muted" style="font-size:12px;margin:0 0 6px">Each row is one group of mandals that forms a seat on the simulated maps, most common first. Est. = estimated first place and lead on those lines (no election was held on them); in brackets, ${esc(pn(S.party||"YSRCP"))}'s share when it was not first. Click a row for details.</p>
+  <table class="vt ctab"><thead><tr><th>Combination</th><th class="num">Weighted share of maps</th>${ys.map(y=>`<th>Est. ${y}${estMark(y)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${list.length>12?`<p class="muted">${list.length-12} rarer combinations not shown.</p>`:""}</div>`}
 function voteTable(c){const sh=(VO.shares||{})[c],ys=VO.years||[];if(!sh||!ys.length)return"";
   const ps=(VO.order||[]).filter(p=>sh[p]&&sh[p].some(v=>v!=null)&&p!=="NDA"),nm=p=>(VO.names||{})[p]||(p==="OTHER_PARTIES"?"Others":p);
   const cell=v=>v==null?'<td class="num muted" title="Not on the ballot, or too few usable votes">–</td>':`<td class="num">${(v*100).toFixed(1)}%</td>`;
@@ -337,12 +373,14 @@ function panel(){const set=curSet(),el=$("panel");
         const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);if(!ks.length)return m.noshape?`This mandal (${fmt(m.pop)} people) has no outline in the boundary data, so it is not drawn. In Set ${set.o} it is in <b>Seat ${som[S.focus]?L[som[S.focus].i]:"–"}</b>.`:"No village outlines for this mandal.";
         if(ks.length===1)return`In Set ${set.o} all ${vs.length} villages are in <b>Seat ${L[ks[0]]}</b>.`;
         return`In Set ${set.o} villages fall in ${ks.map(k=>`<b>Seat ${L[k]}</b> (${cnt[k]})`).join(", ")}, on the highest-weighted map with this set. A few small villages in another seat usually sit on the mandal edge.`})()}</div>
+      ${mandalCombos(S.focus)}
+      <h3 style="font-size:13px;margin:14px 0 4px">Villages / wards <span class="muted">(${vs.length}, coloured by seat in Set ${set.o})</span></h3>
       <div style="font-size:13px;columns:2;column-gap:14px">${vs.map(([id,v])=>{const k=set.v?set.v[id]:undefined,i=k!=null?lv[k]:(som[S.focus]?som[S.focus].i:null);return`<div style="break-inside:avoid;margin:2px 0"><span class="sw" style="display:inline-block;width:9px;height:9px;vertical-align:0;margin-right:5px;background:${i!=null?fillOf(set,i):"#e4e7ec"}"></span>${esc(v.n)}</div>`}).join("")}</div>
       <p style="margin-top:10px"><button class="sel" id="pback" style="cursor:pointer">⤢ Back to the whole district</button></p>`;
-    $("pback").onclick=whole;return}
+    $("pback").onclick=whole;el.querySelectorAll("tr.crow").forEach(r=>r.onclick=()=>{const d=el.querySelector(`tr.cdet[data-j="${r.dataset.j}"]`);d.hidden=!d.hidden;r.classList.toggle("open",!d.hidden)});return}
   el.innerHTML=`<div class="eye">${esc(DS.n)} · Set ${set.o}</div><h2>${pct(set.p)} <span style="font-size:15px;font-weight:600;color:var(--mut)">weighted share</span></h2><p class="muted" style="margin:2px 0 0">${set.maps} of ${fmt(DS.maps)} maps (unweighted) divide ${esc(DS.n)} exactly this way; the weighted share favours maps that keep mandals whole, compact and balanced.</p>
-    ${ordered(set).map((s,i)=>{const cs=codesOf(s.codes);return`<div class="seatline${resMatch(set,i)?"":" dim"}"><span class="sw" style="background:${seatFill(set,i)}"></span><div><b>Seat ${L[i]}</b>${resTag(s)} · ${fmt(s.pop)} people (${sgn(s.dev)})<small>${cs.map(x=>`${no(x.c)??"?"}. ${esc(M[x.c]?M[x.c].n:x.c)}${x.part?" (part)":""}`).join(" · ")}</small></div></div>`}).join("")}
-    <div class="insight">${SETS.length>1?`Set 1 is the most common division; ${SETS.length-1} other${SETS.length>2?"s are":" is"} possible. Click a mandal on the map to see its villages.`:`Every simulated map divides ${esc(DS.n)} the same way. Click a mandal on the map to see its villages.`}</div>`}
+    ${ordered(set).map((s,i)=>{const cs=codesOf(s.codes);return`<div class="seatline${resMatch(set,i)?"":" dim"}"><span class="sw" style="background:${seatFill(set,i)}"></span><div><b>Seat ${L[i]}</b>${resTag(s)} · ${fmt(s.pop)} people (${sgn(s.dev)})<small>${cs.map(x=>`${no(x.c)??"?"}. ${esc(M[x.c]?M[x.c].n:x.c)}${x.part?" (part)":""}`).join(" · ")}</small>${(CB.v||{})[s.codes]?`<details class="cmb in"><summary>${pastLine(s.codes)}</summary>${comboDetail(s.codes)}</details>`:""}</div></div>`}).join("")}
+    <div class="insight">${SETS.length>1?`Set 1 is the most common division; ${SETS.length-1} other${SETS.length>2?"s are":" is"} possible. Click a mandal on the map to see its seat combinations and villages.`:`Every simulated map divides ${esc(DS.n)} the same way. Click a mandal on the map to see its seat combinations and villages.`}</div>`}
 function key(){const set=curSet(),som=set?seatOfMandal(set):{};
   $("key").innerHTML=`<thead><tr><th class="n">No.</th><th>Mandal</th><th class="n">People (2011)</th><th class="n">Villages / wards</th><th class="n">Kept whole</th>${(VO.years||[]).map(y=>`<th class="n">${esc((VO.names||{})[S.party]||S.party||"")} ${y}${(VO.est||[]).includes(y)?"*":""}</th>`).join("")}<th>Seat in Set ${set?set.o:"–"}</th></tr></thead><tbody>${dcodes().map(c=>{const m=M[c],s=som[c],nv=Object.values(V).filter(v=>v.m===c).length;return`<tr class="r${S.focus===c?" on":""}" tabindex="0" data-c="${c}"><td class="n"><span class="badge">${m.no}</span></td><td>${esc(m.n)}${m.noshape?' <span class="muted" style="font-size:11.5px">(no outline in the boundary data; not drawn)</span>':""}</td><td class="n">${fmt(m.pop)}</td><td class="n">${nv}</td><td class="n">${pct(m.kw)}</td>${(VO.years||[]).map((y,j)=>{const v=pShares(c),x=v?v[j]:null;return`<td class="n">${x==null?'<span class="muted">–</span>':(x*100).toFixed(1)+"%"}</td>`}).join("")}<td>${s?`<span class="sw" style="display:inline-block;vertical-align:-2px;background:${fillOf(set,s.i)}"></span> Seat${s.all.length>1?"s":""} ${s.all.map(j=>L[j]).join(", ")}${s.part?" (split)":""}`:"–"}</td></tr>`}).join("")}</tbody>`;
   $("key").querySelectorAll("tr.r").forEach(tr=>{const go=()=>{focusMandal(tr.dataset.c);svg.scrollIntoView({behavior:"smooth",block:"nearest"})};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
