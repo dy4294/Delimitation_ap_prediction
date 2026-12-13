@@ -67,7 +67,67 @@ for col, page, title, text in (
 
 # ---------------------------------------------------------------- districts
 alloc = D.table("allocation", scenario)
-if len(alloc):
+_dist = D.districts(scenario)
+if len(_dist) and D.has("district_sets"):
+    from delimitation.dashboard import district_abstract
+    _cov = float(cfg.raw.get("dashboard", {}).get("set_coverage", 0.9))
+    ab = district_abstract(_dist, D.table("district_sets", scenario), D.table("predicted_seats", scenario), _cov)
+    _short = cfg.raw.get("dashboard", {}).get("short_names", {})
+    _al = alloc.set_index("district_code") if len(alloc) and "district_code" in alloc else pd.DataFrame()
+    ab["district_name"] = ab["district_name"].replace({"Ntr": "NTR", "Y.s.r. Kadapa": "Y.S.R. Kadapa"}).map(lambda n: _short.get(n, n))
+
+    def _r(lo, hi) -> str:
+        if lo is None or pd.isna(lo):
+            return ""
+        lo_, hi_ = int(round_half_up(lo)), int(round_half_up(hi))
+        return "" if lo_ == hi_ else f"{lo_}–{hi_}"
+    ab["res_range"] = [" · ".join(x for x in (("SC " + _r(a_, b_)) if _r(a_, b_) else "", ("ST " + _r(c_, d_)) if _r(c_, d_) else "") if x)
+                       for a_, b_, c_, d_ in zip(ab["sc_lo"], ab["sc_hi"], ab["st_lo"], ab["st_hi"])]
+    ab["dev"] = ab["district_code"].map(_al["district_deviation"]) * 100 if "district_deviation" in _al else None
+    ab["feas"] = ab["district_code"].map(_al["feasibility"]).map(
+        {"GREEN": "✓", "AMBER": "Close to the limit", "RED": "Outside ±10% of the state average"}) if "feasibility" in _al else None
+    ab["sets_txt"] = [("" if n is None or pd.isna(n) else f"{int(n)}+" if cap else str(int(n)))
+                      for n, cap in zip(ab["sets_core"], ab["sets_core_capped"])]
+    tot = {"district_name": "Andhra Pradesh", "seats": int(ab["seats"].sum()), "population": int(ab["population"].sum()),
+           "avg_population": int(round_half_up(ab["population"].sum() / ab["seats"].sum())),
+           "sc_seats": ab["sc_seats"].sum(), "st_seats": ab["st_seats"].sum(),
+           "combinations": int(ab["combinations"].fillna(0).sum()), "sets_txt": "", "res_range": "", "feas": ""}
+    show = pd.concat([ab.sort_values("seats", ascending=False), pd.DataFrame([tot])], ignore_index=True)
+    cols = ["district_name", "seats", "sets_txt", "sets_all", "combinations", "population", "avg_population", "dev",
+            "sc_seats", "st_seats", "res_range", "feas"]
+    show = show[cols]
+    st.markdown("#### District abstract")
+    st.dataframe(indian(show, cols=("population", "avg_population")), hide_index=True, width="stretch",
+                 height=(len(show) + 1) * 35 + 3, column_config={
+        "district_name": st.column_config.TextColumn("District", pinned=True, width="medium"),
+        "seats": st.column_config.NumberColumn("Assembly seats", width="small"),
+        "sets_txt": st.column_config.TextColumn(f"Sets ({_cov:.0%} of maps)", width="small",
+                                                help=f"The fewest ways of dividing the district that together cover "
+                                                     f"{_cov:.0%} of the simulated maps (weighted by the guidelines). "
+                                                     "'+' = more than the stored list."),
+        "sets_all": st.column_config.NumberColumn("All sets seen", width="small",
+                                                  help="Every distinct division seen on any simulated map, however rare"),
+        "combinations": st.column_config.NumberColumn("Combinations", width="small",
+                                                      help="Distinct seat mandal groups inside those sets"),
+        "population": st.column_config.NumberColumn("Population (2011)"),
+        "avg_population": st.column_config.NumberColumn("Avg per seat"),
+        "dev": st.column_config.NumberColumn("Avg seat vs state", format="%+.1f%%"),
+        "sc_seats": st.column_config.NumberColumn("SC seats", width="small", format="%d"),
+        "st_seats": st.column_config.NumberColumn("ST seats", width="small", format="%d"),
+        "res_range": st.column_config.TextColumn("Reserved, range", help="5th–95th percentile across the simulated "
+                                                 "maps; empty = the same on every map"),
+        "feas": "Feasibility"})
+    st.download_button("Download the abstract (CSV)", show.rename(columns={
+        "district_name": "District", "seats": "Assembly seats", "sets_txt": f"Sets ({_cov:.0%} of maps)",
+        "sets_all": "All sets seen", "combinations": "Combinations", "population": "Population 2011",
+        "avg_population": "Avg population per seat", "dev": "Avg seat vs state %", "sc_seats": "SC seats",
+        "st_seats": "ST seats", "res_range": "Reserved range", "feas": "Feasibility"}).to_csv(index=False).encode(),
+        "district_abstract.csv", "text/csv")
+    st.caption(f"SC / ST seats: on the shown map (same as the Map page); the range shows where other maps differ. "
+               f"Avg seat vs state: the district's average seat against the state average, "
+               f"{BADGE[cfg.rules['tolerance'].status]} tolerance ±{cfg.rule('tolerance'):.0%}. "
+               "Sets and combinations for one district: **Districts**.")
+elif len(alloc):
     st.markdown("#### Seats per district")
     show = alloc[[c for c in ("district_name", "seats_ac", "feasibility", "district_deviation", "population")
                   if c in alloc.columns]].sort_values("seats_ac", ascending=False)

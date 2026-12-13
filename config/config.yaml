@@ -152,6 +152,8 @@ dashboard:
   # Owner's decision (Ram, 2026-12-11): the map opens on YSRCP's mandal-level majority record in the Assembly
   # elections (2014, 2019, 2024). Any party can be picked; every party uses the same colours.
   default_party: YSRCP
+  # District abstract: 'core' sets = the fewest sets that together cover this share of the maps (guideline-weighted)
+  set_coverage: 0.9
   default_mode: Majorities
   default_election: Assembly
   # Majorities colours: majority (over 50% of valid votes) in how many of the elections 2014 / 2019 / 2024
