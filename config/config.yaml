@@ -154,6 +154,9 @@ dashboard:
   default_party: YSRCP
   # District abstract: 'core' sets = the fewest sets that together cover this share of the maps (guideline-weighted)
   set_coverage: 0.9
+  # Seat colours on the Divisions tab and the Map page (requirement #3): touching seats never share a colour and four
+  # are always enough. Muted on purpose: full-strength blue / green / yellow would read as party colours.
+  four_colours: ["#8fb3d9", "#9fd0a8", "#f2b47e", "#f2dc8c", "#d1a9d6"]   # blue, green, orange, yellow (muted); spare lilac
   default_mode: Majorities
   default_election: Assembly
   # Majorities colours: majority (over 50% of valid votes) in how many of the elections 2014 / 2019 / 2024

@@ -715,3 +715,83 @@ def district_abstract(dist: pd.DataFrame, sets: pd.DataFrame, seats: pd.DataFram
             "sc_lo": getattr(r, "sc_seats_p05", None), "sc_hi": getattr(r, "sc_seats_p95", None),
             "st_lo": getattr(r, "st_seats_p05", None), "st_hi": getattr(r, "st_seats_p95", None)})
     return pd.DataFrame(rows)
+
+
+def four_colour(seat_ids: list[str], pairs: list[tuple[str, str]], palette: list[str]) -> dict:
+    """Colour index per seat, touching seats always different, using as few of `palette` as possible and at most 4
+    when a 4-colouring exists (any flat map has one). Exact search (DSATUR order + backtracking, bounded); if the
+    bound is hit, falls back to greedy over the whole palette (still no touching pair alike). Deterministic.
+    Returns seat -> index into palette."""
+    nb: dict[str, set] = {s: set() for s in seat_ids}
+    for a, b in pairs:
+        if a in nb and b in nb and a != b:
+            nb[a].add(b)
+            nb[b].add(a)
+    seats = sorted(nb, key=lambda x: (-len(nb[x]), x))
+
+    def solve(k: int, budget: list) -> dict | None:
+        col: dict[str, int] = {}
+
+        def pick():
+            best = None
+            for s in seats:
+                if s in col:
+                    continue
+                sat = len({col[t] for t in nb[s] if t in col})
+                key = (-sat, -len(nb[s]), s)
+                if best is None or key < best[0]:
+                    best = (key, s)
+            return best[1] if best else None
+
+        def go() -> bool:
+            s = pick()
+            if s is None:
+                return True
+            used = {col[t] for t in nb[s] if t in col}
+            for c in range(k):
+                if c in used:
+                    continue
+                budget[0] -= 1
+                if budget[0] < 0:
+                    return False
+                col[s] = c
+                if go():
+                    return True
+                del col[s]
+            return False
+        return col if go() else None
+
+    for k in range(1, min(4, len(palette)) + 1):
+        got = solve(k, [200_000])
+        if got is not None:
+            return got
+    out: dict[str, int] = {}
+    for s in seats:
+        used = {out[t] for t in nb[s] if t in out}
+        out[s] = next((i for i in range(len(palette)) if i not in used), len(out) % len(palette))
+    return out
+
+
+def majority_class(majorities, years, is_bloc: bool = False, min_years: int = 2) -> int | None:
+    """Mandal colour class for a party's Assembly record (same rule as the Map page's Majorities view):
+    3 / 2 / 1 / 0 = majority (over half the valid votes) in that many elections; a bloc (NDA) is 3 when it had a
+    majority every time it fought together, 1 some of the time, 0 never. None = fewer than min_years elections with
+    usable data (too little to call a pattern)."""
+    if majorities is None or years is None or pd.isna(majorities) or pd.isna(years) or int(years) < min_years:
+        return None
+    n, y = int(majorities), int(years)
+    if is_bloc:
+        return 3 if n >= y and n > 0 else (1 if n > 0 else 0)
+    return max(0, min(3, n))
+
+
+def mandal_vote_shares(rec: pd.DataFrame) -> tuple[list[int], dict]:
+    """mandal_record rows (one election type) -> (years, {mandal_code(5 digits): {party: [share per year]}}).
+    None = not on the ballot or no usable votes that year; shares rounded to 4 decimals. Display only."""
+    years = sorted(int(c.split("_")[1]) for c in rec.columns if c.startswith("share_") and c.split("_")[1].isdigit())
+    out: dict = {}
+    for r in rec.itertuples(index=False):
+        vals = [None if pd.isna(getattr(r, f"share_{y}")) else round(float(getattr(r, f"share_{y}")), 4) for y in years]
+        if any(v is not None for v in vals):
+            out.setdefault(str(r.mandal_code).split(".")[0].zfill(5), {})[r.party] = vals
+    return years, out
