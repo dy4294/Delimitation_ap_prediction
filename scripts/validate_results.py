@@ -30,6 +30,9 @@ def rd(stage, table):
 nodes = pd.read_parquet(f"{S}/graph_nodes.parquet")
 TOT = int(nodes.total_population.sum()); SC = int(nodes.sc_population.sum()); ST = int(nodes.st_population.sum())
 n_ac = 266; tol = float(rule("tolerance"))
+_ids = [s["id"] for s in cfg["model"]["mvp_ensemble_scenarios"]]
+if SCEN not in _ids:
+    sys.exit(f"Unknown scenario '{SCEN}'. Use one of: {', '.join(_ids)}   e.g.  python scripts/validate_results.py . base")
 scen = next(s for s in cfg["model"]["mvp_ensemble_scenarios"] if s["id"] == SCEN)
 basis = scen.get("tolerance_basis", rule("tolerance_basis"))
 
