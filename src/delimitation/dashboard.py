@@ -668,3 +668,50 @@ def pc_place_names(pc_of: dict, nodes: pd.DataFrame, node_seat: pd.DataFrame, pc
         out[pc] = nm
         used.add(nm[:7].lower())
     return out
+
+
+def district_abstract(dist: pd.DataFrame, sets: pd.DataFrame, seats: pd.DataFrame | None = None,
+                      coverage: float = 0.9) -> pd.DataFrame:
+    """District abstract (display only, from stored summaries): one row per district.
+
+    dist: district_overview (district_code, district_name, population, seats, sc/st_seats_mean/_p05/_p95).
+    sets: district_sets (district_code, option, seats JSON, p_sop or p, n_sets), options best first.
+    seats: predicted_seats (district_code, category) for the reserved seats on the shown map.
+    Returns district_code, district_name, seats, population, avg_population, sets_core (fewest sets that together
+    cover `coverage` of the maps, guideline-weighted; None if the stored sets do not reach it), sets_core_capped
+    (True when the stored list ran out first), sets_all (every distinct set seen), combinations (distinct seat
+    mandal groups inside the core sets), sc_seats / st_seats (shown map, else mean), sc_lo/sc_hi/st_lo/st_hi (5th-95th
+    percentile across maps)."""
+    import json
+
+    from .allocation import round_half_up
+
+    rows = []
+    shown = {}
+    if seats is not None and len(seats) and {"district_code", "category"} <= set(seats.columns):
+        shown = seats.groupby("district_code")["category"].agg(lambda c: (int((c == "SC").sum()), int((c == "ST").sum())))
+    for r in dist.itertuples(index=False):
+        s = sets[sets["district_code"] == r.district_code].sort_values("option") if len(sets) else sets
+        col = "p_sop" if "p_sop" in s else "p"
+        cum, core, combos = 0.0, 0, set()
+        for x in s.itertuples(index=False):
+            core += 1
+            cum += float(getattr(x, col) or 0)
+            for seat in json.loads(x.seats or "[]"):
+                combos.add(seat.get("codes", ""))
+            if cum >= coverage - 1e-9:
+                break
+        reached = cum >= coverage - 1e-9
+        n_all = int(s["n_sets"].max()) if len(s) and "n_sets" in s else len(s)
+        sc_st = shown.get(r.district_code) if len(shown) else None
+        rows.append({
+            "district_code": r.district_code, "district_name": r.district_name, "seats": int(r.seats),
+            "population": int(r.population),
+            "avg_population": int(round_half_up(r.population / r.seats)) if r.seats else None,
+            "sets_core": core if len(s) else None, "sets_core_capped": bool(len(s)) and not reached,
+            "sets_all": n_all if len(s) else None, "combinations": len(combos) if len(s) else None,
+            "sc_seats": sc_st[0] if sc_st else getattr(r, "sc_seats_mean", None),
+            "st_seats": sc_st[1] if sc_st else getattr(r, "st_seats_mean", None),
+            "sc_lo": getattr(r, "sc_seats_p05", None), "sc_hi": getattr(r, "sc_seats_p95", None),
+            "st_lo": getattr(r, "st_seats_p05", None), "st_hi": getattr(r, "st_seats_p95", None)})
+    return pd.DataFrame(rows)

@@ -732,9 +732,63 @@ def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
         run.write_table(k, pd.concat(v, ignore_index=True).assign(scenario_id=scenario["id"]))
 
 
+def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """F20: urban / rural mix of the new seats. Needs a mandals run (shown map + seat tracking) and silver
+    graph_nodes, census_unit_node and census2011_village_pca (Census 2011 Rural/Urban flag per village / town).
+
+    Writes urban_seats (per seat of the shown map: urban share there and across maps, type, chance of each type)
+    and urban_mix (per scope = state or district, per type: seats mean / p05 / p95 across maps, seats on the shown
+    map, average people per seat and deviation, SC / ST seats). Population only (golden rule 2)."""
+    from . import mandals as M
+    from . import urban as U
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    need = {n: silver / f"{n}.parquet" for n in ("graph_nodes", "census_unit_node", "census2011_village_pca")}
+    missing = [n for n, p in need.items() if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing silver {missing}. Run `delim --ingest-census-village` and "
+                                "`delim --ingest-boundaries` first.")
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if res is None or mrun is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if not ens_paths:
+        raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
+    gold = run.data_dir / "gold" / "runs"
+    pred_path, cat_path = gold / mrun["run_id"] / "predicted_seats.parquet", gold / res["run_id"] / "ensemble_maps.parquet"
+    for p in (ens_paths[0], pred_path, cat_path, *need.values()):
+        run.add_input(p)
+    nodes = pd.read_parquet(need["graph_nodes"])
+    units = pd.read_parquet(need["census2011_village_pca"], columns=["unit_id", "rural_urban", "total_population"])
+    urban = U.node_urban_population(nodes, pd.read_parquet(need["census_unit_node"]), units)
+    pop = nodes.drop_duplicates("node_id").set_index("node_id")["total_population"].astype(float)
+    census_urban = float(units.loc[units["rural_urban"].astype(str).str.strip().str.title() == "Urban",
+                                   "total_population"].sum())
+    gap = abs(float(urban.sum()) - census_urban) / max(census_urban, 1)
+    if gap > 0.01:                       # town wards are re-counted from the ward tables; they should agree
+        raise AssertionError(f"Urban people on the graph differ from the census by {gap:.1%}")
+    rural_cut, urban_cut = float(cfg.rule("urban_rural_cut")), float(cfg.rule("urban_urban_cut"))
+
+    assign = pd.read_parquet(ens_paths[0])
+    per_map = pd.concat([U.map_seat_urban(part, pop, urban) for _, part in assign.groupby(assign["map_no"] // 100)],
+                        ignore_index=True)
+    pred = pd.read_parquet(pred_path)
+    track = M.seat_track(pred, assign, nodes)
+    seats = U.seat_urban(track, per_map, pred[["ac_id", "map_no"]], rural_cut, urban_cut)
+    cats = pd.read_parquet(cat_path, columns=["map_no", "ac_id", "category"])
+    shown = pred.assign(district_code=pred["ac_id"].str.rsplit("-", n=1).str[0]) \
+        .drop_duplicates("district_code").set_index("district_code")["map_no"].astype(int).to_dict()
+    mix = U.urban_mix(per_map, cats, rural_cut, urban_cut, shown)
+    sid = scenario["id"]
+    run.write_table("urban_seats", seats.assign(scenario_id=sid))
+    run.write_table("urban_mix", mix.assign(scenario_id=sid))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
           "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
-          "benchmark": stage_benchmark}
+          "urban": stage_urban, "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner

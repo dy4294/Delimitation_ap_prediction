@@ -233,3 +233,26 @@ def test_pc_place_names_does_not_confuse_similar_towns():
                            pd.DataFrame({"pc_2008_source_no": ["1", "2"], "pc_name": ["SRIKAKULAM", "NARASARAOPET"]}),
                            {10: "Narasannapeta", 11: "Srikakulam", 12: "Narasaraopet", 13: "Chilakaluripet"})
     assert names[1] == "Srikakulam" and names[2] == "Narasaraopet"
+
+
+def test_district_abstract_counts_core_sets_combinations_and_reserved():
+    import json
+
+    import pandas as pd
+
+    from delimitation.dashboard import district_abstract
+    dist = pd.DataFrame({"district_code": ["D1", "D2"], "district_name": ["One", "Two"], "population": [600, 301],
+                         "seats": [3, 2], "sc_seats_mean": [1.0, 0.0], "sc_seats_p05": [1, 0], "sc_seats_p95": [1, 0],
+                         "st_seats_mean": [0.0, 0.4], "st_seats_p05": [0, 0], "st_seats_p95": [0, 1]})
+    s = lambda *c: json.dumps([{"codes": x} for x in c])   # noqa: E731
+    sets = pd.DataFrame({"district_code": ["D1", "D1", "D1", "D2"], "option": [1, 2, 3, 1],
+                         "seats": [s("a;b", "c", "d"), s("a", "b;c", "d"), s("a;c", "b", "d"), s("x", "y")],
+                         "p_sop": [0.6, 0.35, 0.05, 0.5], "n_sets": [7, 7, 7, 4]})
+    seats = pd.DataFrame({"district_code": ["D1"] * 3 + ["D2"] * 2, "category": ["SC", "GEN", "GEN", "GEN", "ST"]})
+    a = district_abstract(dist, sets, seats, coverage=0.9).set_index("district_code")
+    assert a.loc["D1", "sets_core"] == 2 and not a.loc["D1", "sets_core_capped"]       # 0.6 + 0.35 >= 0.9
+    assert a.loc["D1", "combinations"] == 5                  # a;b c d a b;c  ('d' counted once)
+    assert a.loc["D1", "sets_all"] == 7 and a.loc["D1", "avg_population"] == 200
+    assert a.loc["D2", "avg_population"] == 151              # 150.5 rounds half up, never to even
+    assert a.loc["D2", "sets_core_capped"]                   # the stored sets cover only 50%
+    assert (a.loc["D1", "sc_seats"], a.loc["D2", "st_seats"]) == (1, 1)

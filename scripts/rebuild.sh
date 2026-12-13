@@ -33,6 +33,9 @@ step 3 "Map ensemble (slowest step)" --stage ensemble    --scenario "$SC" "${Q[@
 step 4 "Lok Sabha grouping"          --stage pc_grouping --scenario "$SC"
 step 5 "Reservation"                 --stage reservation --scenario "$SC"
 step 6 "Mandal sets and votes"       --stage mandals     --scenario "$SC"
+echo ""
+echo "[+] Urban / rural mix of the seats ... (started $(date +%H:%M:%S))"
+"$PY" -m delimitation.pipeline --stage urban --scenario "$SC" || echo "Urban step failed (the dashboard still opens). Send the lines above to Claude."
 if [ -f data/silver/reference_plans.parquet ]; then
   echo ""
   echo "[+] Benchmark against the loaded reference plan(s) ... (started $(date +%H:%M:%S))"

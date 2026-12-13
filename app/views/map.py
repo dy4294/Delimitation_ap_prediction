@@ -858,6 +858,15 @@ with right:
             elif s.get("maps_total"):
                 kr = int((s.get("maps_sc") or 0) + (s.get("maps_st") or 0))
                 rows.insert(1, ("Area reserved (SC/ST) in", f"{kr} of {int(s['maps_total'])} maps"))
+            if D.has("urban_seats"):                      # F20 urban / rural mix
+                _u = D.rows("urban_seats", scenario, ac_id=seat_pick)
+                if len(_u):
+                    _u = _u.iloc[0]
+                    _ur = ("" if quick or pd.isna(_u.get("urban_share_p05")) else
+                           f" <span style='color:#667085'>({_u['urban_share_p05']:.0%}–{_u['urban_share_p95']:.0%} "
+                           "across maps)</span>")
+                    rows.append(("Urban people (Census 2011 towns)", f"<b>{_u['urban_share']:.0%}</b> · "
+                                 f"{_u['seat_type']}{_ur}"))
             src = comes_from(seat_pick)
             if src:
                 st.markdown("<div class='ta-label' style='margin-top:6px'>1 · Where its people live today</div>" +
