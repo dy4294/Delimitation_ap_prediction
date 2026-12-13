@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import BADGE, config, data_or_stop, fmt, indian, page_header, scenario_sidebar  # noqa: E402
+from common import BADGE, config, data_or_stop, fmt, indian, inr, page_header, scenario_sidebar  # noqa: E402
 from delimitation.allocation import round_half_up  # noqa: E402
 
 theme.inject()
@@ -85,38 +85,49 @@ if len(_dist) and D.has("district_sets"):
                        for a_, b_, c_, d_ in zip(ab["sc_lo"], ab["sc_hi"], ab["st_lo"], ab["st_hi"])]
     ab["dev"] = ab["district_code"].map(_al["district_deviation"]) * 100 if "district_deviation" in _al else None
     ab["feas"] = ab["district_code"].map(_al["feasibility"]).map(
-        {"GREEN": "✓", "AMBER": "Close to the limit", "RED": "Outside ±10% of the state average"}) if "feasibility" in _al else None
+        {"GREEN": "✓", "AMBER": "Near the limit", "RED": "Outside the limit"}) if "feasibility" in _al else None
     ab["sets_txt"] = [("" if n is None or pd.isna(n) else f"{int(n)}+" if cap else str(int(n)))
                       for n, cap in zip(ab["sets_core"], ab["sets_core_capped"])]
     tot = {"district_name": "Andhra Pradesh", "seats": int(ab["seats"].sum()), "population": int(ab["population"].sum()),
            "avg_population": int(round_half_up(ab["population"].sum() / ab["seats"].sum())),
            "sc_seats": ab["sc_seats"].sum(), "st_seats": ab["st_seats"].sum(),
            "combinations": int(ab["combinations"].fillna(0).sum()), "sets_txt": "", "res_range": "", "feas": ""}
-    show = pd.concat([ab.sort_values("seats", ascending=False), pd.DataFrame([tot])], ignore_index=True)
+    show = ab.sort_values(["seats", "population"], ascending=False).reset_index(drop=True)
     cols = ["district_name", "seats", "sets_txt", "sets_all", "combinations", "population", "avg_population", "dev",
             "sc_seats", "st_seats", "res_range", "feas"]
     show = show[cols]
     st.markdown("#### District abstract")
-    st.dataframe(indian(show, cols=("population", "avg_population")), hide_index=True, width="stretch",
+    st.markdown(f'<div class="ta-summary"><span><b>Andhra Pradesh</b></span><span><b>{tot["seats"]}</b> Assembly seats</span>'
+                f'<span><b>{inr(tot["population"])}</b> people (2011)</span><span>average seat <b>{inr(tot["avg_population"])}</b></span>'
+                f'<span><b>{tot["combinations"]}</b> combinations in the core sets</span>'
+                f'<span>Reserved on the shown map: <b>{int(tot["sc_seats"])} SC · {int(tot["st_seats"])} ST</b></span></div>',
+                unsafe_allow_html=True)
+    _int = lambda v: "" if v is None or pd.isna(v) else f"{int(v)}"            # noqa: E731
+    _sty = show.style.format(
+        {"population": inr, "avg_population": inr, "sets_all": _int, "combinations": _int, "sc_seats": _int, "st_seats": _int,
+         "dev": lambda v: "" if v is None or pd.isna(v) else f"{v:+.1f}%".replace("-", "−")})
+    st.dataframe(_sty, hide_index=True, width="stretch",
                  height=(len(show) + 1) * 35 + 3, column_config={
         "district_name": st.column_config.TextColumn("District", pinned=True, width="medium"),
-        "seats": st.column_config.NumberColumn("Assembly seats", width="small"),
-        "sets_txt": st.column_config.TextColumn(f"Sets ({_cov:.0%} of maps)", width="small",
+        "seats": st.column_config.NumberColumn("Seats", width="small", help="Assembly seats"),
+        "sets_txt": st.column_config.TextColumn("Core sets", width="small",
                                                 help=f"The fewest ways of dividing the district that together cover "
                                                      f"{_cov:.0%} of the simulated maps (weighted by the guidelines). "
                                                      "'+' = more than the stored list."),
-        "sets_all": st.column_config.NumberColumn("All sets seen", width="small",
+        "sets_all": st.column_config.NumberColumn("All sets", width="small", format="%d",
                                                   help="Every distinct division seen on any simulated map, however rare"),
-        "combinations": st.column_config.NumberColumn("Combinations", width="small",
+        "combinations": st.column_config.NumberColumn("Combinations", format="%d",
                                                       help="Distinct seat mandal groups inside those sets"),
         "population": st.column_config.NumberColumn("Population (2011)"),
         "avg_population": st.column_config.NumberColumn("Avg per seat"),
-        "dev": st.column_config.NumberColumn("Avg seat vs state", format="%+.1f%%"),
+        "dev": st.column_config.NumberColumn("vs state avg", format="%+.1f%%",
+                                             help="The district's average seat against the state average seat"),
         "sc_seats": st.column_config.NumberColumn("SC seats", width="small", format="%d"),
         "st_seats": st.column_config.NumberColumn("ST seats", width="small", format="%d"),
         "res_range": st.column_config.TextColumn("Reserved, range", help="5th–95th percentile across the simulated "
                                                  "maps; empty = the same on every map"),
-        "feas": "Feasibility"})
+        "feas": st.column_config.TextColumn("Feasibility", help="Average seat within ±10% of the state average (✓), "
+                                            "within 2 points of the limit, or outside it")})
     st.download_button("Download the abstract (CSV)", show.rename(columns={
         "district_name": "District", "seats": "Assembly seats", "sets_txt": f"Sets ({_cov:.0%} of maps)",
         "sets_all": "All sets seen", "combinations": "Combinations", "population": "Population 2011",
@@ -153,8 +164,7 @@ elif len(alloc):
 st.markdown("#### Urban and rural seats")
 mix = D.table("urban_mix", scenario)
 if mix.empty:
-    st.caption(f"Not computed for this scenario yet. On the analyst's machine: `delim --stage urban --scenario {scenario}` "
-               "(a few minutes; no new simulation).")
+    st.caption("Urban–rural figures are not in this build yet.")
 else:
     _rc, _uc = cfg.rule("urban_rural_cut"), cfg.rule("urban_urban_cut")
     stt = mix[mix["scope"] == "state"].set_index("seat_type").reindex(["Rural", "Semi-urban", "Urban"])
