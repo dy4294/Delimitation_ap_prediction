@@ -256,3 +256,37 @@ def test_district_abstract_counts_core_sets_combinations_and_reserved():
     assert a.loc["D2", "avg_population"] == 151              # 150.5 rounds half up, never to even
     assert a.loc["D2", "sets_core_capped"]                   # the stored sets cover only 50%
     assert (a.loc["D1", "sc_seats"], a.loc["D2", "st_seats"]) == (1, 1)
+
+
+def test_four_colour_keeps_neighbours_apart_with_four_colours():
+    from delimitation.dashboard import four_colour
+    pal = ["a", "b", "c", "d", "e"]
+    # a wheel: hub touches a ring of 5 (an odd ring needs 3 colours, plus the hub = 4: greedy can need 5)
+    ring = [f"r{i}" for i in range(5)]
+    pairs = [(ring[i], ring[(i + 1) % 5]) for i in range(5)] + [("hub", r) for r in ring]
+    col = four_colour(["hub"] + ring, pairs, pal)
+    assert all(col[a] != col[b] for a, b in pairs)
+    assert max(col.values()) <= 3                       # 4 colours, never the 5th
+    assert four_colour(["x", "y"], [], pal) == {"x": 0, "y": 0}   # nothing touching: one colour is enough
+    assert four_colour(["hub"] + ring, pairs, pal) == col          # deterministic
+
+
+def test_majority_class_matches_map_rule():
+    from delimitation.dashboard import majority_class
+    assert [majority_class(n, 3) for n in (3, 2, 1, 0)] == [3, 2, 1, 0]
+    assert majority_class(2, 2) == 2                    # 2 of 2 elections with data: "Two", as on the Map page
+    assert majority_class(1, 1) is None                 # one election is too little to call a pattern
+    assert majority_class(None, 3) is None and majority_class(1, float("nan")) is None
+    assert majority_class(2, 2, is_bloc=True) == 3      # NDA: every time it fought together
+    assert majority_class(1, 2, is_bloc=True) == 1 and majority_class(0, 2, is_bloc=True) == 0
+
+
+def test_mandal_vote_shares_keeps_missing_years_as_none():
+    import pandas as pd
+
+    from delimitation.dashboard import mandal_vote_shares
+    rec = pd.DataFrame({"mandal_code": ["5053", "05074"], "party": ["YSRCP", "JSP"],
+                        "share_2014": [0.42151, None], "share_2019": [None, None], "share_2024": [0.3823, None]})
+    years, sh = mandal_vote_shares(rec)
+    assert years == [2014, 2019, 2024]
+    assert sh == {"05053": {"YSRCP": [0.4215, None, 0.3823]}}     # all-missing rows dropped; codes padded to 5 digits

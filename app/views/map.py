@@ -100,9 +100,15 @@ if _places:     # "Tenali North · Guntur 5 (SC, 18/20 maps)": place name first,
               for k, v in labels.items()}
 ac_name = D.ac_names()
 all_lines = D.seat_lines(scenario, None)
-seat_rgb = seat_colour_graph(list(all_seats["ac_id"]),
-                             [(a, b) for a, b in zip(all_lines["seat_a"], all_lines["seat_b"]) if b]
-                             if len(all_lines) else [])
+_touch = [(a, b) for a, b in zip(all_lines["seat_a"], all_lines["seat_b"]) if b] if len(all_lines) else []
+FOUR = dash.get("four_colours") or []
+LOOK_AFTER = len(FOUR) >= 4          # requirement #3: four seat colours and mandal dots
+if LOOK_AFTER:          # touching seats never share a colour; four colours (muted blue, green, orange, yellow)
+    from delimitation.dashboard import _hex, four_colour
+    _ix = four_colour(list(all_seats["ac_id"]), _touch, FOUR)
+    seat_rgb = {s_: list(_hex(FOUR[i % len(FOUR)])) for s_, i in _ix.items()}
+else:
+    seat_rgb = seat_colour_graph(list(all_seats["ac_id"]), _touch)
 
 
 def ac_text(a) -> str:
@@ -555,6 +561,12 @@ if code:
                 boxes.append((cx, cy, hw, hh))
             keep_rows.append(ok)
         ml = ml[keep_rows]
+        if LOOK_AFTER:      # a dot at every mandal's centre, its name just below
+            layers.append(pdk.Layer("ScatterplotLayer", id="mandal_dots",
+                                    data=pd.DataFrame({"p": big["polygon"].map(centre)}), get_position="p",
+                                    get_fill_color=[10, 26, 64, 255], get_line_color=[255, 255, 255, 255], stroked=True,
+                                    line_width_min_pixels=1.2, get_radius=1, radius_min_pixels=3.5, radius_max_pixels=5,
+                                    pickable=False))
         layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
                                 get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
                                 get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],

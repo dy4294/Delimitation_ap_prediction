@@ -15,7 +15,7 @@ import streamlit as st
 
 import theme  # noqa: E402
 from common import html_frame, scenario_basis  # noqa: E402
-from delimitation.dashboard import RES_SCALE, SEAT_PALETTE  # noqa: E402
+from delimitation.dashboard import RES_SCALE, SEAT_PALETTE, majority_class, mandal_vote_shares  # noqa: E402
 
 
 def _f(x, nd=4):
@@ -107,6 +107,12 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
         ph = ",".join("?" * len(maps_needed))
         asg = D._q(f"SELECT node_id, seat, map_no FROM gold.ensemble_assignment WHERE district_code = ? "
                    f"AND scenario_id = ? AND map_no IN ({ph})", (dc, scenario, *maps_needed))
+    ed_ = pd.DataFrame()
+    if len(asg) and "silver.graph_edges" in D.tables and "silver.graph_nodes" in D.tables:
+        ed_ = D._q("SELECT e.node_a, e.node_b FROM silver.graph_edges e JOIN silver.graph_nodes n ON e.node_a = n.node_id "
+                   "WHERE CAST(n.district_code AS VARCHAR) IN (?, ?) "
+                   "AND e.kind NOT IN ('CITY', 'CITY_EXT')", (str(code_int), dc))   # city links are not real borders
+        ed_ = ed_.astype(str)
     row = dist_[dist_["district_code"] == dc].iloc[0]
     dideal = float(row.population) / max(int(row.seats), 1)
     limit = dideal if basis == "district" else ideal          # what the +/-tolerance is measured against
@@ -115,22 +121,71 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
         for s_ in seats:
             s_["dev"] = _f(s_["pop"] / limit - 1)
             s_["devs"] = _f(s_["pop"] / ideal - 1)
-        vseat = {}
+        vseat, adj = {}, set()
         em = getattr(r, "example_map", None)
         if len(asg) and em is not None and not pd.isna(em):
             a_ = asg[asg["map_no"] == int(em)]
             ac_ix = {s_.get("ac"): i for i, s_ in enumerate(seats)}
+            node_ix = {}
             for node, seat in zip(a_["node_id"].astype(str), a_["seat"].astype(int)):
                 ix = ac_ix.get(f"{dc}-{seat:02d}")
-                if ix is not None and node in villages:
-                    vseat[node] = ix
+                if ix is not None:
+                    node_ix[node] = ix
+                    if node in villages:
+                        vseat[node] = ix
+            for na, nb_ in zip(ed_.get("node_a", []), ed_.get("node_b", [])):   # seats whose blocks touch
+                i_, j_ = node_ix.get(na), node_ix.get(nb_)
+                if i_ is not None and j_ is not None and i_ != j_:
+                    adj.add((min(i_, j_), max(i_, j_)))
         sets.append({"o": int(r.option), "seats": seats, "p": _f(r.p_sop), "pr": _f(r.p), "maps": int(r.maps),
-                     "n": int(r.n_sets), "v": vseat})
+                     "n": int(r.n_sets), "v": vseat, "adj": [list(p) for p in sorted(adj)]})
+    madj = []                                      # mandals that touch (for colouring touching seats differently)
+    if "silver.graph_edges" in D.tables and "silver.graph_nodes" in D.tables:
+        e_ = D._q("SELECT DISTINCT CAST(na.mandal_2011_code AS VARCHAR) AS a, CAST(nb.mandal_2011_code AS VARCHAR) AS b "
+                  "FROM silver.graph_edges e JOIN silver.graph_nodes na ON e.node_a = na.node_id "
+                  "JOIN silver.graph_nodes nb ON e.node_b = nb.node_id "
+                  "WHERE CAST(na.district_code AS VARCHAR) IN (?, ?) AND na.mandal_2011_code <> nb.mandal_2011_code",
+                  (str(code_int), dc))
+        madj = sorted({tuple(sorted((a.split(".")[0].zfill(5), b.split(".")[0].zfill(5))))
+                       for a, b in zip(e_["a"], e_["b"])
+                       if a.split(".")[0].zfill(5) in here and b.split(".")[0].zfill(5) in here})
     dist = {"c": dc, "n": SHORT.get(row.district_name, row.district_name), "full": row.district_name,
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
     return {"W": W, "H": H, "mandals": mandals, "villages": villages, "sets": sets, "dist": dist, "ideal": int(ideal),
+            "madj": [list(p) for p in madj],
             "dideal": int(round(dideal)), "basis": basis}
+
+
+def past_results(D, cfg, scenario: str, dc: str) -> dict:
+    """Per party and mandal: majority class in the Assembly elections (3 = majority in all three, 2, 1, 0 = none;
+    missing = too few elections with usable data), the same rule as the Map page's Majorities view. Display only."""
+    if not D.has("mandal_record"):
+        return {}
+    dash = cfg.raw.get("dashboard", {})
+    rec = D.rows("mandal_record", scenario, district_code=dc, election="Assembly")
+    if rec.empty or not {"party", "majorities", "years", "mandal_code"} <= set(rec.columns):
+        return {}
+    min_years = int(dash.get("min_years_for_pattern", 2))
+    blocs = set((cfg.raw.get("vote_quality", {}) or {}).get("show_blocs", {}) or {})
+    out: dict = {}
+    years, shares = mandal_vote_shares(rec)     # mandal -> party -> [share per year] (None = not on the ballot / no data)
+    for r in rec.itertuples(index=False):
+        k = majority_class(r.majorities, r.years, r.party in blocs, min_years)
+        if k is not None:
+            out.setdefault(r.party, {})[str(r.mandal_code).split(".")[0].zfill(5)] = [k, int(r.majorities), int(r.years)]
+    parties = sorted(out, key=lambda p: (p in ("NDA", "OTHER_PARTIES"), p == "OTHER_PARTIES", p))
+    pal = {int(k): v for k, v in dash.get("majority_palette", {3: "#1f5fbf", 2: "#f28c28", 1: "#f2c94c",
+                                                              0: "#d63a3a"}).items()}
+    labels = dash.get("party_labels", {})
+    est = []                            # years with no booth results: the mandal shows its constituency's total
+    if "silver.results_booths" in D.tables:
+        have = set(D._q("SELECT DISTINCT year FROM silver.results_booths WHERE election = 'Assembly'")["year"].astype(int))
+        est = [y for y in years if y not in have]
+    return {"parties": parties, "names": {p: labels.get(p, p) for p in parties}, "k": out, "years": years, "est": est,
+            "shares": shares, "order": [p for p in ("YSRCP", "TDP", "JSP", "BJP", "INC", "NDA", "OTHER_PARTIES")],
+            "default": dash.get("default_party", parties[0] if parties else None), "pal": pal,
+            "nodata": dash.get("no_data_colour", "#d0d5dd"), "blocs": sorted(blocs)}
 
 
 def render(D, cfg, scenario: str, dc: str) -> None:
@@ -143,9 +198,12 @@ def render(D, cfg, scenario: str, dc: str) -> None:
     runs_ = "|".join(sorted(str(getattr(v, "run_id", v)) for v in D.latest(scenario).values()))
     basis = scenario_basis(cfg, scenario)
     data = build(D, scenario, f"{runs_}|{cfg.version}", dc, basis, short)
+    four = cfg.raw.get("dashboard", {}).get("four_colours") or []
     ui = {"quick": bool(D.maps_from_quick_run(scenario)), "basis": basis, "pal": SEAT_PALETTE, "res": RES_SCALE, "compact": True,
+          "look": "after" if len(four) >= 4 else "before", "four": four,     # requirement #3: four colours
           "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
+    ui["votes"] = past_results(D, cfg, scenario, dc)
     template = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731
     html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2000)

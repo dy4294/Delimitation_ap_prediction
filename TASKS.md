@@ -61,6 +61,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T6.9 Dashboard regrouped after the redundancy review: top menu Overview · Seat explorer · Districts · Map & past votes · Rules & runs; Seats page dropped; District / District probabilities / District sets became the tabs of Districts; Overview trimmed; one seat colour palette — Owner: Developer — **Built 2026-12-12**. Tick after it opens on your machine and on the hosted app
 - [ ] T6.10 Urban / rural mix of the seats (F20): `urban` stage (urban_seats, urban_mix), Overview section and Map panel line — Owner: Developer — Dep: T6.2 — **Built 2026-12-12**. Tick after `delim --stage urban --scenario base` runs on real data
 - [x] T6.11 District abstract on Overview (seats, sets covering 90% of maps, all sets, combinations, population, avg per seat, SC / ST seats with ranges, CSV download) — 2026-12-13
+- [x] T6.12 Requirement #3 map look (four seat colours, striped split mandals, mandal dots; Map page too) + Divisions 'Past results' colouring (party majorities, seat borders, vote % on the map, in the Mandal key and in the mandal panel) — 2026-12-13
 - [ ] T6.4 Event log: analyst-maintained `data/silver/events.csv` (date, source link, event, status) shown as the tracker — Owner: Analyst
 - [ ] T6.5 Every number shows scenario + config version + CONFIRMED/ASSUMED badge — Owner: Developer
 
