@@ -60,6 +60,7 @@ def test_duplicate_booth_raises():
 
 
 def test_ingest_end_to_end(tmp_path):
+    pytest.importorskip("pyarrow")             # writes Parquet
     xlsx = tmp_path / "AP_2024_test.xlsx"
     official = pd.DataFrame({"AC": ["1", "1"], "Constituency": ["Ichchapuram"] * 2, "Role": ["Winner", "Runner-up"],
                              "Party": ["TDP", "YSRCP"], "Wikipedia": ["725", "505"], "Your file": ["", ""],

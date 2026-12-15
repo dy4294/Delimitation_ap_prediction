@@ -1,0 +1,9 @@
+# Dashboard only (Streamlit Community Cloud reads this file, next to the entrypoint app/Home.py).
+# Pinned to the versions the dashboard is tested with locally; duckdb must match the version that wrote deploy/.
+streamlit==1.68.0
+pydeck==0.9.4
+duckdb==2.0.1
+pandas==3.1.2
+pyarrow==26.0.1
+numpy==2.5.5
+pyyaml==6.0.4

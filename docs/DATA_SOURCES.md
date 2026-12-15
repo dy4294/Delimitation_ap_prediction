@@ -127,3 +127,24 @@ Independent red-team and peer reviews were run before release; no critical findi
 | Big nodes | 33 nodes were larger than half a seat (14 larger than one seat: GVMC 16.98 lakh, Vijayawada 11.2 lakh…). **Split into their 2011 census wards** (rule `split_nodes_above_seat_share` 0.5): 1,282 ward nodes, 19.2% of the population; largest node now 92,942. No 2011 ward polygons exist, so the wards of a city all touch each other and the city's outside neighbours (`CITY`, `CITY_EXT` edges, `ward_adjacency: city_cluster`, ASSUMED): seats inside cities are population-correct but not guaranteed compact. Upgrade path: today's ward polygons with 2011 populations spread onto them |
 | Graph after split | 16,496 nodes, 88,966 edges (34,638 CITY, 10,894 CITY_EXT) |
 | 2008 AC per node | point-in-polygon; 8 edge nodes have none; city ACs inside one big node get 0 until cities are split |
+
+
+## Past votes by 2011 mandal (built 2026-12-10)
+`delim --mandal-votes` writes silver `booth_mandal` (booth → 2011 mandal, weight, method) and `mandal_votes`
+(year × mandal: party votes, valid votes, shares). Inputs: silver booth_votes_5party (T1.6), booth_place (T1.7),
+lgd_villages / lgd_mandals (T1.2), census2011_village_pca (T1.1), graph_nodes (T1.4). Aggregates only.
+The command prints, per year, the % of valid votes placed by each method; check that `unplaced` is small.
+
+Graph note: detached pieces of a mandal are linked to its main body (`graph_edges.kind = MANDAL_LINK`, rule
+`boundary_rules.link_detached_mandal_pieces`): 171 pieces, 1.1% of people, median 1.5 km. Re-run
+`--ingest-boundaries` to add them.
+
+## Poll results workbook (received 2026-12-11)
+`Total_Results.xlsx` (sheets: Party totals, Booth votes, Constituency Profile, Profile Summary, Status Rules), kept
+unchanged in `data/bronze/results/`. 148,156 booth rows: 2014 Assembly (156 ACs) + Lok Sabha, 2019 Assembly
+(150 ACs) + Lok Sabha, 2024 Lok Sabha; booth votes cover about 60-70% of official valid votes. Party totals: every
+AC / PC for 2014, 2019, 2024 Assembly and Lok Sabha (incl. postal votes). `delim --ingest-results <xlsx>` writes
+silver results_booths, results_totals, results_qa, results_qa_ls_segments, booth_mandal, mandal_votes; the
+manifest lists every constituency and segment left out and why. Known source issues: party columns swapped in some
+constituencies' booth rows; Kaikalur 2014 total has YSRCP under "All other parties"; 2019/2024 rows mostly lack a
+verified village or mandal.

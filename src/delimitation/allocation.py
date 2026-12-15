@@ -21,6 +21,30 @@ def new_seats(current: int, factor: float = 1.5, rounding: str = "half_up") -> i
     return int(value.quantize(Decimal("1"), rounding=_MODES[rounding]))
 
 
+def assembly_total(ac_current: int, pc_new: int, factor: float = 1.5, rounding: str = "half_up",
+                   rule: str = "nearest_multiple_of_ls") -> int:
+    """F1b: new Assembly total. The Delimitation (Second) Bill 2026 (s.8, first proviso) requires a state's Assembly
+    seats to be an integral multiple of its Lok Sabha seats. 'nearest_multiple_of_ls': the multiple of pc_new nearest
+    to factor x current (half up): AP 175 x 1.5 = 262.5 -> 7 x 38 = 266. 'as_is': rounding(factor x current) = 263."""
+    raw = Decimal(str(ac_current)) * Decimal(str(factor))
+    if rule == "as_is":
+        return new_seats(ac_current, factor, rounding)
+    if rule != "nearest_multiple_of_ls":
+        raise ValueError(f"unknown assembly total rule {rule!r}")
+    k = int((raw / Decimal(pc_new)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return max(1, k) * pc_new
+
+
+def seat_totals(cfg, scenario: dict | None = None) -> tuple[int, int]:
+    """(Assembly seats, Lok Sabha seats) for a scenario, from config rules (scenario values override)."""
+    scenario = scenario or {}
+    factor = cfg.rule("expansion_factor")
+    rounding = scenario.get("rounding", cfg.rule("rounding"))
+    pc = new_seats(cfg.rule("seats_ls_current"), factor, rounding)
+    rule = scenario.get("ac_total_rule", cfg.rule("ac_total_rule") if "ac_total_rule" in cfg.rules else "as_is")
+    return assembly_total(cfg.rule("seats_ac_current"), pc, factor, rounding, rule), pc
+
+
 # F2 ------------------------------------------------------------------------
 def quota(population: float, seats: int) -> float:
     """F2: fair number of people per seat."""
@@ -97,7 +121,25 @@ def malapportionment(seat_pops: list[float]) -> float:
 def pc_composition(n_ac: int, n_pc: int, allowed: tuple[int, int] = (6, 7)) -> dict[int, int]:
     """F6: how many PCs hold `small` vs `big` ACs.  263 ACs, 38 PCs -> {7: 35, 6: 3}."""
     small, big = sorted(allowed)
+    if small == big:
+        if n_ac == small * n_pc:
+            return {small: n_pc}
+        raise ValueError(f"{n_ac} ACs cannot form {n_pc} PCs of {small}")
     x_big, rem = divmod(n_ac - n_pc * small, big - small)
     if rem != 0 or not 0 <= x_big <= n_pc:
         raise ValueError(f"{n_ac} ACs cannot form {n_pc} PCs of sizes {allowed}")
     return {big: x_big, small: n_pc - x_big}
+
+
+def seat_quotas(district_pop: dict, seats: dict, state_quota: float, basis: str = "state") -> dict:
+    """The seat size each district's +/-tolerance is measured against.
+
+    basis 'state'    -> the state average seat (population / seats) for every district (base; stricter).
+    basis 'district' -> each district's own average seat (district population / its seats), as the 2008
+                        Delimitation Commission Guidelines word the +/-10% rule (scenario alt_dtol).
+    """
+    if basis == "state":
+        return {c: float(state_quota) for c in seats}
+    if basis == "district":
+        return {c: float(district_pop[c]) / int(seats[c]) for c in seats}
+    raise ValueError(f"tolerance_basis must be 'state' or 'district', not {basis!r}")

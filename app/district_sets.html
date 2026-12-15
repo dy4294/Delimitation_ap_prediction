@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>District sets</title>
+<style>
+:root{--ink:#101828;--ink2:#344054;--mut:#667085;--line:#d3e0f3;--line2:#f2f4f7;--card:#fff;--brand:#1d4ed8;--brand2:#eff6ff;--brand3:#dbeafe;--sel:#f79009;--bad:#b42318;
+  --r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent;color:var(--ink);font:14px/1.5 "Source Sans 3","Source Sans Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+h1,h2,h3,h4{margin:0;line-height:1.2}
+.page{max-width:1440px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.muted{color:var(--mut)}
+.hero{background:linear-gradient(135deg,#0a1a40 0%,#0f2d6e 60%,#1a45a3 100%);color:#fff;border-radius:16px;padding:18px 22px 16px}
+.hero .eyebrow{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#93c5fd;font-weight:700}
+.hero h1{font-size:26px;margin-top:4px}
+.hero .sub{color:#dbeafe;margin-top:6px;max-width:120ch;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
+.kpi{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
+.kpi b{display:block;font-size:24px;line-height:1.15}.kpi span{font-size:12px;color:#dbeafe;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.qbadge{display:inline-block;background:#dbeafe;color:#1e3a8a;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-left:8px;text-transform:none;letter-spacing:.02em}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0 10px;padding:10px 12px}
+.fld{display:flex;flex-direction:column;gap:4px}.fld>label{font-size:11.5px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.02em}
+.sel{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff;min-height:38px;font-weight:600}
+.seg{display:inline-flex;background:var(--line2);border:1px solid var(--line);border-radius:10px;padding:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--ink2);min-height:34px}
+.seg button[aria-pressed=true]{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+.navb{display:flex;gap:4px}.navb button{border:1px solid var(--line);background:#fff;border-radius:10px;min-width:38px;min-height:38px;cursor:pointer;font-weight:700}
+button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:start}
+.mapcard{padding:8px;position:relative}
+#map{width:100%;height:min(64vh,620px);display:block;background:#fbfcfe;border-radius:8px;cursor:grab;touch-action:none}
+#map.drag{cursor:grabbing}
+#map path.v{stroke:#fff;stroke-width:.35;vector-effect:non-scaling-stroke}
+#map path.mb{fill:none;stroke:#101828;stroke-width:1.4;vector-effect:non-scaling-stroke;pointer-events:none}
+.ctab td,.ctab th{vertical-align:top;font-size:12px}.ctab tr.crow{cursor:pointer}.ctab tr.crow:hover td{background:#eef4fc}.ctab tr.crow.open td{background:#e3edf9}.ctab .car{display:inline-block;transition:transform .15s;color:var(--mut)}.ctab tr.open .car{transform:rotate(90deg)}.ctab tr.cdet td{background:#f7f9fc;padding:6px 8px 10px}.pl{font-size:12px;margin-top:3px;color:var(--ink)}.cmbs h3{font-size:13px;margin:12px 0 6px}
+details.cmb{border:1px solid #e4e7ec;border-radius:8px;padding:6px 8px;margin:6px 0;background:#fff}details.cmb>summary{cursor:pointer;font-size:12.5px;list-style:revert}
+details.cmb.in{border:0;padding:0;margin:2px 0 0;background:none}.cp{display:inline-block;min-width:38px;font-weight:800;color:#1d4ed8}
+.ovl{font-size:12px;margin-top:6px}
+table.vt{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}table.vt caption{text-align:left;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#475467;padding-bottom:4px}
+table.vt th,table.vt td{padding:3px 6px;border-bottom:1px solid #eaecf0;text-align:left}table.vt .num{text-align:right;font-variant-numeric:tabular-nums}
+table.vt td.top{font-weight:800}table.vt tr.me td:first-child{font-weight:700;box-shadow:inset 3px 0 0 #1d4ed8}
+#map .mval{font:800 11px system-ui,sans-serif;fill:#0a1a40;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none;font-variant-numeric:tabular-nums}
+#map .mdot{fill:#0a1a40;stroke:#fff;stroke-width:1.2px;vector-effect:non-scaling-stroke;pointer-events:none}
+.hatchsw{display:inline-block;width:14px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px;background:repeating-linear-gradient(45deg,#d0d5dd 0 3px,#344054 3px 4.5px)}
+.dotsw{display:inline-block;width:8px;height:8px;border-radius:50%;background:#0a1a40;border:1.5px solid #fff;box-shadow:0 0 0 1px #d0d5dd;vertical-align:0;margin-right:5px}
+.lk{display:inline-flex;align-items:center}
+#map .mlab{font:700 12px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+#map .slab{font:800 24px "Source Sans 3","Source Sans Pro",system-ui,sans-serif;fill:#0a1a40;paint-order:stroke;stroke:#fff;stroke-width:5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none;opacity:.9}
+#map .vlab{font:500 10px system-ui,sans-serif;fill:#344054;paint-order:stroke;stroke:#fff;stroke-width:2.5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+#map path{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke}
+#map path.hov{stroke:#101828;stroke-width:2}
+#map .num{font:800 12px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+aside{padding:14px 16px;max-height:calc(min(60vh,560px) + 16px);overflow:auto;background:linear-gradient(#fff 30%,#fff0) top/100% 24px no-repeat local,linear-gradient(#fff0,#fff 70%) bottom/100% 24px no-repeat local,radial-gradient(farthest-side at 50% 0,rgba(10,26,64,.16),#0000) top/100% 10px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,rgba(10,26,64,.16),#0000) bottom/100% 10px no-repeat scroll,#fff;}
+.eye{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:800}
+aside h2{font-size:20px;margin-top:2px}
+.seatline{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;margin:8px 0;font-size:13.5px}
+.sw{width:14px;height:14px;border-radius:4px;margin-top:3px;border:1px solid rgba(16,24,40,.2)}
+.seatline b{font-weight:700}.seatline small{display:block;color:var(--mut);font-size:12px}
+.insight{background:var(--brand2);border:1px solid var(--brand3);color:#1d2b6b;border-radius:10px;padding:9px 11px;font-size:13.5px;margin:10px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--ink2);padding:8px 6px 2px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(16,24,40,.25)}
+#tip{position:fixed;pointer-events:none;background:#101828;color:#fff;font-size:12.5px;padding:8px 10px;border-radius:10px;display:none;max-width:280px;z-index:50}
+#tip .s{color:#b4bcd0}
+.section{margin-top:16px}.section>.hd{margin-bottom:8px}.section h3{font-size:19px}.section .hd p{margin:3px 0 0;color:var(--mut);font-size:13.5px;max-width:115ch}
+.sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.setcard{padding:10px 12px;cursor:pointer;text-align:left;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fff;scroll-margin-top:16px}
+.setcard:hover{border-color:#93c5fd}.setcard.on{border-color:var(--sel);box-shadow:0 0 0 3px #fef0c7}
+.setcard .top{display:flex;justify-content:space-between;align-items:baseline}.setcard .top b{font-size:16px}
+.setcard .pct{font-size:24px;font-weight:800;color:var(--brand);line-height:1}
+.setcard svg{width:100%;height:170px;display:block;margin:6px 0;background:#fbfcfe;border-radius:8px}
+.setcard svg path{stroke:#fff;stroke-width:.8;vector-effect:non-scaling-stroke}
+.setcard svg text{font:800 10px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:2.5px;text-anchor:middle;dominant-baseline:middle}
+.setcard .meta{font-size:12px;color:var(--mut)}
+.setcard .ln{font-size:13px;margin-top:3px;display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:start}
+.setcard .ln .sw{margin-top:3px;width:11px;height:11px}
+.setcard .ln .p{font-variant-numeric:tabular-nums;color:var(--mut);white-space:nowrap}
+.setcard .ln .p.hi{color:#101828;font-weight:800}.setcard .ln .p.hi:before{content:'▲ ';font-size:11px;color:#1d4ed8}
+.pbar{height:5px;background:var(--line2);border-radius:3px;overflow:hidden;margin-top:8px}.pbar div{height:100%;background:var(--brand)}
+.rest{justify-content:center;background:#fcfcfd;cursor:default}
+.tw{overflow-x:auto}
+table.rt{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}@media(min-width:1101px){#key{width:auto;min-width:760px}}
+.rt th,.rt td{padding:7px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+.rt th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);background:#fcfcfd;font-weight:700}
+.rt td.n,.rt th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.r{cursor:pointer}tr.r:hover td{background:#f7f8ff}tr.r.on td{background:var(--brand2)}
+.badge{display:inline-block;min-width:24px;text-align:center;border-radius:6px;background:#101828;color:#fff;font-weight:800;font-size:12px;padding:0 6px}
+.notes{padding:12px 16px}.notes ul{margin:6px 0 0;padding-left:18px;max-width:120ch;color:var(--ink2)}.notes li{margin:4px 0}
+@media(max-width:1100px){.main{grid-template-columns:1fr}aside{max-height:none}}
+@media(max-width:600px){.hero h1{font-size:20px}.sets{grid-template-columns:1fr}.sel,.navb button,.seg button{min-height:44px}}
+body.compact .kpis{display:none}body.compact .hero{padding:14px 20px 12px}
+.rtag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+.rtag{white-space:nowrap}.rtag.SC{background:#f4ebff;color:#6941c6}.rtag.ST{background:#fef6ee;color:#b54708}.rtag.GEN{background:#f2f4f7;color:#475467;font-weight:600}
+.nowrap{white-space:nowrap}
+body.present .hint-res{display:none}
+.ln.dim{opacity:.35}.seatline.dim{opacity:.35}
+/* ---------- presentation mode (same as Seat explorer) ---------- */
+.hero{position:relative}
+.pact{position:absolute;right:16px;top:14px;display:flex;gap:6px;z-index:3}
+.hbtn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:10px;padding:6px 12px;font-weight:600;cursor:pointer;display:flex;gap:6px;align-items:center;font:inherit;font-size:13px}
+.hbtn:hover{background:rgba(255,255,255,.2)}.hbtn:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+.pnav{display:none;gap:8px;align-items:center;color:#fff}
+body.present .pnav{display:flex}
+body.present{background:#f4f6fb}
+body.present .toolbar,body.present section.section{display:none!important}
+body.present .hero h1{font-size:30px}body.present .hero .sub{font-size:15px}
+body.present.fs #map{height:calc(100vh - 250px)!important}
+body.present:not(.fs) #map{height:620px!important}
+body.present.fs aside{max-height:calc(100vh - 250px)}
+body.present aside{max-height:620px;overflow:auto;font-size:15px}
+@media (max-width:700px){.pact{position:relative;right:auto;top:auto;margin-bottom:8px}#present{display:none}body.present #present{display:inline-flex}}
+.fbtn{display:none}
+@media(max-width:700px){.fbtn{display:block;width:100%;min-height:44px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;font-weight:700;color:#1d2939;margin-top:6px}
+  .toolbar:not(.open) .sec2{display:none!important}}
+.morerow{grid-column:1/-1;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:4px 2px}
+.more{border:1px solid #e4e7ec;background:#fff;border-radius:10px;padding:8px 14px;font-weight:600;color:#1d4ed8;cursor:pointer}.more:hover{border-color:#93c5fd;background:#eff6ff}
+@media(max-width:600px){.qbadge{margin:4px 0 0!important;display:table}#map{height:min(52vh,440px)}body.present:not(.fs) #map{height:440px!important}}
+details.notes>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}details.notes>summary::-webkit-details-marker{display:none}details.notes>summary h3{display:inline;margin:0}details.notes>summary:after{content:"▾ show";font-size:12px;color:#1d4ed8;font-weight:600;margin-left:auto}details.notes[open]>summary:after{content:"▴ hide"}details.notes[open]>summary{margin-bottom:8px}
+body.present details.notes{display:none}
+.legend span{white-space:nowrap}
+.tw{max-width:100%}section,.section{min-width:0}
+@media(max-width:700px){#key th:nth-child(4),#key td:nth-child(4){display:none}#key td,#key th{padding-left:6px;padding-right:6px}}
+.hero{box-shadow:inset 0 -4px 0 #16a34a}
+.card{box-shadow:0 1px 3px rgba(10,26,64,.06)}
+@media(min-width:601px){.hero h1{padding-right:130px}body.present .hero h1{padding-right:230px}}
+#legend span.muted{flex-basis:100%;white-space:normal}
+</style></head><body><div class="page">
+<header class="hero"><div class="eyebrow"><span id="eyebrow">Divisions</span><span id="qb"></span></div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="kpis" id="kpis"></div></header>
+<div class="toolbar card" role="toolbar" aria-label="District sets controls">
+  <div class="fld"><label>Sets to show</label><div class="seg" id="topn" role="group" aria-label="Sets to show">
+    <button data-v="6" aria-pressed="true">Top 6</button><button data-v="12" aria-pressed="false">Top 12</button><button data-v="99" aria-pressed="false">All</button></div></div>
+  <div class="fld sec2"><label>Map shows</label><div class="seg" id="lev" role="group" aria-label="Map shows">
+    <button data-v="auto" aria-pressed="true" title="Villages when the set splits a mandal, otherwise mandals">Auto</button><button data-v="m" aria-pressed="false">Mandals</button><button data-v="v" aria-pressed="false">Villages</button></div></div>
+  <div class="fld sec2"><label>Colour seats by</label><div class="seg" id="colby" role="group" aria-label="Colour seats by">
+    <button data-v="seat" aria-pressed="true">Seat</button><button data-v="res" aria-pressed="false">Reserved seats</button><button data-v="votes" aria-pressed="false" id="colvotes" title="Each mandal coloured by a party's majorities in the Assembly elections; thick lines = seat borders">Past results</button></div></div>
+  <div class="fld sec2" id="partyfld" style="display:none"><label for="party">Party</label><select class="sel" id="party"></select></div>
+  <div class="fld sec2"><label>Highlight</label><div class="seg" id="resf" role="group" aria-label="Highlight reserved seats">
+    <button data-v="all" aria-pressed="true">All</button><button data-v="SC" aria-pressed="false">SC</button><button data-v="ST" aria-pressed="false">ST</button></div></div>
+  <div class="fld sec2"><label>&nbsp;</label><button class="sel" id="back" style="cursor:pointer">⤢ Whole district</button></div>
+  <button class="fbtn" id="fbtn" aria-expanded="false">More filters ▾</button>
+  <span class="muted sec2" style="font-size:12.5px;align-self:center">Click a mandal to zoom in and see its villages by name · drag to pan · Ctrl/⌘ + scroll to zoom</span>
+</div>
+<div class="main">
+  <div class="card mapcard"><svg id="map" role="img" aria-label="District map with numbered mandals"></svg><div class="legend" id="legend"></div></div>
+  <aside class="card" id="panel" aria-live="polite"></aside>
+</div>
+<section class="section"><div class="hd"><h3 id="sethd">Sets</h3><p id="setp"></p></div><div class="sets" id="sets"></div></section>
+<section class="section"><div class="hd"><h3>Mandal key</h3><p>Mandals are numbered north to south (west to east within a row). "Kept whole" is the share of maps where the whole mandal is in one seat. Mandals with no outline in the boundary data are numbered last and are not drawn.</p></div>
+  <div class="card tw"><table class="rt" id="key"></table></div></section>
+<details class="section card notes"><summary><h3>How the sets are counted, and where they could be wrong</h3></summary><ul id="notes"></ul></details>
+</div><div id="tip" role="tooltip"></div>
+<script>
+const D=__DATA__,U=__UI__;if(U.compact)document.body.classList.add("compact");
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
+const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
+const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"−")+Math.abs(x*100).toFixed(1)+"%");
+const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
+const M=D.mandals,V=D.villages,DS=D.dist,SETS=D.sets;
+const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat"};
+const VO=U.votes||{},VK=VO.k||{},MAJ=VO.pal||{},MAJW={3:"All three",2:"Two",1:"One",0:"None"};
+S.party=(VO.parties||[]).includes(VO.default)?VO.default:(VO.parties||[])[0];
+const voteFill=c=>{const r=(VK[S.party]||{})[c];return r==null?(VO.nodata||"#d0d5dd"):MAJ[r[0]]};
+const pShares=c=>(((VO.shares||{})[c]||{})[S.party])||null;
+const pct0=v=>v==null?"–":Math.round(v*100)+"";
+function shareShort(c){const v=pShares(c);if(!v)return"";const est=VO.est||[],ys=VO.years||[];return v.map((x,j)=>pct0(x)+(est.includes(ys[j])&&x!=null?"*":"")).join(" · ")}
+/* ---------- seat combinations (combos stage): estimated past votes, present constituencies, actual results */
+const CB=D.cmb||{},PORDER=["YSRCP","TDP","JSP","BJP","INC","NDA","OTHER_PARTIES"];
+const pn=p=>p==="OTHER_PARTIES"?"Others":((VO.names||{})[p]||p),pc=v=>v==null?"–":(v*100).toFixed(1)+"%";
+const yrs=()=>{const y=new Set();for(const v of Object.values(CB.v||{}))for(const k of Object.keys(v))y.add(k);return[...y].sort()};
+const estMark=y=>(VO.est||[]).includes(+y)?"*":"";
+function pastLine(codes){const v=(CB.v||{})[codes];if(!v)return"";const me=S.party||"YSRCP";
+  const parts=yrs().map(y=>{const r=v[y];if(!r)return`${y}${estMark(y)} –`;const w=r.s.find(x=>x[4]===1);const mine=r.s.find(x=>x[0]===me);
+    const short=p=>(VO.blocs||[]).includes(p)?p:pn(p),lead=r.m!=null&&r.m<0.001?"level":`+${(r.m*100).toFixed(1)}`;
+    return`${y}${estMark(y)} ${w?`<b>${esc(short(w[0]))}</b> ${lead}`:"–"}${mine&&w&&w[0]!==me?` <span class="muted">(${esc(short(me))} ${pc(mine[1])})</span>`:""}`});
+  return`<div class="pl" title="Estimated from booth results placed on these mandals; no election was held on these lines. NDA = the alliance in years it fought together (2014 TDP + BJP, 2024 TDP + JSP + BJP).">Past votes (est.): ${parts.join(" · ")}</div>`}
+function comboDetail(codes){const v=(CB.v||{})[codes]||{},ys=yrs(),o=(CB.o||{})[codes]||[];let h="";
+  if(ys.length){const ps=PORDER.filter(p=>ys.some(y=>v[y]&&v[y].s.some(x=>x[0]===p&&x[1]!=null)));
+    h+=`<table class="vt"><caption>Estimated votes in this combination (Assembly)</caption><thead><tr><th>Party</th>${ys.map(y=>`<th class="num">${y}${estMark(y)}</th>`).join("")}</tr></thead><tbody>`
+      +ps.map(p=>`<tr${p===S.party?' class="me"':""}><td>${esc(pn(p))}</td>${ys.map(y=>{const x=v[y]&&v[y].s.find(z=>z[0]===p);if(!x||x[1]==null)return'<td class="num muted">–</td>';
+        return`<td class="num${x[4]===1?" top":""}" title="${x[2]!=null?`middle 90% of maps: ${pc(x[2])}–${pc(x[3])}`:""}">${pc(x[1])}</td>`}).join("")}</tr>`).join("")
+      +`</tbody></table>`}
+  if(o.length){h+=`<div class="ovl"><b>Present constituencies (2008) in it:</b> ${o.map(([n,sh])=>`${n>0?esc(((CB.a||{})[n]||{}).n||("No. "+n)):"city wards (no number)"} ${Math.round(sh*100)}%`).join(" · ")}</div>`;
+    const rows=o.filter(([n])=>n>0&&(CB.a||{})[n]).map(([n])=>{const a=CB.a[n];return`<tr><td>${esc(a.n)}</td>${ys.map(y=>{const r=a.r[y];return r?`<td>${esc(pn(r.w))} +${(r.m*100).toFixed(1)}<span class="muted"> · ${(r.v/100000).toFixed(2)} L</span></td>`:'<td class="muted">–</td>'}).join("")}</tr>`});
+    if(rows.length)h+=`<table class="vt"><caption>Actual results of those constituencies (winner, margin, valid votes)</caption><thead><tr><th>Constituency</th>${ys.map(y=>`<th>${y}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`}
+  return h+`<p class="muted" style="font-size:11.5px;margin:4px 0 0">Estimates: each mandal's booth votes shared over its pieces by adults, averaged over the maps with this combination. A dash = too few booth results for that year.${(VO.est||[]).length?` *${VO.est.join(", ")}: built from constituency totals (no booth results yet).`:""} Candidate names are not in the data yet.</p>`}
+function yrCell(codes,y){const r=((CB.v||{})[codes]||{})[y];if(!r)return'<td class="muted">–</td>';const me=S.party||"YSRCP";
+  const w=r.s.find(x=>x[4]===1),mine=r.s.find(x=>x[0]===me);if(!w)return'<td class="muted">–</td>';
+  const short=p=>(VO.blocs||[]).includes(p)?p:pn(p);
+  if(r.m!=null&&r.m<0.001){const sec=r.s.filter(x=>x[0]!==w[0]&&x[4]===2)[0];return`<td>level <span class="muted">(${esc(short(w[0]))} = ${esc(short(sec?sec[0]:me))} ${pc(w[1])})</span></td>`}
+  return`<td><b>${esc(short(w[0]))}</b> +${(r.m*100).toFixed(1)}${mine&&w[0]!==me?` <span class="muted">(${esc(short(me))} ${pc(mine[1])})</span>`:""}</td>`}
+function mandalCombos(c){const list=((CB.m||{})[c]||[]);if(!list.length)return"";const ys=yrs(),sh=list.slice(0,12);
+  const rows=sh.map((k,j)=>{const i=(CB.c||{})[k]||{},cs=codesOf(k),me=cs.find(x=>x.c===c);
+    const others=cs.filter(x=>x.c!==c).map(x=>`${esc(M[x.c]?M[x.c].n:x.c)}${x.part?" (part)":""}`).join(" + ");
+    const name=`<b>${esc(M[c].n)}${me&&me.part?" (part)":""}</b>${others?" + "+others:" on its own"}`;
+    return`<tr class="crow" data-j="${j}" title="Click to see estimated votes, present constituencies and their actual results"><td><span class="car">▸</span> ${name}</td><td class="num"><b>${pct(i.ps)}</b><br><span class="muted">${i.maps} maps · ${i.n} set${i.n===1?"":"s"} · ${fmt(i.pop)} people</span></td>${ys.map(y=>yrCell(k,y)).join("")}</tr><tr class="cdet" data-j="${j}" hidden><td colspan="${2+ys.length}">${comboDetail(k)}</td></tr>`}).join("");
+  return`<div class="cmbs"><h3>Seat combinations with this mandal <span class="muted">(${list.length})</span></h3><p class="muted" style="font-size:12px;margin:0 0 6px">Each row is one group of mandals that forms a seat on the simulated maps, most common first. Est. = estimated first place and lead on those lines (no election was held on them); in brackets, ${esc(pn(S.party||"YSRCP"))}'s share when it was not first. Click a row for details.</p>
+  <table class="vt ctab"><thead><tr><th>Combination</th><th class="num">Weighted share of maps</th>${ys.map(y=>`<th>Est. ${y}${estMark(y)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${list.length>12?`<p class="muted">${list.length-12} rarer combinations not shown.</p>`:""}</div>`}
+function voteTable(c){const sh=(VO.shares||{})[c],ys=VO.years||[];if(!sh||!ys.length)return"";
+  const ps=(VO.order||[]).filter(p=>sh[p]&&sh[p].some(v=>v!=null)&&p!=="NDA"),nm=p=>(VO.names||{})[p]||(p==="OTHER_PARTIES"?"Others":p);
+  const cell=v=>v==null?'<td class="num muted" title="Not on the ballot, or too few usable votes">–</td>':`<td class="num">${(v*100).toFixed(1)}%</td>`;
+  const best=ys.map((_,j)=>Math.max(...ps.map(p=>sh[p][j]??-1)));
+  const est=VO.est||[];
+  return `<table class="vt"><caption>Vote share in the mandal, Assembly elections</caption><thead><tr><th>Party</th>${ys.map(y=>`<th class="num">${y}${est.includes(y)?"*":""}</th>`).join("")}</tr></thead><tbody>`
+    +ps.map(p=>`<tr${p===S.party?' class="me"':""}><td>${esc(nm(p))}</td>${sh[p].map((v,j)=>v!=null&&v===best[j]&&v>0?cell(v).replace('class="num"','class="num top"'):cell(v)).join("")}</tr>`).join("")
+    +`</tbody></table><p class="muted" style="font-size:11.5px;margin:4px 0 0">Bold = came first that year. Booth results placed on 2011 mandals.${est.length?` <b>*${est.join(", ")}: no booth results yet, so this is the whole constituency's share, not the mandal's.</b>`:""} Turnout (poll %) needs registered-voter counts, not in the data yet.</p>`}
+const voteTxt=c=>{const r=(VK[S.party]||{})[c],nm=(VO.names||{})[S.party]||S.party;return r==null?`${esc(nm)}: too few usable results here`:`${esc(nm)}: majority (over half the valid votes) in <b>${r[1]} of ${r[2]}</b> Assembly elections with usable results`};
+const splits=set=>!!set&&set.seats.some(x=>x.codes.includes("*"));
+const villageView=()=>!!S.focus||S.lev==="v"||(S.lev==="auto"&&splits(curSet())&&Object.keys(V).length>0);
+const L="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const codesOf=t=>t.split(";").filter(Boolean).map(x=>({c:x.replace("*",""),part:x.endsWith("*")}));
+const dcodes=()=>Object.keys(M).sort((a,b)=>M[a].no-M[b].no);
+function bbox(list,store){let b=[1e9,1e9,-1e9,-1e9];for(const c of list){const m=store[c];if(m&&m.bb)b=[Math.min(b[0],m.bb[0]),Math.min(b[1],m.bb[1]),Math.max(b[2],m.bb[2]),Math.max(b[3],m.bb[3])]}return b[0]>1e8?[0,0,D.W,D.H]:b}
+function runs(nums){nums=[...new Set(nums)].sort((a,b)=>a-b);const out=[];let i=0;while(i<nums.length){let j=i;while(j+1<nums.length&&nums[j+1]===nums[j]+1)j++;out.push(j-i>=2?`${nums[i]}–${nums[j]}`:nums.slice(i,j+1).join(", "));i=j+1}return out.join(", ")}
+const no=c=>M[c]?M[c].no:null;
+function seatTxt(seat){const cs=codesOf(seat.codes);const w=cs.filter(x=>!x.part).map(x=>no(x.c)).filter(x=>x!=null),p=cs.filter(x=>x.part).map(x=>no(x.c)).filter(x=>x!=null);return runs(w)+(p.length?`${w.length?", ":""}part of ${runs(p)}`:"")}
+const curSet=()=>SETS.find(x=>x.o===S.set)||SETS[0];
+const RS=U.res||{SC:["#e9d7fe","#b692f6","#6941c6"],ST:["#fddcab","#f38744","#b54708"],GEN:"#eef0f3",cut:[.5,.8]};
+const resShade=(c,f)=>(c!=="SC"&&c!=="ST")?RS.GEN:RS[c][f==null||f>=RS.cut[1]?2:(f>=RS.cut[0]?1:0)];
+const r1=v=>Math.abs(v-Math.round(v))<.05?String(Math.round(v)):v.toFixed(1);
+function resLine(set){if(!set||set.seats.every(x=>x.sc==null&&x.st==null))return"";const sc=set.seats.reduce((a,x)=>a+(x.sc||0),0),st=set.seats.reduce((a,x)=>a+(x.st||0),0);
+  return ` <b>Reserved seats in Set ${set.o}:</b> ${r1(sc)} SC and ${r1(st)} ST on average across its maps<span class="hint-res"> (use <b>Colour seats by → Reserved seats</b> or <b>Highlight SC / ST</b> to see which)</span>.`}
+/* one rule everywhere: a seat counts as SC / ST in a set only when reserved on at least half of the set's maps */
+const resCat=r=>{const sc=r.sc||0,st=r.st||0;if(sc<=0&&st<=0)return{c:"GEN",v:0};const c=sc>=st?"SC":"ST";return{c,v:c==="SC"?sc:st}};
+function resTxt(s){if(s.sc==null&&s.st==null)return"–";const p=[];if(s.sc>0)p.push(`SC on ${pct(s.sc)}`);if(s.st>0)p.push(`ST on ${pct(s.st)}`);return p.length?p.join(", "):"General on every map"}
+function resOf(set,i){const x=ordered(set)[i]||{};return{sc:x.sc,st:x.st}}
+function resTag(r){if(r.sc==null&&r.st==null)return"";const{c,v}=resCat(r);if(c==="GEN")return"";const t=pct(v),on=v>=RS.cut[0];
+  return `<span class="rtag ${on?c:"GEN"}" title="${c} on ${t} of the maps with this set${on?"":" (General on most of them)"}">${on?`${c} · ${t}`:`General · ${c} ${t}`}</span>`}
+const seatCol=i=>SEATCOL[i%SEATCOL.length];
+/* requirement #3 (look=after): touching seats never share a colour, four colours always enough (exact search, then greedy) */
+const AFTER=U.look==="after"&&(U.four||[]).length>=4,FOUR=U.four||[],MADJ=(D.madj||[]),COLS={};
+function colourSet(set){if(COLS[set.o])return COLS[set.o];const n=set.seats.length,som=seatOfMandal(set),nb=[...Array(n)].map(()=>new Set());
+  const link=(i,j)=>{if(i!==j){nb[i].add(j);nb[j].add(i)}};
+  if(set.adj&&set.adj.length){const lv=letterOf(set);for(const [a,b] of set.adj)link(lv[a],lv[b])}   // exact: blocks that touch on the map
+  else{for(const [a,b] of MADJ){const x=som[a],y=som[b];if(x&&y)for(const i of x.all)for(const j of y.all)link(i,j)}   // fallback: mandals
+    for(const x of Object.values(som))for(const i of x.all)for(const j of x.all)link(i,j)}
+  for(const [a,b] of mTouch()){const x=som[a],y=som[b];if(x&&y)link(x.i,y.i)}   // and mandals that touch as drawn (what the eye sees)
+  const order=[...Array(n).keys()];
+  const solve=k=>{const col=Array(n).fill(-1);let budget=200000;
+    const go=()=>{let best=-1,bk=null;for(const s of order){if(col[s]>=0)continue;const sat=new Set([...nb[s]].filter(t=>col[t]>=0).map(t=>col[t])).size;
+        const key=[-sat,-nb[s].size,s];if(bk===null||key[0]<bk[0]||(key[0]===bk[0]&&(key[1]<bk[1]||(key[1]===bk[1]&&key[2]<bk[2])))){bk=key;best=s}}
+      if(best<0)return true;const used=new Set([...nb[best]].filter(t=>col[t]>=0).map(t=>col[t]));
+      for(let c=0;c<k;c++){if(used.has(c))continue;if(--budget<0)return false;col[best]=c;if(go())return true;col[best]=-1}return false};
+    return go()?col:null};
+  let col=null;for(let k=Math.min(4,n);k<=4&&!col;k++)col=solve(Math.max(k,1));   // use all four when there are 4+ seats
+  if(!col){col=Array(n).fill(-1);for(const s of order){const u=new Set([...nb[s]].map(t=>col[t]));let c=0;while(u.has(c)&&c<FOUR.length-1)c++;col[s]=c}}
+  return COLS[set.o]=col}
+let MT=null;function mTouch(){if(MT)return MT;const cell=new Map(),g=3;   // drawn mandal outlines that meet (shared grid cells)
+  for(const c of dcodes()){const m=M[c];if(!m)continue;const seen=new Set();for(const d of m.parts){const n=d.match(/-?\d+(?:\.\d+)?/g)||[];
+      for(let k=0;k+1<n.length;k+=2){const key=Math.round(+n[k]/g)+","+Math.round(+n[k+1]/g);if(seen.has(key))continue;seen.add(key);(cell.get(key)||cell.set(key,new Set()).get(key)).add(c)}}}
+  const cnt=new Map();for(const ms of cell.values()){if(ms.size<2)continue;const a=[...ms];for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const k=a[i]<a[j]?a[i]+"|"+a[j]:a[j]+"|"+a[i];cnt.set(k,(cnt.get(k)||0)+1)}}
+  MT=[...cnt].filter(([k,v])=>v>=2).map(([k])=>k.split("|"));return MT}
+function seatFill(set,i){return AFTER&&set?FOUR[colourSet(set)[i]%FOUR.length]:seatCol(i)}
+function fillOf(set,i){if(S.col==="res"&&set){const r=resOf(set,i);if(r.sc!=null||r.st!=null){const{c,v}=resCat(r);return v>=RS.cut[0]?resShade(c,v):RS.GEN}}
+  return seatFill(set,i)}
+function resMatch(set,i){if(S.res==="all"||!set)return true;const r=resOf(set,i);return((S.res==="SC"?r.sc:r.st)||0)>=.5}
+function ordered(set){return set.seats.map((s,k)=>({...s,k,min:Math.min(...codesOf(s.codes).map(x=>no(x.c)??999))})).sort((a,b)=>a.min-b.min)}
+function letterOf(set){const o=ordered(set),m={};o.forEach((s,i)=>m[s.k]=i);return m}    // seat index in set.seats -> letter index
+function seatOfMandal(set){const m={};ordered(set).forEach((s,i)=>codesOf(s.codes).forEach(x=>{const o=m[x.c];if(o&&x.part){if(!o.all.includes(i))o.all.push(i);return}m[x.c]={i,part:x.part,all:[i]}}));return m}
+/* ---------- map with pan / zoom */
+const svg=$("map");let VB=[0,0,D.W,D.H],anim=null;
+function setVB(v){if(!(v[2]>0&&v[3]>0)||v.some(x=>!isFinite(x)))return;VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
+function fitBox(b,pad=.05){const w=Math.max(b[2]-b[0],5),h=Math.max(b[3]-b[1],5),r=(svg.clientWidth>10&&svg.clientHeight>10)?svg.clientWidth/svg.clientHeight:1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
+function zoomTo(t){cancelAnimationFrame(anim);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)setVB(t);else anim=requestAnimationFrame(step)}
+const gF=document.createElementNS(NS,"g"),gH=document.createElementNS(NS,"g"),gB=document.createElementNS(NS,"g"),gO=document.createElementNS(NS,"g"),gT=document.createElementNS(NS,"g");
+svg.insertAdjacentHTML("afterbegin",`<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="#344054" stroke-opacity=".55" stroke-width="2"/></pattern>
+<filter id="ring" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="2" result="a"/><feMorphology in="a" operator="erode" radius="2" result="c"/><feMorphology id="ringr" in="c" operator="dilate" radius="2" result="d"/><feComposite in="d" in2="c" operator="out" result="r"/><feFlood flood-color="#0a1a40"/><feComposite in2="r" operator="in"/></filter></defs>`);
+gH.style.pointerEvents="none";gO.style.pointerEvents="none";svg.append(gF,gH,gB,gO,gT);
+const ELM={},ELV={};
+(function draw(){
+  for(const [c,m] of Object.entries(M))for(const d of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.dataset.c=c;e.dataset.k="m";gF.appendChild(e);(ELM[c]=ELM[c]||[]).push(e)}
+  for(const [id,v] of Object.entries(V))for(const d of v.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.setAttribute("class","v");e.dataset.v=id;e.dataset.c=v.m;e.style.display="none";gF.appendChild(e);(ELV[id]=ELV[id]||[]).push(e)}
+  for(const m of Object.values(M))for(const d of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.setAttribute("class","mb");gB.appendChild(e)}})();
+function paint(){const set=curSet(),som=set?seatOfMandal(set):{},lv=set?letterOf(set):{};
+  const showV=villageView();
+  gH.innerHTML="";if(AFTER&&set)for(const [c,x] of Object.entries(som))if(x.part&&ELM[c])for(const e of ELM[c]){const h=document.createElementNS(NS,"path");h.setAttribute("d",e.getAttribute("d"));h.setAttribute("fill","url(#hatch)");if(S.focus&&S.focus!==c)h.style.opacity=".3";gH.appendChild(h)}
+  const VOTES=S.col==="votes"&&S.party;
+  for(const [c,els] of Object.entries(ELM)){const s=som[c];for(const e of els){e.style.display=showV?"none":"";e.style.fill=VOTES?voteFill(c):(s?fillOf(set,s.i):"#e4e7ec");e.style.fillOpacity=s&&s.part&&!AFTER&&!VOTES?".55":"1";
+      const dimR=s&&!resMatch(set,s.i);if(dimR)e.style.fill="#f2f4f7";e.style.opacity=(S.focus&&S.focus!==c)?".3":"1"}}
+  for(const [id,els] of Object.entries(ELV)){const v=V[id],k=set&&set.v?set.v[id]:undefined,s=som[v.m];
+    const i=k!=null?lv[k]:(s?s.i:null);
+    for(const e of els){e.style.display=showV?"":"none";e.style.fill=VOTES?voteFill(v.m):(i!=null?(resMatch(set,i)?fillOf(set,i):"#f2f4f7"):"#e4e7ec");e.style.opacity=(S.focus&&S.focus!==v.m)?".3":"1"}}
+  rings(set,som,VOTES);legend();labels()}
+/* seat borders as thick lines (Past results view): each seat's pieces, closed over small gaps, ringed */
+function rings(set,som,on){gO.innerHTML="";if(!on||!set)return;const lv=letterOf(set),by={};
+  for(const [c,x] of Object.entries(som))if(!x.part&&ELM[c])(by[x.i]=by[x.i]||[]).push(...ELM[c].map(e=>e.getAttribute("d")));
+  if(set.v)for(const [id,k] of Object.entries(set.v)){const i=lv[k];if(i==null||!ELV[id])continue;const x=som[V[id].m];if(x&&!x.part)continue;(by[i]=by[i]||[]).push(...ELV[id].map(e=>e.getAttribute("d")))}
+  for(const [c,x] of Object.entries(som))if(x.part&&ELM[c]&&!(set.v&&Object.values(set.v).length))(by[x.i]=by[x.i]||[]).push(...ELM[c].map(e=>e.getAttribute("d")));
+  for(const ds of Object.values(by)){const g=document.createElementNS(NS,"g");g.setAttribute("filter","url(#ring)");
+    g.innerHTML=ds.map(d=>`<path d="${d}" fill="#000"/>`).join("");gO.appendChild(g)}}
+function labels(){gT.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1),z=D.W/VB[2];const rr=document.getElementById("ringr");if(rr)rr.setAttribute("radius",(1.6*k).toFixed(3));const cw=svg.clientWidth,ch=svg.clientHeight,placed=[];
+  const put=(x,y,txt,cls,fs,pad=0,sub=null)=>{const px=(x-VB[0])/VB[2]*cw,py=(y-VB[1])/VB[3]*ch,hw=Math.max(txt.length,sub?sub.txt.length:0)*fs*.3+3+pad,hh=sub?fs+sub.fs+4:fs+2;if(px<0||py<0||px>cw||py>ch)return false;
+    if(placed.some(([a,b,w,h])=>Math.abs(a-px)<w+hw&&Math.abs(b-py)<Math.max(h||fs+2,hh)))return false;placed.push([px,py+(sub?sub.fs/2:0),hw,hh]);
+    if(sub){const t2=document.createElementNS(NS,"text");t2.setAttribute("x",x);t2.setAttribute("y",y+(fs/2+sub.fs/2+2)*k);t2.setAttribute("class",sub.cls);t2.style.fontSize=(sub.fs*k)+"px";t2.style.strokeWidth=(sub.fs*.25*k)+"px";t2.textContent=sub.txt;gT.appendChild(t2)}
+    const t=document.createElementNS(NS,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("class",cls);t.style.fontSize=(fs*k)+"px";t.style.strokeWidth=(fs*.25*k)+"px";t.textContent=txt;gT.appendChild(t);return true};
+  const set=curSet();if(set&&!S.focus){const som=seatOfMandal(set),acc={};   // seat letter at the middle of each seat
+    for(const c of dcodes()){const x=som[c],m=M[c];if(!x||x.part||m.cx==null)continue;const w=m.pop||1,o=acc[x.i]||(acc[x.i]={x:0,y:0,w:0,whole:1});o.x+=m.cx*w;o.y+=m.cy*w;o.w+=w}
+    if(set.v){const lv=letterOf(set);for(const [id,k] of Object.entries(set.v)){const i=lv[k],v=V[id];if(i==null||acc[i]&&acc[i].whole||!v||v.cx==null)continue;
+      const o=acc[i]||(acc[i]={x:0,y:0,w:0});o.x+=v.cx;o.y+=v.cy;o.w+=1}}
+    for(const [i,o] of Object.entries(acc))if(o.w)put(o.x/o.w,o.y/o.w,L[i],"slab",24,10)}
+  if(AFTER)for(const c of dcodes()){const m=M[c];if(m.cx==null)continue;const d=document.createElementNS(NS,"circle");
+    d.setAttribute("cx",m.cx);d.setAttribute("cy",m.cy);d.setAttribute("r",4*k);d.setAttribute("class","mdot");if(S.focus&&S.focus!==c)d.style.opacity=".3";gT.appendChild(d)}
+  const VL=S.col==="votes"&&S.party&&(VO.years||[]).length;
+  for(const c of dcodes()){const m=M[c];if(m.cx==null)continue;const y0=AFTER?m.cy+11*k:m.cy;
+    if(VL){const sh=shareShort(c);if(!put(m.cx,y0,`${m.no}. ${m.n}`,"mlab",11,0,sh?{txt:sh,cls:"mval",fs:10.5}:null)&&sh)put(m.cx,y0,`${m.no}: ${sh}`,"mval",10.5)}   // no room: number + values only
+    else put(m.cx,y0,`${m.no}. ${m.n}`,"mlab",12)}
+  if(S.focus||z>2.2){const list=Object.entries(V).filter(([id,v])=>v.cx!=null&&(!S.focus||v.m===S.focus));
+    if(S.focus||z>2.2)for(const [id,v] of list)put(v.cx,v.cy,v.n,"vlab",10)}}
+const HASV=new Set(Object.values(V).map(v=>String(v.m)));
+function noOutline(){if(!villageView())return"";const g=dcodes().filter(c=>!HASV.has(String(c)));return g.length?`<span class="muted">White gap${g.length>1?"s":""}: ${g.map(c=>esc(M[c].n)).join(", ")} ${g.length>1?"have":"has"} no village outlines in the boundary data (town wards); their seats are listed in the panel and the Mandal key.</span>`:""}
+function legend(){const set=curSet();
+  const none=set&&S.res!=="all"&&!ordered(set).some((x,i)=>resMatch(set,i))?`<span style="font-weight:700;color:var(--ink)">No ${S.res} seats in ${esc(DS.n)} on the maps with Set ${set.o}.</span>`:"";
+  if(set&&S.col==="res"){$("legend").innerHTML=["SC","ST"].map(c=>`<span><i style="background:${RS[c][2]}"></i>${c} · 80%+ of maps</span><span><i style="background:${RS[c][1]}"></i>${c} · 50–80%</span>`).join("")+`<span><i style="background:${RS.GEN}"></i>General (under 50%)</span>${none}<span class="muted">Share of the maps with Set ${set.o} · `+ordered(set).map((s,i)=>`Seat ${L[i]}: ${resTxt(s)}`).join(" · ")+`</span>`;return}
+  if(set&&S.col==="votes"&&S.party){const nm=(VO.names||{})[S.party]||S.party,bloc=(VO.blocs||[]).includes(S.party);
+    $("legend").innerHTML=[3,2,1,0].map(k=>`<span><i style="background:${MAJ[k]}"></i>${bloc?({3:"Every election",2:"",1:"Some",0:"None"})[k]:MAJW[k]}</span>`).filter(x=>!x.includes("></i></span>")).join("")
+      +`<span><i style="background:${VO.nodata||"#d0d5dd"}"></i>Too few results</span><span class="muted">${esc(nm)}: in how many Assembly elections (2014, 2019, 2024) it won over half the valid votes in the mandal. Thick dark lines = seat borders in Set ${set.o}. Numbers under each mandal: ${esc(nm)} vote % in ${(VO.years||[]).join(" · ")}${(VO.est||[]).length?` (* ${VO.est.join(", ")}: constituency total, no booth results yet)`:""}.</span>`;return}
+  if(none){$("legend").innerHTML=none;return}
+  $("legend").innerHTML=set?ordered(set).map((s,i)=>`<span><i style="background:${fillOf(set,i)}"></i>Seat ${L[i]}</span>`).join("")+`<span class="muted">${AFTER?`<span class="lk"><i class="hatchsw"></i>Split mandal (shared by seats)</span><span class="lk"><i class="dotsw"></i>Mandal centre</span><span class="muted"> · </span>`:""}${villageView()?"Villages coloured by their seat on a map with this set (thick lines = mandals)":(AFTER?"Touching seats never share a colour":"Lighter = mandal only partly in that seat")}${S.focus?` · showing ${esc(M[S.focus].n)} mandal`:""}</span>${noOutline()}`:""}
+(function interact(){let drag=null,moved=false;const pts=new Map();
+  const toSvg=(x,y)=>{const r=svg.getBoundingClientRect();return[VB[0]+(x-r.left)/r.width*VB[2],VB[1]+(y-r.top)/r.height*VB[3]]};
+  const zoomAt=(x,y,f)=>{cancelAnimationFrame(anim);const [sx,sy]=toSvg(x,y);const w=Math.min(D.W*1.3,Math.max(D.W/120,VB[2]*f)),h=w*VB[3]/VB[2];const r=svg.getBoundingClientRect();setVB([sx-(x-r.left)/r.width*w,sy-(y-r.top)/r.height*h,w,h])};
+  svg.addEventListener("wheel",e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0022))},{passive:false});
+  svg.addEventListener("pointerdown",e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);drag={x:e.clientX,y:e.clientY,vb:[...VB]};moved=false});
+  svg.addEventListener("pointermove",e=>{
+    if(pts.has(e.pointerId)){const prev=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+      if(pts.size===2){const [a,b]=[...pts.values()];const o=a===pts.get(e.pointerId)?b:a;const d0=Math.hypot(prev[0]-o[0],prev[1]-o[1]),d1=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d0>0&&d1>0)zoomAt((a[0]+b[0])/2,(a[1]+b[1])/2,d0/d1);moved=true;return}
+      if(drag&&Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4){moved=true;svg.classList.add("drag");const r=svg.getBoundingClientRect();setVB([drag.vb[0]-(e.clientX-drag.x)/r.width*VB[2],drag.vb[1]-(e.clientY-drag.y)/r.height*VB[3],VB[2],VB[3]])}}
+    if(e.pointerType!=="touch")tipAt(e.target,e.clientX,e.clientY)});
+  const up=e=>{pts.delete(e.pointerId);svg.classList.remove("drag");
+    if(drag&&!moved&&e.type==="pointerup"){const t=document.elementFromPoint(e.clientX,e.clientY);if(t&&t.dataset&&t.dataset.c){if(e.pointerType==="touch")tipAt(t,e.clientX,e.clientY);focusMandal(t.dataset.c)}}
+    if(!pts.size)drag=null};
+  svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+  svg.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch")$("tip").style.display="none"})})();
+function tipAt(t,x,y){const tip=$("tip"),c=t&&t.dataset?t.dataset.c:null;if(!c||!M[c]){tip.style.display="none";return}
+  const set=curSet(),som=set?seatOfMandal(set):{},m=M[c],vid=t.dataset.v,v=vid?V[vid]:null,lv=set?letterOf(set):{};
+  let seat=som[c]?L[som[c].i]:null;if(v&&set&&set.v&&set.v[vid]!=null)seat=L[lv[set.v[vid]]];
+  tip.innerHTML=`${v?`<b>${esc(v.n)}</b> <span class="s">village · </span>`:""}<b>${m.no}. ${esc(m.n)}</b> <span class="s">mandal · ${fmt(m.pop)} people</span>${seat?`<br>Set ${set.o}: Seat ${seat}${som[c]&&som[c].part?(som[c].all.length>1?` (mandal split across Seats ${som[c].all.map(j=>L[j]).join(", ")})`:" (mandal split)"):""}`:""}<br><span class="s">Kept whole on ${pct(m.kw)} of maps</span>`;
+  tip.style.display="block";tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(y+14+tip.offsetHeight>innerHeight?y-tip.offsetHeight-10:y+14)+"px"}
+function focusMandal(c){S.focus=c;paint();zoomTo(M[c].bb?fitBox(M[c].bb,.15):fitBox(bbox(Object.keys(M),M),.03));panel();key()}
+function whole(){S.focus=null;paint();zoomTo(fitBox(bbox(Object.keys(M),M),.03));panel();key()}
+/* ---------- mini map (mandal level) */
+function mini(set){const codes=dcodes(),b=bbox(codes,M),w=b[2]-b[0],h=b[3]-b[1],pad=.04,som=seatOfMandal(set),fs=Math.max(w,h)/22;
+  let s=`<svg viewBox="${[b[0]-w*pad,b[1]-h*pad,w*(1+2*pad),h*(1+2*pad)].join(" ")}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
+  for(const c of codes){const m=M[c],x=som[c];for(const d of m.parts)s+=`<path d="${d}" style="fill:${x?seatFill(set,x.i):"#e4e7ec"}${x&&x.part&&!AFTER?";fill-opacity:.55":""}"/>`;
+    if(AFTER&&x&&x.part)for(const d of m.parts)s+=`<path d="${d}" style="fill:url(#hatch);stroke:none"/>`}
+  if(codes.length<=40)for(const c of codes){const m=M[c];if(m.cx!=null)s+=`<text x="${m.cx}" y="${m.cy}" style="font-size:${fs}px;stroke-width:${fs/4}px">${m.no}</text>`}
+  return s+"</svg>"}
+/* ---------- sections */
+function head(){const top=SETS[0],n=top?top.n:0;
+  $("eyebrow").textContent=`Divisions · ${fmt(DS.maps)} simulated maps`;
+  $("qb").innerHTML=U.quick&&!U.compact?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
+  $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${n} possible way${n===1?"":"s"} to divide them`;
+  $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the simulated maps produce <b>${n} different set${n===1?"":"s"}</b>. Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.${resLine(curSet())}`;
+  const k=[[`${DS.seats}`,"Assembly seats"],[`${n}`,"ways to divide them (sets)"],[top?pct(top.p):"–","maps using Set 1"],[`${DS.mandals}`,"mandals"],[fmt(Object.keys(V).length),"villages / wards"]];
+  $("kpis").innerHTML=k.map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("")}
+function setsSection(){const shown=SETS.slice(0,S.top),sum=SETS.reduce((a,x)=>a+(x.p||0),0),base=new Set(SETS[0]?SETS[0].seats.map(t=>t.codes):[]);
+  $("sethd").textContent=`${DS.n}: the ${SETS.length} way${SETS.length===1?"":"s"} to divide its ${DS.seats} Assembly seats`;
+  $("setp").textContent=`Most common first. Each line is one seat: the mandal numbers it holds, its people and size against ${D.basis==="district"?`this district's average seat (${fmt(D.dideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`:`the state average seat (${fmt(D.ideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`}. Seats marked with a blue edge differ from Set 1; ▲ = close to the size limit. A tag such as “SC · 74%” means the seat is SC-reserved on 74% of the maps with that set (SC / ST from 50%; below that it is shown as General). Click a set to show it on the map.`;
+  $("sets").innerHTML=shown.map(x=>`<button class="setcard${x.o===S.set?" on":""}" data-o="${x.o}"${x.o===S.set?' aria-current="true"':""} aria-label="Set ${x.o}, ${pct(x.p)} of maps${(()=>{const n={SC:0,ST:0};ordered(x).forEach(t=>{const r=resCat(t);if(r.v>=RS.cut[0])n[r.c]++});return n.SC||n.ST?`, ${n.SC} SC and ${n.ST} ST seats`:""})()}"><div class="top"><b>Set ${x.o}</b><span class="pct">${pct(x.p)}</span></div>${mini(x)}
+      <div class="meta">${x.maps} of ${fmt(DS.maps)} maps (unweighted)${Math.abs((x.p||0)-(x.pr||0))>.2?` · ${pct(x.pr)} unweighted`:""}</div>
+      ${ordered(x).map((s,i)=>{const diff=x.o>1&&!base.has(s.codes);return`<div class="ln${resMatch(x,i)?"":" dim"}"${diff?' style="background:#eff6ff;box-shadow:inset 3px 0 0 #1d4ed8;border-radius:6px"':""}><span class="sw" style="background:${seatFill(x,i)}"></span><span><b>Seat ${L[i]}</b>: ${seatTxt(s)}${resTag(s)}${diff?' <span class="muted nowrap" style="font-size:11.5px">≠ Set 1</span>':""}</span><span class="p${Math.abs(s.dev||0)>U.tol*.8?" hi":""}" title="${D.basis==="district"?`vs district average; vs state average ${sgn(s.devs)}`:"vs state average"}">${fmt(s.pop)} · ${sgn(s.dev)}</span></div>`}).join("")}
+      <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div></button>`).join("")+
+    ((SETS.length>shown.length||1-sum>.005)?`<div class="morerow">${SETS.length>shown.length?`<button class="more" id="moresets">Show ${SETS.length-shown.length} more set${SETS.length-shown.length===1?"":"s"}</button>`:""}${1-sum>.005?`<span class="muted" style="font-size:12.5px">${pct(1-sum)} of maps use rarer sets that are not stored</span>`:""}</div>`:"");
+  if($("moresets"))$("moresets").onclick=()=>document.querySelector('#topn button[data-v="99"]').click();
+  $("sets").querySelectorAll(".setcard[data-o]").forEach(b=>b.onclick=()=>{S.set=+b.dataset.o;render(false);if(innerWidth<1100)svg.scrollIntoView({behavior:"smooth",block:"start"})})}
+function panel(){const set=curSet(),el=$("panel");
+  if(!set){el.innerHTML=`<h2>No sets</h2><p class="muted">Re-run the mandals step.</p>`;return}
+  if(S.focus){const m=M[S.focus],vs=Object.entries(V).filter(([id,v])=>v.m===S.focus).sort((a,b)=>a[1].n.localeCompare(b[1].n)),lv=letterOf(set),som=seatOfMandal(set);
+    el.innerHTML=`<div class="eye">Mandal ${m.no} · Set ${set.o}</div><h2>${esc(m.n)}</h2>${S.col==="votes"&&S.party?`<p style="margin:4px 0 0"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:${voteFill(S.focus)}"></i>${voteTxt(S.focus)}</p>${voteTable(S.focus)}`:""}<p class="muted" style="margin:2px 0 0">${fmt(m.pop)} people · ${vs.length} villages / wards · kept whole on ${pct(m.kw)} of maps</p>
+      <div class="insight">${(()=>{const cnt={};for(const [id,v] of vs){const k=set.v?set.v[id]:undefined,i=k!=null?lv[k]:(som[S.focus]?som[S.focus].i:null);if(i!=null)cnt[i]=(cnt[i]||0)+1}
+        const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);if(!ks.length)return m.noshape?`This mandal (${fmt(m.pop)} people) has no outline in the boundary data, so it is not drawn. In Set ${set.o} it is in <b>Seat ${som[S.focus]?L[som[S.focus].i]:"–"}</b>.`:"No village outlines for this mandal.";
+        if(ks.length===1)return`In Set ${set.o} all ${vs.length} villages are in <b>Seat ${L[ks[0]]}</b>.`;
+        return`In Set ${set.o} villages fall in ${ks.map(k=>`<b>Seat ${L[k]}</b> (${cnt[k]})`).join(", ")}, on the highest-weighted map with this set. A few small villages in another seat usually sit on the mandal edge.`})()}</div>
+      ${mandalCombos(S.focus)}
+      <h3 style="font-size:13px;margin:14px 0 4px">Villages / wards <span class="muted">(${vs.length}, coloured by seat in Set ${set.o})</span></h3>
+      <div style="font-size:13px;columns:2;column-gap:14px">${vs.map(([id,v])=>{const k=set.v?set.v[id]:undefined,i=k!=null?lv[k]:(som[S.focus]?som[S.focus].i:null);return`<div style="break-inside:avoid;margin:2px 0"><span class="sw" style="display:inline-block;width:9px;height:9px;vertical-align:0;margin-right:5px;background:${i!=null?fillOf(set,i):"#e4e7ec"}"></span>${esc(v.n)}</div>`}).join("")}</div>
+      <p style="margin-top:10px"><button class="sel" id="pback" style="cursor:pointer">⤢ Back to the whole district</button></p>`;
+    $("pback").onclick=whole;el.querySelectorAll("tr.crow").forEach(r=>r.onclick=()=>{const d=el.querySelector(`tr.cdet[data-j="${r.dataset.j}"]`);d.hidden=!d.hidden;r.classList.toggle("open",!d.hidden)});return}
+  el.innerHTML=`<div class="eye">${esc(DS.n)} · Set ${set.o}</div><h2>${pct(set.p)} <span style="font-size:15px;font-weight:600;color:var(--mut)">weighted share</span></h2><p class="muted" style="margin:2px 0 0">${set.maps} of ${fmt(DS.maps)} maps (unweighted) divide ${esc(DS.n)} exactly this way; the weighted share favours maps that keep mandals whole, compact and balanced.</p>
+    ${ordered(set).map((s,i)=>{const cs=codesOf(s.codes);return`<div class="seatline${resMatch(set,i)?"":" dim"}"><span class="sw" style="background:${seatFill(set,i)}"></span><div><b>Seat ${L[i]}</b>${resTag(s)} · ${fmt(s.pop)} people (${sgn(s.dev)})<small>${cs.map(x=>`${no(x.c)??"?"}. ${esc(M[x.c]?M[x.c].n:x.c)}${x.part?" (part)":""}`).join(" · ")}</small>${(CB.v||{})[s.codes]?`<details class="cmb in"><summary>${pastLine(s.codes)}</summary>${comboDetail(s.codes)}</details>`:""}</div></div>`}).join("")}
+    <div class="insight">${SETS.length>1?`Set 1 is the most common division; ${SETS.length-1} other${SETS.length>2?"s are":" is"} possible. Click a mandal on the map to see its seat combinations and villages.`:`Every simulated map divides ${esc(DS.n)} the same way. Click a mandal on the map to see its seat combinations and villages.`}</div>`}
+function key(){const set=curSet(),som=set?seatOfMandal(set):{};
+  $("key").innerHTML=`<thead><tr><th class="n">No.</th><th>Mandal</th><th class="n">People (2011)</th><th class="n">Villages / wards</th><th class="n">Kept whole</th>${(VO.years||[]).map(y=>`<th class="n">${esc((VO.names||{})[S.party]||S.party||"")} ${y}${(VO.est||[]).includes(y)?"*":""}</th>`).join("")}<th>Seat in Set ${set?set.o:"–"}</th></tr></thead><tbody>${dcodes().map(c=>{const m=M[c],s=som[c],nv=Object.values(V).filter(v=>v.m===c).length;return`<tr class="r${S.focus===c?" on":""}" tabindex="0" data-c="${c}"><td class="n"><span class="badge">${m.no}</span></td><td>${esc(m.n)}${m.noshape?' <span class="muted" style="font-size:11.5px">(no outline in the boundary data; not drawn)</span>':""}</td><td class="n">${fmt(m.pop)}</td><td class="n">${nv}</td><td class="n">${pct(m.kw)}</td>${(VO.years||[]).map((y,j)=>{const v=pShares(c),x=v?v[j]:null;return`<td class="n">${x==null?'<span class="muted">–</span>':(x*100).toFixed(1)+"%"}</td>`}).join("")}<td>${s?`<span class="sw" style="display:inline-block;vertical-align:-2px;background:${fillOf(set,s.i)}"></span> Seat${s.all.length>1?"s":""} ${s.all.map(j=>L[j]).join(", ")}${s.part?" (split)":""}`:"–"}</td></tr>`}).join("")}</tbody>`;
+  $("key").querySelectorAll("tr.r").forEach(tr=>{const go=()=>{focusMandal(tr.dataset.c);svg.scrollIntoView({behavior:"smooth",block:"nearest"})};tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}})}
+function notes(){$("notes").innerHTML=[
+  `<b>Seats per district.</b> ${esc(DS.n)} gets ${DS.seats} Assembly seats from its population (largest remainder statewide). That number is the same on every map; only how the mandals are divided changes.`,
+  `<b>What a set is.</b> On each simulated legal map the district's mandals are divided among its seats. Maps with exactly the same division are one set; sets are listed from the most common. Seats are unnamed groups, lettered A, B, C… by their lowest mandal number.`,
+  `<b>Membership.</b> A mandal is in a seat's group if at least ${Math.round(U.share*100)}% of its people are in the seat, or it gives that share of the seat's people. A split mandal appears as "part of" in each seat; at village level, villages are coloured by their seat on the highest-weighted map with that set.`,
+  `<b>Percentages.</b> Share of the district's simulated maps with that set, weighted towards maps that keep mandals whole, are compact and balanced. Up to 20 sets per district are stored. ${U.quick?"This is a quick run with few maps.":""}`,
+  `<b>Size limit.</b> ${D.basis==="district"?`In this scenario every seat is within ±${Math.round(U.tol*100)}% of the district's own average seat (${fmt(D.dideal)}), as the 2008 Delimitation Commission Guidelines word the rule. Against the state average (${fmt(D.ideal)}) a seat here can be further off.`:`In this scenario every seat is within ±${Math.round(U.tol*100)}% of the state average seat (${fmt(D.ideal)}), stricter than the 2008 Guidelines' district average (${fmt(D.dideal)} here). Where the district average is far from the state's, mandals must be split and fewer sets exist; scenario alt_dtol uses the district average.`}`,
+  `<b>SC / ST seats.</b> The number of SC and ST seats is fixed statewide (population shares); which seats get them is decided on each statewide map, ST first where the ST share is highest, then SC where the SC share is highest, spread across districts (rules reservation_order, sc_district_spread; ASSUMED). A seat's tag (e.g. "ST 100%") is the share of the maps with that set on which it is reserved.`,
+  `<b>Neutral.</b> This page describes possible divisions. It does not recommend any boundary.`].map(x=>`<li>${x}</li>`).join("")}
+function render(refit){head();paint();panel();setsSection();key();notes();if(refit)whole();fitFrame()}
+document.querySelectorAll("#topn button").forEach(b=>b.onclick=()=>{S.top=+b.dataset.v;document.querySelectorAll("#topn button").forEach(x=>x.setAttribute("aria-pressed",x===b));setsSection();fitFrame()});
+document.querySelectorAll("#colby button").forEach(b=>b.onclick=()=>{S.col=b.dataset.v;document.querySelectorAll("#colby button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  $("partyfld").style.display=S.col==="votes"?"":"none";render(false)});
+if(!(VO.parties||[]).length)$("colvotes").style.display="none";
+$("party").innerHTML=(VO.parties||[]).map(p=>`<option value="${esc(p)}"${p===S.party?" selected":""}>${esc((VO.names||{})[p]||p)}</option>`).join("");
+$("party").onchange=e=>{S.party=e.target.value;render(false)};
+document.querySelectorAll("#resf button").forEach(b=>b.onclick=()=>{S.res=b.dataset.v;document.querySelectorAll("#resf button").forEach(x=>x.setAttribute("aria-pressed",x===b));render(false)});
+document.querySelectorAll("#lev button").forEach(b=>b.onclick=()=>{S.lev=b.dataset.v;document.querySelectorAll("#lev button").forEach(x=>x.setAttribute("aria-pressed",x===b));paint()});
+$("back").onclick=whole;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.focus)whole()});
+let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("fs"))return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
+new ResizeObserver(fitFrame).observe(document.body);
+let lastW=innerWidth;addEventListener("resize",()=>{if(Math.abs(innerWidth-lastW)>40){lastW=innerWidth;if(S.focus)zoomTo(M[S.focus].bb?fitBox(M[S.focus].bb,.15):fitBox(bbox(Object.keys(M),M),.03));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}else labels()});   // a hidden tab opens
+render(true);
+
+const PRES={label:()=>{const s=curSet();return s?`Set ${s.o} of ${SETS.length} · ${pct(s.p)}`:""},
+  step:d=>{if(!SETS.length)return;const i=SETS.findIndex(x=>x.o===S.set);S.set=SETS[(i+d+SETS.length)%SETS.length].o;S.focus=null;render(false);zoomTo(fitBox(bbox(Object.keys(M),M),.03))},
+  refit:()=>{if(S.focus&&M[S.focus].bb)zoomTo(fitBox(M[S.focus].bb,.15));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}};
+/* refit when the map box changes size (frame grows after first draw, hidden tab opens, present mode) */
+(function(){let wh=[0,0];new ResizeObserver(()=>{const w=svg.clientWidth,h=svg.clientHeight;if(w<10||h<10)return;if(Math.abs(w-wh[0])>20||Math.abs(h-wh[1])>20){wh=[w,h];PRES.refit()}}).observe(svg)})();
+
+/* ---------- presentation mode (same as Seat explorer): P or the button; arrows step; Esc exits ---------- */
+(function(){const h=document.querySelector("header.hero");if(!h||typeof PRES==="undefined")return;
+  const a=document.createElement("div");a.className="pact";
+  a.innerHTML=`<div class="pnav"><button class="hbtn" id="pprev" aria-label="Previous" style="min-width:32px;min-height:32px">‹</button><span id="ppos" style="font-weight:700" aria-live="polite"></span><button class="hbtn" id="pnext" aria-label="Next" style="min-width:32px;min-height:32px">›</button></div><button class="hbtn" id="present" title="Presentation mode (P)" aria-pressed="false" aria-keyshortcuts="P"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v12H4zM8 20h8M12 16v4"/></svg><span>Present</span></button>`;
+  h.prepend(a);
+  const on=()=>document.body.classList.contains("present");
+  const pos=()=>{const p=document.getElementById("ppos");if(p)p.textContent=PRES.label()};
+  let pScroll=null;window.presentOn=v=>{try{if(v)pScroll=window.parent.scrollY}catch(e){}document.body.classList.toggle("present",v);document.body.classList.remove("fs");document.getElementById("present").setAttribute("aria-pressed",v);document.querySelector("#present span").textContent=v?"Exit":"Present";
+    try{const f=window.frameElement;if(v){(f||document.documentElement).requestFullscreen?.()}
+      else if(document.fullscreenElement||window.parent.document.fullscreenElement){(document.exitFullscreen&&document.fullscreenElement?document:window.parent.document).exitFullscreen?.()}}catch(e){}
+    setTimeout(()=>{try{if(v&&(document.fullscreenElement||window.parent.document.fullscreenElement))document.body.classList.add("fs")}catch(e){}PRES.refit();pos();if(!v&&typeof fitFrame==="function")fitFrame();if(!v&&pScroll!=null){try{window.parent.scrollTo(0,pScroll)}catch(e){}pScroll=null}},350)};
+  document.getElementById("present").onclick=()=>presentOn(!on());
+  document.getElementById("pprev").onclick=()=>{PRES.step(-1);pos()};
+  document.getElementById("pnext").onclick=()=>{PRES.step(1);pos()};
+  document.addEventListener("keydown",e=>{if(["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.key==="Escape"&&on()){presentOn(false);e.stopImmediatePropagation()}
+    else if(e.key==="ArrowRight"&&on()){PRES.step(1);pos()}else if(e.key==="ArrowLeft"&&on()){PRES.step(-1);pos()}
+    else if((e.key==="p"||e.key==="P")&&(on()||innerWidth>=700)){presentOn(!on())}},true);
+  try{window.parent.document.addEventListener("fullscreenchange",()=>{if(window.parent.document.fullscreenElement)return;document.body.classList.remove("fs");if(on())presentOn(false);else if(typeof fitFrame==="function")fitFrame()})}catch(e){}
+})();
+(function(){const b=document.getElementById("fbtn"),tb=document.querySelector(".toolbar");if(!b||!tb)return;
+  b.onclick=()=>{const o=tb.classList.toggle("open");b.setAttribute("aria-expanded",o);b.textContent=o?"Hide filters ▴":"More filters ▾";if(typeof fitFrame==="function")fitFrame()}})();
+document.querySelectorAll("details.notes").forEach(d=>d.addEventListener("toggle",()=>{if(typeof fitFrame==="function")fitFrame()}));
+</script></body></html>

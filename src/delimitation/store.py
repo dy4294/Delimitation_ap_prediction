@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
+import os
 import platform
 import subprocess
 import time
@@ -126,7 +128,9 @@ class Run:
             "inputs": self.inputs,
             "outputs": self.outputs,
         }
-        (self.folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        tmp = self.folder / "manifest.json.tmp"                  # write then rename: never a half-written manifest
+        tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        os.replace(tmp, self.folder / "manifest.json")
         return False   # never swallow the error
 
 
@@ -136,7 +140,10 @@ def list_runs(data_dir: Path = DEFAULT_DATA_DIR) -> list[dict]:
     manifests = []
     if runs_dir.exists():
         for m in runs_dir.glob("*/manifest.json"):
-            manifests.append(json.loads(m.read_text(encoding="utf-8")))
+            try:
+                manifests.append(json.loads(m.read_text(encoding="utf-8")))
+            except (OSError, ValueError) as e:                   # one damaged manifest must not stop everything
+                print(f"Skipping unreadable run manifest {m}: {e}", file=sys.stderr)
     return sorted(manifests, key=lambda m: m["finished_at"])
 
 
@@ -188,9 +195,10 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
                 f"SELECT *, '{rid}' AS run_id FROM read_parquet('{_sql_path(p)}')" for rid, p in parts)
             con.execute(f"CREATE OR REPLACE VIEW gold.{name} AS {union}")
 
-        runs_df = pd.DataFrame([{k: m[k] for k in ("run_id", "stage", "scenario", "status", "data_kind",
-                                                   "config_version", "git_commit", "started_at",
-                                                   "finished_at", "duration_s", "error")} for m in runs])
+        runs_df = pd.DataFrame([{**{k: m[k] for k in ("run_id", "stage", "scenario", "status", "data_kind",
+                                                      "config_version", "git_commit", "started_at",
+                                                      "finished_at", "duration_s", "error")},
+                                 "quick": bool((m.get("parameters") or {}).get("quick", False))} for m in runs])
         if runs_df.empty:
             con.execute("CREATE OR REPLACE TABLE gold.runs (run_id VARCHAR, stage VARCHAR, scenario VARCHAR, "
                         "status VARCHAR, data_kind VARCHAR)")
@@ -200,3 +208,45 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
     finally:
         con.close()
     return db_path
+
+
+def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None = None) -> Path:
+    """Copy what the dashboard reads into ONE self-contained DuckDB file (for hosting, e.g. Streamlit Community Cloud).
+
+    The normal read layer is views over Parquet files by absolute path, which only work on this machine. This
+    writes real tables instead: every gold view (latest successful run per stage and scenario), gold.runs and
+    every silver table. Bronze (raw files) is never copied. Read-only for the source; overwrites out_path.
+    Only aggregates are in these layers (golden rule 7), so the file holds no personal data.
+    """
+    import duckdb
+
+    src = data_dir / DB_FILENAME
+    if not src.exists():
+        raise FileNotFoundError(f"{src} not found. Run a pipeline stage or `delim --refresh-only` first.")
+    out = Path(out_path or (data_dir.parent / "deploy" / DB_FILENAME))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    for leftover in (tmp, Path(str(tmp) + ".wal")):
+        if leftover.exists():
+            leftover.unlink()
+    con = duckdb.connect(str(tmp))                       # the new file is the writable database ...
+    try:
+        con.execute(f"ATTACH '{_sql_path(src)}' AS src (READ_ONLY)")   # ... the read layer is only read
+        objs = con.execute("SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = 'src' "
+                           "UNION ALL SELECT schema_name, view_name FROM duckdb_views() "
+                           "WHERE database_name = 'src' AND NOT internal").fetchall()
+        for layer in LAYERS:
+            con.execute(f"CREATE SCHEMA IF NOT EXISTS {layer}")
+        n = 0
+        for schema, name in sorted(objs):
+            if schema not in ("gold", "silver"):
+                continue
+            con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
+            n += 1
+        con.execute("DETACH src")
+        con.execute("CHECKPOINT")
+    finally:
+        con.close()
+    os.replace(tmp, out)
+    print(f"Exported {n} tables to {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    return out

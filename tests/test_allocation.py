@@ -66,3 +66,40 @@ def test_f6_pc_composition():
     assert pc_composition(175, 25) == {7: 25, 6: 0}
     with pytest.raises(ValueError):
         pc_composition(300, 38)
+
+
+def test_f1b_assembly_total_is_a_multiple_of_lok_sabha_seats():
+    from delimitation.allocation import assembly_total
+    assert assembly_total(175, 38) == 266                    # 262.5 -> 7 x 38 (Delimitation (Second) Bill 2026 s.8)
+    assert assembly_total(175, 38, rule="as_is") == 263
+    assert pc_composition(266, 38) == {7: 38, 6: 0}
+
+
+def test_seat_quotas_state_or_district_basis():
+    """tolerance_basis: the +/-10% is measured against the state average seat (base) or the district's own (alt_dtol)."""
+    from delimitation.allocation import seat_quotas
+    pops, seats = {"A": 604047, "B": 300000}, {"A": 3, "B": 2}
+    assert seat_quotas(pops, seats, 186380.0, "state") == {"A": 186380.0, "B": 186380.0}
+    q = seat_quotas(pops, seats, 186380.0, "district")
+    assert q["A"] == pytest.approx(201349) and q["B"] == 150000
+    with pytest.raises(ValueError):
+        seat_quotas(pops, seats, 1.0, "region")
+
+
+def test_sample_districts_can_all_meet_the_state_limit():
+    """The synthetic sample must be drawable under base (±10% of the state average seat with 266 seats); the map
+    tests build seats from it. District 07 was +10.2% after the 263 -> 266 change (fixed 2026-12-12)."""
+    from pathlib import Path
+
+    import pandas as pd
+
+    from delimitation.allocation import allocate_seats, quota, seat_totals
+    from delimitation.config import load_config
+    cfg = load_config()
+    d = pd.read_csv(Path(__file__).resolve().parents[1] / "data" / "sample" / "sample_district_population.csv")
+    d = d[d["district_map"] == 28]
+    ac, _ = seat_totals(cfg, {"id": "base", "census_base": 2011, "district_map": 28})
+    q = quota(float(d["population"].sum()), ac)
+    seats = allocate_seats(dict(zip(d["district_name"], d["population"])), ac, cfg.rule("min_seats_per_district"))
+    worst = max(abs(p / seats[n] / q - 1) for n, p in zip(d["district_name"], d["population"]))
+    assert worst <= cfg.rule("tolerance") - 0.02          # with room to spare, so seed maps can be found

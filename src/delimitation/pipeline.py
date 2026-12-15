@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats,
+from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats, seat_quotas, seat_totals,
                          pc_composition, quota)
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
@@ -55,8 +55,7 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     """F1-F6 for one scenario: seat totals, quotas, district allocation, feasibility."""
     factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
     tol = scenario.get("tolerance", cfg.rule("tolerance"))
-    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
-    seats_pc = new_seats(cfg.rule("seats_ls_current"), factor, rounding)
+    seats_ac, seats_pc = seat_totals(cfg, scenario)
 
     d = df[(df["district_map"] == scenario["district_map"]) &
            (df["census_base"] == scenario["census_base"])].copy()
@@ -109,8 +108,7 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     for p in paths:
         run.add_input(p)
     nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
-    factor, rounding = cfg.rule("expansion_factor"), scenario.get("rounding", cfg.rule("rounding"))
-    seats_ac = new_seats(cfg.rule("seats_ac_current"), factor, rounding)
+    seats_ac, _ = seat_totals(cfg, scenario)
     d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
     pops = dict(zip(d["district_code"], d["population"]))
     seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
@@ -123,10 +121,16 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     G.add_nodes_from(nodes["node_id"])
     G.add_edges_from(zip(edges["node_a"], edges["node_b"]))
     members = {c: nodes.loc[nodes["district_code"] == num[c], "node_id"].tolist() for c in pops}
+    q = quota(float(d["population"].sum()), seats_ac)
+    basis = str(scenario.get("tolerance_basis", cfg.rule("tolerance_basis") if "tolerance_basis" in cfg.rules else "state"))
     return {"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
-            "quota": quota(float(d["population"].sum()), seats_ac), "population": float(d["population"].sum()),
+            "quota": q, "population": float(d["population"].sum()), "basis": basis,
+            "quotas": seat_quotas(pops, seats, q, basis),
             "tolerance": scenario.get("tolerance", cfg.rule("tolerance")),
-            "pop": dict(zip(nodes["node_id"], nodes["total_population"]))}
+            "pop": dict(zip(nodes["node_id"], nodes["total_population"])),
+            "region": (dict(zip(nodes["node_id"], nodes["mandal_2011_code"].astype(str)))
+                       if "mandal_2011_code" in nodes else None),
+            "surcharge": float(cfg.rule("mandal_surcharge")) if "mandal_surcharge" in cfg.rules else 0.0}
 
 
 def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
@@ -145,9 +149,10 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     assign, seat_rows = [], []
     for code, k in sorted(g["seats"].items()):
         H = g["G"].subgraph(g["members"][code]).copy()
-        plan = seed_district(H, g["pop"], k, g["quota"], g["tolerance"], random.Random(base_seed + g["num"][code]),
-                             int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)))
-        for r in check_plan(H, g["pop"], plan, g["quota"], g["tolerance"]):
+        plan = seed_district(H, g["pop"], k, g["quotas"][code], g["tolerance"], random.Random(base_seed + g["num"][code]),
+                             int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)),
+                             region=g["region"], surcharge=g["surcharge"])
+        for r in check_plan(H, g["pop"], plan, g["quotas"][code], g["tolerance"]):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
             seat_rows.append({"scenario_id": scenario["id"], "district_code": code, "seat_id": f"{code}-{r['seat']:02d}",
@@ -170,14 +175,17 @@ def ensemble_jobs(cfg: Config, g: dict, steps: int | None = None, chains: int | 
         nodes = g["members"][code]
         H = g["G"].subgraph(nodes)
         jobs.append({"district": code, "nodes": nodes, "edges": list(H.edges),
-                     "pop": {n: g["pop"][n] for n in nodes}, "seats": k, "quota": g["quota"],
+                     "pop": {n: g["pop"][n] for n in nodes}, "seats": k, "quota": g["quotas"][code],
                      "tolerance": g["tolerance"], "steps": int(steps or e.get("steps", 10000)),
                      "thin": int(e.get("thin", 10)), "burn_in": float(e.get("burn_in", 0.1)),
                      "keep": int(e.get("maps_kept_per_district", 1000)), "chains": int(chains or e.get("chains", 4)),
                      "trees_per_step": int(e.get("trees_per_step", 10)), "seed": int(cfg.model.get("seed", 42)),
                      "seed_plan": {"max_attempts": int(cfg.model.get("seed_plan", {}).get("max_attempts", 300)),
                                    "trees_per_cut": int(cfg.model.get("seed_plan", {}).get("trees_per_cut", 20))},
-                     "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}}})
+                     "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}},
+                     "region": {n: g["region"][n] for n in nodes} if g.get("region") else None,
+                     "surcharge": float(g.get("surcharge", 0.0)),
+                     "mandal_cut_search": str(e.get("mandal_cut_search", "all_trees"))})
     return jobs
 
 
@@ -190,10 +198,26 @@ def run_jobs(cfg: Config, jobs: list[dict]) -> list[dict]:
 
     w = cfg.model.get("ensemble", {}).get("parallel_workers", "auto")
     workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    import sys
+    import time
+
+    t0, out = time.time(), []
+
+    def tick(r):                       # a line per finished district, so a long run never looks stuck
+        out.append(r)
+        print(f"  district {r['district']} done ({len(out)}/{len(jobs)}, {time.time() - t0:.0f}s so far)",
+              file=sys.stderr, flush=True)
+
+    print(f"Running {len(jobs)} districts on {min(workers, len(jobs))} workers - "
+          "this takes a few minutes; please don't press Control+C", file=sys.stderr, flush=True)
     if workers == 1 or len(jobs) == 1:
-        return [run_district(j) for j in jobs]
+        for j in jobs:
+            tick(run_district(j))
+        return out
     with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
-        return pool.map(run_district, jobs, chunksize=1)
+        for r in pool.imap_unordered(run_district, jobs, chunksize=1):
+            tick(r)
+    return sorted(out, key=lambda r: str(r["district"]))
 
 
 def stage_ensemble(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
@@ -230,10 +254,8 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     Reads the latest successful `ensemble` run for the scenario and silver graph_nodes / graph_edges.
     Writes pc_assignment (map_no, ac_id -> pc_no) and pc_summary (per PC: ACs, population, deviation, districts).
     """
-    import random
-
     from .allocation import pc_composition
-    from .pc import ac_graph, check_pcs, group_pcs
+    from .pc import ac_graph
     from .store import latest_successful_run
 
     g = district_graphs(cfg, scenario, run, df)
@@ -243,8 +265,7 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     path = run.data_dir / "gold" / "runs" / ens["run_id"] / "ensemble_assignment.parquet"
     run.add_input(path)
     maps = pd.read_parquet(path)
-    n_pc = new_seats(cfg.rule("seats_ls_current"), cfg.rule("expansion_factor"),
-                     scenario.get("rounding", cfg.rule("rounding")))
+    _, n_pc = seat_totals(cfg, scenario)
     sizes = pc_composition(g["seats_ac"], n_pc, tuple(cfg.rule("ac_per_pc_allowed")))
     pc_quota = g["population"] / n_pc
     tol = float(cfg.rule("pc_tolerance"))
@@ -252,16 +273,42 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     base_seed = int(cfg.model.get("seed", 42))
     district_of = {}
     assign, summary = [], []
-    for m, mm in maps.groupby("map_no"):
+    nodes = g["nodes"]
+    old_of_node = (dict(zip(nodes["node_id"], nodes["pc_2008_source_no"].astype(str)))
+                   if "pc_2008_source_no" in nodes else {})
+    xy = (dict(zip(nodes["node_id"], zip(nodes["x"], nodes["y"]))) if {"x", "y"} <= set(nodes.columns) else {})
+    d_sur = float(cfg.rule("pc_district_preference")) if "pc_district_preference" in cfg.rules else 0.0
+    o_sur = float(cfg.rule("pc_continuity_2008")) if "pc_continuity_2008" in cfg.rules else 0.0
+    jobs = []
+    for m, mm in maps.groupby("map_no"):          # cheap per-map prep here; the grouping itself runs in parallel
         ac_id = mm["district_code"].astype(str) + "-" + mm["seat"].astype(int).map(lambda x: f"{x:02d}")
         plan = dict(zip(mm["node_id"], ac_id))
         district_of.update(dict(zip(ac_id, mm["district_code"])))
         A, ac_pop = ac_graph(g["G"], plan, g["pop"])
-        pcs = group_pcs(A, ac_pop, sizes, pc_quota, tol, random.Random(base_seed + int(m)),
-                        int(gp.get("max_attempts", 300)), int(gp.get("trees_per_cut", 50)))
-        for r in check_pcs(A, ac_pop, pcs, pc_quota, tol, sizes):
-            if not (r["legal"] and r["contiguous"]):
-                raise AssertionError(f"Map {m}: PC {r['pc']} is not legal: {r}")
+        old_pc = {}
+        if old_of_node and o_sur:                 # each AC -> the 2008 Lok Sabha seat holding most of its people
+            acc: dict = {}
+            for n, a in plan.items():
+                k = (a, old_of_node.get(n))
+                acc[k] = acc.get(k, 0) + g["pop"].get(n, 0)
+            for (a, o), v in sorted(acc.items(), key=lambda kv: kv[1]):
+                old_pc[a] = o
+        cen: dict = {}                            # population-weighted centre of each AC (for numbering)
+        for n, a in plan.items():
+            w = g["pop"].get(n, 0)
+            if n in xy and w:
+                c = cen.setdefault(a, [0.0, 0.0, 0.0])
+                c[0] += xy[n][0] * w
+                c[1] += xy[n][1] * w
+                c[2] += w
+        jobs.append({"map_no": int(m), "nodes": list(A.nodes), "edges": list(A.edges), "ac_pop": ac_pop,
+                     "sizes": sizes, "pc_quota": pc_quota, "tol": tol, "seed": base_seed + int(m),
+                     "max_attempts": int(gp.get("max_attempts", 300)), "trees_per_cut": int(gp.get("trees_per_cut", 50)),
+                     "district": {a: district_of[a] for a in A.nodes}, "d_sur": d_sur, "old_pc": old_pc or None,
+                     "o_sur": o_sur, "cen": cen})
+    for r_ in sorted(_run_pc_jobs(cfg, jobs), key=lambda r: r["map_no"]):
+        m, pcs = r_["map_no"], r_["pcs"]
+        for r in r_["checks"]:
             ds = sorted({str(district_of[a]) for a, p in pcs.items() if p == r["pc"]})
             summary.append({"scenario_id": scenario["id"], "map_no": int(m), "pc_no": r["pc"], "acs": r["acs"],
                             "population": r["population"], "deviation": r["deviation"],
@@ -270,6 +317,67 @@ def stage_pc_grouping(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     run.write_table("pc_assignment", pd.DataFrame(assign, columns=["scenario_id", "map_no", "ac_id", "district_code",
                                                                      "pc_no"]))
     run.write_table("pc_summary", pd.DataFrame(summary))
+
+
+def pc_group_map(job: dict) -> dict:
+    """One map's Lok Sabha grouping (worker for stage_pc_grouping): group, number north to south, check."""
+    import random
+
+    import networkx as nx
+
+    from .pc import check_pcs, group_pcs
+    A = nx.Graph()
+    A.add_nodes_from(job["nodes"])
+    A.add_edges_from(job["edges"])
+    pcs = group_pcs(A, job["ac_pop"], job["sizes"], job["pc_quota"], job["tol"], random.Random(job["seed"]),
+                    job["max_attempts"], job["trees_per_cut"], district=job["district"],
+                    district_surcharge=job["d_sur"], old_pc=job["old_pc"], old_pc_surcharge=job["o_sur"])
+    if job["cen"]:                                # number seats north to south, zig-zag in bands (2008 practice)
+        cen: dict = {}
+        for a, c in job["cen"].items():
+            t = cen.setdefault(pcs[a], [0.0, 0.0, 0.0])
+            for i in range(3):
+                t[i] += c[i]
+        pts = {p_: (c[0] / c[2], c[1] / c[2]) for p_, c in cen.items() if c[2]}
+        band = lambda y: int((19.5 - y) // 0.75)                 # ~80 km latitude bands from the north
+        order = sorted(pts, key=lambda p_: (band(pts[p_][1]),
+                                            -pts[p_][0] if band(pts[p_][1]) % 2 == 0 else pts[p_][0]))
+        renum = {old: i + 1 for i, old in enumerate(order)}
+        pcs = {a: renum.get(p_, p_) for a, p_ in pcs.items()}
+    checks = check_pcs(A, job["ac_pop"], pcs, job["pc_quota"], job["tol"], job["sizes"])
+    for r in checks:
+        if not (r["legal"] and r["contiguous"]):
+            raise AssertionError(f"Map {job['map_no']}: PC {r['pc']} is not legal: {r}")
+    return {"map_no": job["map_no"], "pcs": pcs, "checks": checks}
+
+
+def _run_pc_jobs(cfg: Config, jobs: list[dict]) -> list[dict]:
+    """Group every map's ACs into PCs, one process per map (config ensemble.parallel_workers), with progress lines."""
+    import multiprocessing as mp
+    import os
+    import sys
+    import time
+
+    w = cfg.model.get("ensemble", {}).get("parallel_workers", "auto")
+    workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    t0, out = time.time(), []
+    step = max(1, len(jobs) // 10)
+
+    def tick(r):
+        out.append(r)
+        if len(out) % step == 0 or len(out) == len(jobs):
+            print(f"  maps grouped {len(out)}/{len(jobs)} ({time.time() - t0:.0f}s so far)", file=sys.stderr, flush=True)
+
+    print(f"Grouping {len(jobs)} maps into Lok Sabha seats on {min(workers, len(jobs))} workers - "
+          "please don't press Control+C", file=sys.stderr, flush=True)
+    if workers == 1 or len(jobs) <= 1:
+        for j in jobs:
+            tick(pc_group_map(j))
+        return out
+    with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
+        for r in pool.imap_unordered(pc_group_map, jobs, chunksize=1):
+            tick(r)
+    return out
 
 
 def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
@@ -323,7 +431,8 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
         pc_rows.append(pc)
     ac = pd.concat(ac_rows, ignore_index=True)
     pc = pd.concat(pc_rows, ignore_index=True)
-    ac["deviation"] = ac["population"] / g["quota"] - 1
+    ac["deviation"] = ac["population"] / g["quota"] - 1                 # always against the state average seat
+    ac["deviation_basis"] = ac["population"] / ac["district"].map(g["quotas"]) - 1   # against what the limit uses
     pc["deviation"] = pc["population"] / (g["population"] / n_pc) - 1
     ac["women_probability"] = ac["category"].map(plan_ac["women_probability"])
     pc["women_probability"] = pc["category"].map(plan_pc["women_probability"])
@@ -335,7 +444,7 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     ac.insert(0, "scenario_id", scenario["id"])
     pc.insert(0, "scenario_id", scenario["id"])
     run.write_table("ensemble_maps", ac[["scenario_id", "map_no", "seat_id", "district", "pc_no", "population",
-                                         "deviation", "sc_share", "st_share", "category", "women_probability"]]
+                                         "deviation", "deviation_basis", "sc_share", "st_share", "category", "women_probability"]]
                     .rename(columns={"seat_id": "ac_id", "district": "district_code"}))
     run.write_table("pc_reservation", pc[["scenario_id", "map_no", "pc_no", "acs", "districts", "population",
                                           "deviation", "sc_share", "st_share", "category", "women_probability"]])
@@ -352,19 +461,413 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     run.write_table("reservation_district_range", rng.rename(columns={"district": "district_code"}))
 
 
+def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """T6.2 support: how mandals fall into seats on every map (see mandals.py). Needs a reservation run.
+
+    Reads the latest successful `reservation` run (ensemble_maps: AC categories) and the ensemble run it was built
+    from, silver graph_nodes, and mandal names from silver census2011_village_pca when present.
+    """
+    from . import mandals as M
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    if res is None:
+        raise FileNotFoundError(f"No successful reservation run for '{scenario['id']}'. Run `--stage reservation` first.")
+    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if not ens_paths:
+        raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
+    cat_path = run.data_dir / "gold" / "runs" / res["run_id"] / "ensemble_maps.parquet"
+    node_path = silver / "graph_nodes.parquet"
+    for p in (ens_paths[0], cat_path, node_path):
+        run.add_input(p)
+    assign = pd.read_parquet(ens_paths[0])
+    category = pd.read_parquet(cat_path)[["map_no", "ac_id", "category"]]
+    nodes = pd.read_parquet(node_path)
+    nodes["mandal_2011_code"] = nodes["mandal_2011_code"].astype(str).str.zfill(5)
+    info = (nodes.groupby("mandal_2011_code").agg(population=("total_population", "sum"),
+                                                  sc=("sc_population", "sum"), st=("st_population", "sum"),
+                                                  district_name=("district_current", "first"))
+            .reset_index().rename(columns={"mandal_2011_code": "mandal_code"}))
+    names_path = silver / "census2011_village_pca.parquet"
+    if names_path.exists():
+        run.add_input(names_path)
+        v = pd.read_parquet(names_path, columns=["mandal_2011_code", "mandal_2011"])
+        v["mandal_2011_code"] = v["mandal_2011_code"].astype(str).str.zfill(5)
+        names = v.drop_duplicates("mandal_2011_code").set_index("mandal_2011_code")["mandal_2011"]
+        info["mandal_name"] = info["mandal_code"].map(names)
+    else:
+        info["mandal_name"] = None
+    info["mandal_name"] = info["mandal_name"].fillna(info["mandal_code"])
+
+    chunks, mss = [], []
+    for _, part in assign.groupby(assign["map_no"] // 100):          # bounded memory: 100 maps at a time
+        am = M.ac_mandals(part, nodes)
+        chunks.append(am)
+        mss.append(M.main_seats(am))
+    am, ms = pd.concat(chunks, ignore_index=True), pd.concat(mss, ignore_index=True)
+    total = int(nodes["total_population"].sum())
+    if not am.groupby("map_no")["population"].sum().eq(total).all():
+        raise AssertionError("Mandal pieces do not add up to the state population on every map")
+    sid = scenario["id"]
+    run.write_table("ac_mandals", am.assign(scenario_id=sid))
+    run.write_table("mandal_seats", M.mandal_seats(ms, category, info).assign(scenario_id=sid))
+    pairs = M.mandal_pairs(ms)
+    run.write_table("mandal_pairs", pairs.assign(scenario_id=sid))
+
+    # the map to show and the chances per seat, both weighted by the Commission's guidelines (sop_weighting)
+    names = dict(zip(info["mandal_code"], info["mandal_name"]))
+    cat_full = pd.read_parquet(cat_path)
+    cat_cols = [c for c in ("map_no", "ac_id", "category", "pc_no", "deviation", "sc_share", "st_share")
+                if c in cat_full.columns]
+    weights = None
+    epath = silver / "graph_edges.parquet"
+    if epath.exists():
+        run.add_input(epath)
+        dev = cat_full[["map_no", "ac_id", "deviation"]].assign(
+            district_code=cat_full["ac_id"].str.rsplit("-", n=1).str[0]) if "deviation" in cat_full.columns else \
+            pd.DataFrame(columns=["map_no", "ac_id", "deviation", "district_code"])
+        weights = M.sop_map_weights(assign, nodes, pd.read_parquet(epath, columns=["node_a", "node_b"]), dev,
+                                    float(scenario.get("tolerance", cfg.rule("tolerance"))),
+                                    cfg.raw.get("sop_weighting", {}))
+        run.write_table("map_sop_weights", weights.assign(scenario_id=sid))
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    rep = M.likely_map(am, weights, share) if weights is not None else M.representative_maps(ms, pairs)
+    pred = M.predicted_seats(am, ms, rep, cat_full[cat_cols], names)
+    track = M.seat_track(pred, assign, nodes)
+    on_shown = track.merge(pred[["ac_id", "map_no"]], on=["ac_id", "map_no"])
+    shown_sets = M.seat_members(on_shown, am, share).groupby("ac_id")[["mandal_code", "part"]].apply(M.set_key)
+    pred["shown_set"] = pred["ac_id"].map(shown_sets)
+    pred["core_node"] = pred["ac_id"].map(track.drop_duplicates("ac_id").set_index("ac_id")["core_node"])
+    if "category" in cat_full.columns:
+        pred = pred.merge(M.reservation_odds(track, cat_full[["map_no", "ac_id", "category"]]), on="ac_id", how="left")
+    cat3 = cat_full[["map_no", "ac_id", "category"]] if "category" in cat_full.columns else None
+    combos_all = M.seat_combos(track, am, top=10_000, weights=weights, min_share=share, cat=cat3)
+    own = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
+                           on=["ac_id", "mandal_codes"])[["ac_id", "maps", "p", "p_sop"]]
+    pred = pred.drop(columns=[c for c in ("maps_with_grouping", "p_grouping") if c in pred.columns]).merge(
+        own.rename(columns={"maps": "maps_with_grouping", "p": "p_grouping", "p_sop": "p_grouping_sop"}),
+        on="ac_id", how="left")                  # same definition as the options list (mandal sets, >=10% rule)
+    run.write_table("predicted_seats", pred.assign(scenario_id=sid))
+    odds, sizes = M.seat_mandal_odds(track, am, weights)
+    odds["district_code"] = odds["ac_id"].str.rsplit("-", n=1).str[0]
+    sizes["district_code"] = sizes["ac_id"].str.rsplit("-", n=1).str[0]
+    run.write_table("seat_mandal_odds", odds.assign(scenario_id=sid))
+    run.write_table("seat_size_odds", sizes.assign(scenario_id=sid))
+    if "pc_no" in cat_full.columns and "pc_no" in pred.columns:       # possible mandals / Assembly seats per Lok Sabha seat
+        pmo, pao = M.pc_mandal_odds(pred, track, am, cat_full[["map_no", "ac_id", "pc_no"]], weights,
+                                    min_share=share, assign=assign, nodes=nodes)
+        run.write_table("pc_mandal_odds", pmo.assign(scenario_id=sid))
+        run.write_table("pc_ac_odds", pao.assign(scenario_id=sid))
+    shown_opt = combos_all.merge(pred[["ac_id", "shown_set"]].rename(columns={"shown_set": "mandal_codes"}),
+                                 on=["ac_id", "mandal_codes"])
+    combos = pd.concat([combos_all[combos_all["option"] <= 10], shown_opt[shown_opt["option"] > 10]],
+                       ignore_index=True).drop_duplicates(["ac_id", "option"])
+    combos["district_code"] = combos["ac_id"].str.rsplit("-", n=1).str[0]
+    run.write_table("seat_combos", combos.assign(scenario_id=sid))
+    run.write_table("district_sets", M.district_sets(am, weights, share, cat=cat3).assign(scenario_id=sid))   # F19
+    pm = ms.merge(rep[["district_code", "map_no"]], on=["district_code", "map_no"])
+    pm = pm.merge(am[["map_no", "ac_id", "mandal_code", "share_of_mandal"]], on=["map_no", "ac_id", "mandal_code"])
+    run.write_table("predicted_mandals", pm[["district_code", "mandal_code", "ac_id", "seats", "share_of_mandal"]]
+                    .rename(columns={"ac_id": "predicted_seat", "seats": "seats_touched",
+                                     "share_of_mandal": "share_in_predicted_seat"}).assign(scenario_id=sid))
+    # map page: each block's predicted seat, and where each 2008 constituency's people move
+    ns = M.node_seats(assign, rep)
+    run.write_table("predicted_node_seat", ns.assign(scenario_id=sid))
+    ac_path = silver / "ac_2008.parquet"
+    ac_names = {}
+    if ac_path.exists():
+        acs = pd.read_parquet(ac_path)
+        ac_names = dict(zip(acs["ac_2008_no"].astype(int), acs["ac_name"].astype(str)))
+    city_of = {}
+    wpath = silver / "census_ward_node.parquet"
+    if wpath.exists() and names_path.exists():
+        wn = pd.read_parquet(wpath, columns=["node_id", "parent_unit_id"])
+        towns = pd.read_parquet(names_path, columns=["unit_id", "village_town_name"]).set_index("unit_id")
+        city_of = dict(zip(wn["node_id"], wn["parent_unit_id"].map(towns["village_town_name"])))
+    if "ac_2008_no" in nodes.columns:            # today's constituency of each block (from --ingest-boundaries)
+        run.write_table("current_to_new", M.current_to_new(ns, nodes, names, ac_names, city_of).assign(scenario_id=sid))
+    else:
+        print("current_to_new skipped: graph_nodes has no ac_2008_no (re-run --ingest-boundaries)", file=sys.stderr)
+    bpath = silver / "map_node_borders.parquet"
+    if bpath.exists():
+        run.add_input(bpath)
+        run.write_table("predicted_seat_lines", M.seat_lines(pd.read_parquet(bpath), ns).assign(scenario_id=sid))
+
+    mv_path = silver / "mandal_votes.parquet"
+    if mv_path.exists():
+        run.add_input(mv_path)
+        mv = pd.read_parquet(mv_path)
+        mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        if "election" not in mv.columns:          # older single-election files: Assembly
+            mv["election"] = "Assembly"
+        parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+        vq = cfg.raw.get("vote_quality", {})
+        blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
+        together = cfg.raw.get("alliance_contested_together", {})
+        adults = am.groupby(["map_no", "mandal_code"])["adults"].sum().groupby("mandal_code").mean()
+        located = M.located_by_year(mv)
+        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)))
+        cols = parties + list(blocs)
+        sv = M.seat_votes(am, mv, cols, float(vq.get("min_seat_coverage", 0.0)),
+                          float(vq.get("min_contested_share", 0.0)))
+        run.write_table("predicted_seat_votes", M.predicted_seat_votes(sv, pred, ms, cols, track).assign(scenario_id=sid))
+        mrec = M.party_record(mv, ["mandal_code"], parties, blocs, float(vq.get("close_margin", 0.01)))
+        cov = mv.pivot_table(index=["mandal_code", "election"], columns="year", values="coverage", aggfunc="first")
+        cov.columns = [f"coverage_{c}" for c in cov.columns]
+        mrec = mrec.merge(cov.reset_index(), on=["mandal_code", "election"], how="left")
+        mrec = mrec.merge(info[["mandal_code", "mandal_name"]], on="mandal_code", how="left")
+        mrec = mrec.merge(located, on=["mandal_code", "election"], how="left")
+        dcode = nodes.groupby("mandal_2011_code")["district_code"].first()
+        mrec["district_code"] = mrec["mandal_code"].map(dcode).map(lambda c: f"LGD-{c}" if pd.notna(c) else None)
+        run.write_table("mandal_record", mrec.assign(scenario_id=sid))
+        on_rep = sv.merge(pred[["map_no", "ac_id", "district_code"]], on=["map_no", "ac_id"])
+        run.write_table("predicted_seat_record",
+                        M.party_record(on_rep, ["district_code", "ac_id"], parties, blocs,
+                                       float(vq.get("close_margin", 0.01))).assign(scenario_id=sid))
+    ov = M.district_overview(am, ms, category)
+    dn = nodes.groupby("district_code").agg(district_name=("district_current", "first"),
+                                            population=("total_population", "sum")).reset_index()
+    dn["district_code"] = dn["district_code"].map(lambda c: str(c) if str(c).startswith("LGD-") else f"LGD-{c}")
+    ov["district_code"] = ov["district_code"].astype(str)
+    ov = ov.merge(dn, on="district_code", how="left")
+    run.write_table("district_overview", ov.assign(scenario_id=sid))
+
+    # F17 District probabilities: how each district's Assembly seats group into Lok Sabha seats across all maps
+    if {"pc_no", "district_code"} <= set(cat_full.columns):
+        from .district_probs import district_patterns
+        short = (cfg.raw.get("dashboard", {}) or {}).get("short_names", {})
+        dnames = {r.district_code: short.get(r.district_name, r.district_name) for r in dn.itertuples(index=False)}
+        dp = district_patterns(cat_full[["map_no", "ac_id", "district_code", "pc_no"]], dnames)
+        run.write_table("district_pc_patterns", dp["patterns"].assign(scenario_id=sid))
+        run.write_table("district_pc_partners", dp["partners"].assign(scenario_id=sid))
+        run.write_table("district_pc_counts", dp["counts"].assign(scenario_id=sid))
+
+        # F18 district-level Lok Sabha plans: fewest two-district seats, every plan reaching it, balance, pairings
+        if epath.exists():
+            from .pc_plans import district_adjacency, summarise
+            lgd = lambda c: str(c) if str(c).startswith("LGD-") else f"LGD-{c}"  # noqa: E731
+            nd = nodes[["node_id", "district_code"]].assign(district_code=nodes["district_code"].map(lgd))
+            adj = district_adjacency(nd, pd.read_parquet(epath, columns=["node_a", "node_b"]))
+            m0 = cat_full[cat_full["map_no"] == cat_full["map_no"].min()]
+            acs_d = m0.groupby("district_code").size().astype(int).to_dict()
+            pop_d = nodes.assign(dc=nodes["district_code"].map(lgd)).groupby("dc")["total_population"].sum().to_dict()
+            n_pc_ = max(1, m0["pc_no"].nunique())
+            size = max(1, len(m0) // n_pc_)
+            if len(m0) % n_pc_:                 # e.g. alt_263: Lok Sabha seats of 6 and 7 - not counted (yet)
+                run.write_table("pc_plans_summary", pd.DataFrame([{
+                    "fewest_shared": None, "plans": 0, "capped": False, "scenario_id": sid,
+                    "reason": f"{len(m0)} Assembly seats are not a multiple of {n_pc_} Lok Sabha seats"}]))
+                return
+            plan = summarise({k: v for k, v in acs_d.items()}, {k: float(pop_d.get(k, 0)) for k in acs_d}, adj, size,
+                             int(cfg.rule("plan_limit")), float(cfg.rule("pc_tolerance")),
+                             float(cfg.rule("plan_tight")), bool(cfg.rule("plan_extra")))
+            per_map = cat_full.groupby(["map_no", "pc_no"])["district_code"].nunique()
+            shared = (per_map > 1).groupby("map_no").sum()
+            within2 = (per_map <= 2).groupby("map_no").all()
+            three = (per_map >= 3).groupby("map_no").sum()
+            plan["summary"] = plan["summary"].assign(
+                ens_shared_mean=float(shared.mean()), ens_shared_p05=float(shared.quantile(0.05)),
+                ens_shared_p95=float(shared.quantile(0.95)), ens_maps=int(shared.size),
+                ens_maps_max2=float(within2.mean()), ens_three_mean=float(three.mean()), size=size)
+            for k_, v_ in plan.items():
+                run.write_table(f"pc_plans_{k_}", v_.assign(scenario_id=sid))
+
+
+def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """F16: compare every ingested reference plan (`--ingest-plan`) with this model (see benchmark.py).
+
+    Reads silver reference_plan_* tables, the latest successful `reservation` run (ensemble_maps, pc_reservation)
+    and `mandals` run (ac_mandals, predicted_seats, mandal_seats, map_sop_weights), and silver graph_nodes.
+    Writes benchmark_summary, benchmark_ac, benchmark_pc, benchmark_mandal, benchmark_district, benchmark_match
+    (one block of rows per plan_id)."""
+    from . import benchmark as B
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    plan_files = [silver / f"{t}.parquet" for t in B.SILVER_TABLES]
+    if not all(p.exists() for p in plan_files):
+        raise FileNotFoundError("No reference plan ingested. Run `delim --ingest-plan path/to/mapdata.json` first.")
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    man = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if res is None or man is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    gold = run.data_dir / "gold" / "runs"
+    paths = {"ensemble_maps": gold / res["run_id"] / "ensemble_maps.parquet",
+             "pc_reservation": gold / res["run_id"] / "pc_reservation.parquet",
+             "ac_mandals": gold / man["run_id"] / "ac_mandals.parquet",
+             "predicted_seats": gold / man["run_id"] / "predicted_seats.parquet",
+             "mandal_seats": gold / man["run_id"] / "mandal_seats.parquet",
+             "map_sop_weights": gold / man["run_id"] / "map_sop_weights.parquet",
+             "graph_nodes": silver / "graph_nodes.parquet"}
+    for p in [*plan_files, *(p for p in paths.values() if p.exists())]:
+        run.add_input(p)
+    t = {k: pd.read_parquet(p) for k, p in paths.items() if p.exists()}
+    plans = {name: pd.read_parquet(p) for name, p in zip(B.SILVER_TABLES, plan_files)}
+    nodes = t["graph_nodes"]
+    names = nodes.groupby("district_code")["district_current"].first().to_dict()
+    ours = t["mandal_seats"][["district_code", "mandal_code", "mandal_name", "district_name", "population"]]
+    ac_total, pc_total = seat_totals(cfg, scenario)
+    banks = cfg.rule("krishna_banks")
+    north, south = {B.norm(x) for x in banks["north"]}, {B.norm(x) for x in banks["south"]}
+    tol = float(scenario.get("tolerance", cfg.rule("tolerance")))
+    from .reservation import reservation_plan
+    tot = nodes[["total_population", "sc_population", "st_population"]].sum()
+    women = float(cfg.rule("women_share"))
+    r_ac = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, ac_total, women)["counts"]
+    r_pc = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, pc_total, women)["counts"]
+    targets = {"ac_total": ac_total, "pc_total": pc_total, "ac_sc": r_ac["SC"], "ac_st": r_ac["ST"],
+               "pc_sc": r_pc["SC"], "pc_st": r_pc["ST"]}
+    out: dict[str, list] = {}
+    for pid in plans["reference_plans"]["plan_id"]:
+        pick = lambda k: plans[k][plans[k]["plan_id"] == pid].drop(columns=["plan_id"])
+        r = B.compare_plan(pid, pick("reference_plan_ac"), pick("reference_plan_pc"), pick("reference_plan_mandal_ac"),
+                           ours, t["ensemble_maps"], t["pc_reservation"], t["ac_mandals"], t["predicted_seats"],
+                           t.get("map_sop_weights"), names, ac_total, pc_total,
+                           float(nodes["total_population"].sum()), tol, north, south,
+                           float(cfg.rule("set_member_share")), cfg.rule("mandal_name_aliases"), targets)
+        for k, v in r.items():
+            out.setdefault(k, []).append(v)
+    for k, v in out.items():
+        run.write_table(k, pd.concat(v, ignore_index=True).assign(scenario_id=scenario["id"]))
+
+
+def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """F20: urban / rural mix of the new seats. Needs a mandals run (shown map + seat tracking) and silver
+    graph_nodes, census_unit_node and census2011_village_pca (Census 2011 Rural/Urban flag per village / town).
+
+    Writes urban_seats (per seat of the shown map: urban share there and across maps, type, chance of each type)
+    and urban_mix (per scope = state or district, per type: seats mean / p05 / p95 across maps, seats on the shown
+    map, average people per seat and deviation, SC / ST seats). Population only (golden rule 2)."""
+    from . import mandals as M
+    from . import urban as U
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    need = {n: silver / f"{n}.parquet" for n in ("graph_nodes", "census_unit_node", "census2011_village_pca")}
+    missing = [n for n, p in need.items() if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing silver {missing}. Run `delim --ingest-census-village` and "
+                                "`delim --ingest-boundaries` first.")
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if res is None or mrun is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if not ens_paths:
+        raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
+    gold = run.data_dir / "gold" / "runs"
+    pred_path, cat_path = gold / mrun["run_id"] / "predicted_seats.parquet", gold / res["run_id"] / "ensemble_maps.parquet"
+    for p in (ens_paths[0], pred_path, cat_path, *need.values()):
+        run.add_input(p)
+    nodes = pd.read_parquet(need["graph_nodes"])
+    units = pd.read_parquet(need["census2011_village_pca"], columns=["unit_id", "rural_urban", "total_population"])
+    urban = U.node_urban_population(nodes, pd.read_parquet(need["census_unit_node"]), units)
+    pop = nodes.drop_duplicates("node_id").set_index("node_id")["total_population"].astype(float)
+    census_urban = float(units.loc[units["rural_urban"].astype(str).str.strip().str.title() == "Urban",
+                                   "total_population"].sum())
+    gap = abs(float(urban.sum()) - census_urban) / max(census_urban, 1)
+    if gap > 0.01:                       # town wards are re-counted from the ward tables; they should agree
+        raise AssertionError(f"Urban people on the graph differ from the census by {gap:.1%}")
+    rural_cut, urban_cut = float(cfg.rule("urban_rural_cut")), float(cfg.rule("urban_urban_cut"))
+
+    assign = pd.read_parquet(ens_paths[0])
+    per_map = pd.concat([U.map_seat_urban(part, pop, urban) for _, part in assign.groupby(assign["map_no"] // 100)],
+                        ignore_index=True)
+    pred = pd.read_parquet(pred_path)
+    track = M.seat_track(pred, assign, nodes)
+    seats = U.seat_urban(track, per_map, pred[["ac_id", "map_no"]], rural_cut, urban_cut)
+    cats = pd.read_parquet(cat_path, columns=["map_no", "ac_id", "category"])
+    shown = pred.assign(district_code=pred["ac_id"].str.rsplit("-", n=1).str[0]) \
+        .drop_duplicates("district_code").set_index("district_code")["map_no"].astype(int).to_dict()
+    mix = U.urban_mix(per_map, cats, rural_cut, urban_cut, shown)
+    sid = scenario["id"]
+    run.write_table("urban_seats", seats.assign(scenario_id=sid))
+    run.write_table("urban_mix", mix.assign(scenario_id=sid))
+
+
+def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """Seat combinations (requirements #4, #6): mandal_combos (each mandal's combinations: share of maps, sets,
+    people), combo_votes (estimated past votes per combination, mean / 5th / 95th percentile over its maps, who came
+    first and by how much) and combo_ac_overlap (present constituencies each combination overlaps). Reads the latest
+    mandals run (ac_mandals, map_sop_weights), its ensemble assignment, silver graph_nodes and mandal_votes.
+    No new simulation."""
+    from . import combos as C
+    from . import mandals as M
+    from .store import latest_successful_run
+
+    silver = run.data_dir / "silver"
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    if mrun is None:
+        raise FileNotFoundError(f"Needs a successful mandals run for '{scenario['id']}'.")
+    mdir = run.data_dir / "gold" / "runs" / mrun["run_id"]
+    ens = [i["path"] for i in mrun["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    if ens and not Path(ens[0]).exists():          # recorded on another machine / path: same run folder under data_dir
+        alt = run.data_dir / "gold" / "runs" / Path(ens[0]).parent.name / Path(ens[0]).name
+        ens = [str(alt)] if alt.exists() else ens
+    need = [mdir / "ac_mandals.parquet", silver / "graph_nodes.parquet"]
+    missing = [str(p_) for p_ in need if not p_.exists()] + ([] if ens else ["ensemble_assignment (in the mandals run inputs)"])
+    if missing:
+        raise FileNotFoundError(f"Missing: {missing}")
+    for p_ in need + [ens[0]]:
+        run.add_input(p_)
+    am = pd.read_parquet(mdir / "ac_mandals.parquet")
+    am["mandal_code"] = am["mandal_code"].astype(str).str.zfill(5)
+    wpath = mdir / "map_sop_weights.parquet"
+    weights = pd.read_parquet(wpath) if wpath.exists() else None
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    keep_share = float(cfg.rule("combo_min_share")) if "combo_min_share" in cfg.rules else 0.0
+    groups = C.seat_groups(am, share)
+    keep = C.keep_combos(groups, keep_share)
+    sid = scenario["id"]
+    run.write_table("mandal_combos", C.mandal_combos(groups, weights, keep_share).assign(scenario_id=sid))
+    nodes = pd.read_parquet(silver / "graph_nodes.parquet")
+    assign = pd.read_parquet(ens[0], columns=["map_no", "district_code", "node_id", "seat"])
+    assign["node_id"] = assign["node_id"].astype(str)
+    nodes["node_id"] = nodes["node_id"].astype(str)
+    run.write_table("combo_ac_overlap", C.combo_ac_overlap(groups, assign, nodes, keep).assign(scenario_id=sid))
+
+    mv_path = silver / "mandal_votes.parquet"
+    if mv_path.exists():                       # same guards and sharing as the mandals stage (predicted_seat_votes)
+        run.add_input(mv_path)
+        mv = pd.read_parquet(mv_path)
+        mv["mandal_code"] = mv["mandal_code"].astype(str).str.zfill(5)
+        if "election" not in mv.columns:
+            mv["election"] = "Assembly"
+        parties = cfg.raw.get("party_columns", ["TDP", "YSRCP", "JSP", "BJP", "INC"])
+        vq = cfg.raw.get("vote_quality", {})
+        blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
+        together = cfg.raw.get("alliance_contested_together", {})
+        adults = am.groupby(["map_no", "mandal_code"])["adults"].sum().groupby("mandal_code").mean()
+        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)))
+        cols = parties + ["OTHER_PARTIES"] + list(blocs)
+        sv = M.seat_votes(am, mv, [c for c in cols if c != "OTHER_PARTIES"], float(vq.get("min_seat_coverage", 0.0)),
+                          float(vq.get("min_contested_share", 0.0)))
+        if "OTHER_PARTIES" in sv and "share_OTHER_PARTIES" not in sv:
+            sv["share_OTHER_PARTIES"] = sv["OTHER_PARTIES"] / sv["valid_votes"].where(sv["valid_votes"] > 0)
+        run.write_table("combo_votes", C.combo_votes(groups, sv, cols, keep, blocs).assign(scenario_id=sid))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
-          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation}
+          "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
+          "urban": stage_urban, "combos": stage_combos, "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner
 def run_stage(stage: str, scenario_id: str, sample: bool = False,
               data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG,
-              refresh: bool = True) -> Path:
-    """Run one stage for one scenario. Returns the run folder."""
+              refresh: bool = True, quick: bool = False) -> Path:
+    """Run one stage for one scenario. Returns the run folder.
+
+    quick=True uses config model.ensemble.quick (few steps / maps) and records `quick: true` in the run's
+    parameters; the dashboard labels such runs QUICK."""
     if stage not in STAGES:
         raise ValueError(f"Unknown stage '{stage}'. Known: {list(STAGES)}")
     cfg = load_config(config_path)
     scenario = get_scenario(cfg, scenario_id)
+    if quick:
+        cfg.model.setdefault("ensemble", {}).update(cfg.model.get("ensemble", {}).get("quick", {}))
+        scenario = {**scenario, "quick": True}
     df, src, kind = load_district_population(data_dir, sample)
 
     run = Run(data_dir=data_dir, run_id=new_run_id(cfg.version, stage, scenario_id), stage=stage,
@@ -374,7 +877,12 @@ def run_stage(stage: str, scenario_id: str, sample: bool = False,
         run.add_input(src, rows=len(df))
         STAGES[stage](cfg, scenario, run, df)
     if refresh:
-        refresh_duckdb(data_dir)          # single writer, after the run
+        try:
+            refresh_duckdb(data_dir)      # single writer, after the run
+        except Exception as e:            # e.g. the database is busy: the run itself is saved and complete
+            print(f"Run saved, but the dashboard views were not refreshed ({type(e).__name__}: {e}).\n"
+                  "Close the dashboard and run:  .venv/bin/python -m delimitation.pipeline --refresh-only",
+                  file=sys.stderr)
     return run.folder
 
 
@@ -383,11 +891,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stage", choices=sorted(STAGES))
     ap.add_argument("--scenario", default="base")
     ap.add_argument("--sample", action="store_true", help="use synthetic sample data (marked SAMPLE)")
+    ap.add_argument("--quick", action="store_true",
+                    help="short ensemble (config model.ensemble.quick) to try the pipeline in minutes; labelled QUICK")
     ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
     ap.add_argument("--refresh-only", action="store_true", help="only rebuild DuckDB views")
     ap.add_argument("--list-runs", action="store_true")
+    ap.add_argument("--export-dashboard", nargs="?", const="", metavar="DUCKDB",
+                    help="copy the dashboard's data into one self-contained file (default deploy/delimitation.duckdb)")
     ap.add_argument("--ingest-form20", nargs="*", metavar="XLSX",
                     help="import booth-results workbooks (T1.6); no paths = re-import everything in data/bronze/form20")
     ap.add_argument("--ingest-reference", action="store_true",
@@ -402,9 +914,29 @@ def main(argv: list[str] | None = None) -> int:
                          "(T1.4, T1.5, T1.9); DIR = folder with the AP GeoJSON files, omit to rebuild from bronze")
     ap.add_argument("--benchmark-ensemble", type=int, nargs="?", const=200, metavar="STEPS",
                     help="T3.2 benchmark: short ReCom chains in every district, then the estimated full-run time")
+    ap.add_argument("--map-shapes", action="store_true",
+                    help="simplified village / mandal / 2008 constituency outlines for the Map page (after --ingest-boundaries)")
+    ap.add_argument("--ingest-results", nargs="?", const="", metavar="XLSX",
+                    help="poll results workbook (Total_Results.xlsx: booth votes + party totals) -> votes by 2011 "
+                         "mandal for 2014/2019 Assembly + Lok Sabha and 2024 Lok Sabha")
+    ap.add_argument("--mandal-votes", action="store_true",
+                    help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
+    ap.add_argument("--ingest-plan", metavar="JSON",
+                    help="reference plan (mapdata.json: pcs + feats) -> bronze copy + silver reference_plan_* (F16)")
+    ap.add_argument("--plan-name", help="display name for --ingest-plan (default: the file's title or folder)")
     a = ap.parse_args(argv)
+
+    if a.ingest_plan:
+        from .benchmark import ingest_plan
+        r = ingest_plan(a.ingest_plan, a.data_dir, name=a.plan_name)
+        print(f"Reference plan '{r['plan_name']}' (id {r['plan_id']}): {r['pcs']} Lok Sabha, {r['acs']} Assembly seats, "
+              f"{r['mandals']} mandals, population {r['population']:,}")
+        print("     next: delim --stage benchmark --scenario base")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
 
     if a.ingest_census_village is not None:
         from .ingest_census_village import ingest_census_village
@@ -444,6 +976,33 @@ def main(argv: list[str] | None = None) -> int:
                   f"acceptance {r['acceptance']:.2f}")
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
+        return 0
+    if a.map_shapes:
+        from .map_shapes import build_map_shapes
+        r = build_map_shapes(a.data_dir, a.config)
+        print(f"Map shapes: {r['village_parts']:,} village outlines ({r['points']:,} points), "
+              f"{r['mandal_parts']} mandal and {r['ac_parts']} constituency outlines")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
+    if a.ingest_results is not None:
+        from .ingest_results import ingest_results
+        r = ingest_results(a.ingest_results or None, a.data_dir)
+        print(f"Poll results: {r['booth_rows']:,} booth rows -> {r['mandals']} mandals with votes")
+        print(f"     constituencies whose booth columns disagree with official totals (booths not used): {r['flagged']}")
+        for k, c in r["coverage"].items():
+            print(f"     {k}: {c}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
+    if a.mandal_votes:
+        from .mandal_votes import build_mandal_votes
+        r = build_mandal_votes(a.data_dir)
+        print(f"Past votes by 2011 mandal: {r['mandals']} mandals")
+        for y, c in r["coverage"].items():
+            print(f"     {y}: % of valid votes placed by method {c}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
         return 0
     if a.booth_places:
         from .booth_geography import build_booth_place
@@ -491,9 +1050,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.refresh_only:
         print(f"DuckDB refreshed: {refresh_duckdb(a.data_dir)}")
         return 0
+    if a.export_dashboard is not None:
+        from .store import export_dashboard_db
+        refresh_duckdb(a.data_dir)
+        export_dashboard_db(a.data_dir, Path(a.export_dashboard) if a.export_dashboard else None)
+        return 0
     if not a.stage:
         ap.error("--stage is required")
-    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh)
+    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh, quick=a.quick)
     print(f"Run saved: {folder}")
     return 0
 

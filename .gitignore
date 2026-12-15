@@ -11,3 +11,7 @@ outputs/
 *.parquet
 data/delimitation.duckdb
 data/delimitation.duckdb.wal
+
+# Streamlit agent skills (environment-specific symlinks)
+.agents/
+.claude/skills/developing-with-streamlit

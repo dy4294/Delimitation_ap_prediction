@@ -6,14 +6,14 @@ This file tells Claude (and new team members) how this project works. Read it fu
 
 A predictive, interactive dashboard for the post-2026 delimitation of **Andhra Pradesh**:
 
-- How many seats AP gets (Lok Sabha 25 → 38, Assembly 175 → ~263 under the 132nd Amendment's 50% rule)
+- How many seats AP gets (Lok Sabha 25 → 38; Assembly 175 → 266: +50% under the Delimitation (Second) Bill 2026 s.10, rounded to an integral multiple of 38 under its s.8 proviso; 263 kept as scenario `alt_263`)
 - How those seats are shared across AP's 28 districts
 - Thousands of simulated legal constituency maps (ensemble)
 - SC / ST / women reservation on each map
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F15 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F20 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -41,9 +41,11 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ## 4. Project layout
 
 ```
-app/                      Streamlit dashboard (phase 6)
+app/                      Streamlit dashboard (phase 6): Home.py = entry + top menu; views/ = the pages
+                          (Overview, Seat explorer, Districts [tabs: Divisions, Seat options & Lok Sabha,
+                          Stability & reservation], Map & past votes, Rules & runs)
 config/config.yaml        all rules and parameters (versioned)
-docs/FORMULAS.md          F1–F15 in plain language
+docs/FORMULAS.md          F1–F19 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
 data/bronze|silver|gold   data lake layers (not committed)
 src/delimitation/
@@ -55,6 +57,11 @@ src/delimitation/
   simulate.py             F12    Monte Carlo seat projections
   effects.py              F13–F14 map effect, incumbent overlap
   projection.py           F15    population projection
+  benchmark.py            F16    reference plan vs model (ingest + comparison)
+  district_probs.py       F17    Lok Sabha shapes and neighbours per district (Districts page, "Seat options & Lok Sabha" tab)
+  pc_plans.py             F18    exact district-level Lok Sabha plans (fewest two-district seats)
+  urban.py                F20    urban / rural mix of the seats (Census 2011 towns), ranges across maps
+  combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)
@@ -81,19 +88,34 @@ delim --ingest-boundaries path/to/AP_geojson_folder    # village/mandal/2008 AC+
 delim --stage seed_maps --scenario base                # one legal, contiguous starting map per district (T3.1)
 delim --benchmark-ensemble                             # short ReCom chains in every district -> estimated full-run time (T3.2)
 delim --stage ensemble --scenario base                 # thousands of legal maps per district, ReCom (T3.2; batch job)
-delim --stage pc_grouping --scenario base              # group each map's 263 ACs into 38 PCs (T3.3; needs an ensemble run)
+delim --stage pc_grouping --scenario base              # group each map's ACs into 38 PCs (T3.3; needs an ensemble run)
 delim --stage reservation --scenario base              # SC/ST + women's reservation on every map, ACs and PCs (T3.5; needs pc_grouping)
+delim --ingest-results path/to/Total_Results.xlsx      # poll results workbook -> votes by 2011 mandal, with QA (preferred)
+delim --map-shapes                                     # simplified village / mandal / 2008 AC outlines for the Map page (after --ingest-boundaries)
+delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
+delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
+delim --stage urban --scenario base                    # F20 urban / rural mix of the seats (needs mandals; minutes)
+delim --stage combos --scenario base                   # seat combinations per mandal, their estimated votes + present constituencies (needs mandals; seconds)
+delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
+delim --ingest-plan path/to/mapdata.json --plan-name "Name"   # a reference plan drawn elsewhere -> bronze + silver (F16)
+delim --stage benchmark --scenario base                # compare every ingested plan with the latest run (Benchmark page)
+scripts/rebuild.sh                                     # all six model stages (+ benchmark if a plan is loaded), then the dashboard
+scripts/dashboard.sh                                   # dashboard on localhost:8502, read-only (needs requirements-geo.txt)
+# Step-by-step real-data run on Windows: docs/QUICKRUN.md
 ```
 
 Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py`, register it in `STAGES`, write outputs only via `run.write_table()`, add a test in `tests/test_pipeline.py`.
 
 ## 6. Current legal status (update when it changes)
 
-- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament on 3 Dec 2026.
-- **Pending:** ratification by at least half of state legislatures, presidential assent, Act notification, Commission constitution.
+- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament (Lok Sabha 1 Dec, Rajya Sabha 3 Dec 2026). The amendment raises the caps; the +50% is in the Delimitation (Second) Bill s.10.
+- The 132nd Amendment reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec). **Pending:** presidential assent, Act notification, Commission constitution.
+- 266 assumes the Delimitation (Second) Bill s.8 proviso (multiple of Lok Sabha seats) prevails over s.10's +50% (262.5); 262/263 is arguable (scenario `alt_263`).
+- Seat size limit: ±10% of the **state** average seat in `base`; the 2008 Guidelines word it as ±10% of the **district** average, kept as scenario `alt_dtol` (rule `tolerance_basis`).
 - Census base: latest published census (2011 unless Census 2027 figures are published first).
-- AP has 28 districts (Polavaram and Markapuram added, notified Nov/Dec 2025).
-- Open question: interaction with Section 26 of the AP Reorganisation Act 2014 (175 → 225).
+- AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025).
+- Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The 2026 Bills do not mention it; the model treats the +50% / multiple-of-38 rule as governing.
+- The Delimitation (Second) Bill 2026 repeals the Delimitation Act 2002; its s.9 criteria carry over.
 
 ## 7. Architecture (MVP — fully local, one machine)
 
@@ -125,5 +147,7 @@ app/              Streamlit dashboard (reads DuckDB, read-only)
 5. **The dashboard never computes.** It reads the latest gold run.
 6. **Big files are not in Git.** Raw data lives in `data/` (git-ignored) and is backed up to the team's shared drive.
 7. **Pin dependencies** (`pip freeze > requirements.lock`) — with no CI, the lock file is what keeps everyone's results identical.
+
+**Hosting (2026-12-12):** the read-only dashboard is also hosted as a private Streamlit Community Cloud app from the `deploy` branch. `delim --export-dashboard` copies what the dashboard reads into one file, `deploy/delimitation.duckdb` (real tables, no bronze, aggregates only); the app uses it when `data/` is absent. Pipeline runs stay local. Steps: `docs/DEPLOY.md`.
 
 **Later (post-MVP):** FastAPI, Power BI, managed platform, CI/CD, LLM event classification.
