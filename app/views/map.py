@@ -229,9 +229,6 @@ if mode not in SEAT_MODES and not party:
     notices.append(("Pick a <b>party</b> in the toolbar to colour mandals by its votes. Showing the new seats "
                     "until then.", "info"))
     mode = "New seats"
-if mode == "Vote share" and election == "Assembly" and year == 2024:
-    notices.append(("2024 Assembly exists only as constituency totals: every mandal shows its constituency's "
-                    "result (dotted). Use <b>Lok Sabha</b> for mandal detail.", "warning"))
 if mode not in SEAT_MODES and party == "NDA":
     notices.append(("NDA = TDP + JSP + BJP, counted only in years they fought together (2014, 2024).", "light"))
 
@@ -1117,13 +1114,9 @@ with tab_m:
             ["mandal_name", "new seat", "First", "Over 50%", "Close"] + share_cols + ["data"]].rename(
             columns={"mandal_name": "Mandal", "new seat": "New seat", "data": "Data",
                      "Close": f"Close (<{VQ.get('close_margin', 0.01):.0%})", **{c: c[-4:] for c in share_cols}})
-        if election == "Assembly" and "2024" in show.columns:
-            show = show.rename(columns={"2024": "2024 (constituency)"})
         yrs_c = [c for c in show.columns if c[:4].isdigit()]
         st.dataframe(pct_table(show, yrs_c, 100, lambda x: class_style(x, BREAKS, PAL)), hide_index=True,
                      width="stretch")
-        if election == "Assembly":
-            st.caption("2024 Assembly: constituency totals spread over their mandals (no booth-level results yet).")
         st.caption(f"{plab(party)} share of valid votes per year ({election}), coloured like the Vote share map; — = not on the "
                    f"ballot or too few votes counted. First / Over 50% count only elections with usable data where "
                    f"the party stood. 'estimate': most of the mandal's figure is its constituency's average.")
@@ -1191,12 +1184,10 @@ being reserved are in its panel.
 same polling station in an earlier year); otherwise the constituency's votes are shared out. **Dots** mark mandals \
 where less than {LOC_T:.0%} of votes could be placed in the mandal itself. Mandal-years where valid votes are under \
 {float(VQ.get('min_mandal_coverage', 0.3)):.0%} of estimated adults are left out. A party with no votes in a mandal \
-was **not on the ballot** there (alliance seat-sharing), shown in light grey, never as 0%. 2024 Assembly comes from \
-constituency totals only.
+was **not on the ballot** there (alliance seat-sharing), shown in light grey, never as 0%.
 - **Majorities**: in how many of the elections 2014, 2019 and 2024 the party had \
 more than half of valid votes in the mandal: all three blue, two orange, one yellow, none red. Mandals with fewer \
-than three elections of usable data are counted over those (the tooltip says "of 2"). 2024 Assembly is the \
-constituency result spread over its mandals (dotted).
+than three elections of usable data are counted over those (the tooltip says "of 2").
 - **Chance per mandal**: select a seat (with *New seats*) to colour each mandal by its chance of being in that seat across \
 the simulated maps; the tab *Seat options* lists, per seat, the mandals always in it and the possible ones.
 - **Times first**: among elections with usable data where the party stood (at least {MIN_YEARS}): \
