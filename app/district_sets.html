@@ -157,7 +157,7 @@ const fmt=n=>n==null?"–":Number(n).toLocaleString("en-IN");
 const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
 const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"−")+Math.abs(x*100).toFixed(1)+"%");
 const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
-const M=D.mandals,V=D.villages,DS=D.dist,SETS=D.sets;
+const M=D.mandals,V=D.villages,TOWN=D.towns||{},GAP="#e9ecf1",TGREY="#c3c9d3",DS=D.dist,SETS=D.sets;
 const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat"};
 const VO=U.votes||{},VK=VO.k||{},MAJ=VO.pal||{},MAJW={3:"All three",2:"Two",1:"One",0:"None"};
 S.party=(VO.parties||[]).includes(VO.default)?VO.default:(VO.parties||[])[0];
@@ -268,28 +268,56 @@ const gF=document.createElementNS(NS,"g"),gH=document.createElementNS(NS,"g"),gB
 svg.insertAdjacentHTML("afterbegin",`<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="#344054" stroke-opacity=".55" stroke-width="2"/></pattern>
 <filter id="ring" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="2" result="a"/><feMorphology in="a" operator="erode" radius="2" result="c"/><feMorphology id="ringr" in="c" operator="dilate" radius="2" result="d"/><feComposite in="d" in2="c" operator="out" result="r"/><feFlood flood-color="#0a1a40"/><feComposite in2="r" operator="in"/></filter></defs>`);
 gH.style.pointerEvents="none";gO.style.pointerEvents="none";svg.append(gF,gH,gB,gO,gT);
-const ELM={},ELV={};
+const ELM={},ELV={},ELT={};
 (function draw(){
   for(const [c,m] of Object.entries(M))for(const d of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.dataset.c=c;e.dataset.k="m";gF.appendChild(e);(ELM[c]=ELM[c]||[]).push(e)}
   for(const [id,v] of Object.entries(V))for(const d of v.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.setAttribute("class","v");e.dataset.v=id;e.dataset.c=v.m;e.style.display="none";gF.appendChild(e);(ELV[id]=ELV[id]||[]).push(e)}
+  for(const [id,t] of Object.entries(TOWN))for(const d of t.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.setAttribute("class","v");e.dataset.t=id;e.dataset.c=t.m;e.style.display="none";gF.appendChild(e);(ELT[id]=ELT[id]||[]).push(e)}
   for(const m of Object.values(M))for(const d of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.setAttribute("class","mb");gB.appendChild(e)}})();
 function paint(){const set=curSet(),som=set?seatOfMandal(set):{},lv=set?letterOf(set):{};
   const showV=villageView();
   gH.innerHTML="";if(AFTER&&set)for(const [c,x] of Object.entries(som))if(x.part&&ELM[c])for(const e of ELM[c]){const h=document.createElementNS(NS,"path");h.setAttribute("d",e.getAttribute("d"));h.setAttribute("fill","url(#hatch)");if(S.focus&&S.focus!==c)h.style.opacity=".3";gH.appendChild(h)}
   const VOTES=S.col==="votes"&&S.party;
-  for(const [c,els] of Object.entries(ELM)){const s=som[c];for(const e of els){e.style.display=showV?"none":"";e.style.fill=VOTES?voteFill(c):(s?fillOf(set,s.i):"#e4e7ec");e.style.fillOpacity=s&&s.part&&!AFTER&&!VOTES?".55":"1";
+  for(const [c,els] of Object.entries(ELM)){const s=som[c];for(const e of els){e.style.fill=VOTES?voteFill(c):(showV&&HASV.has(String(c))||showV&&s&&s.part?GAP:(s?fillOf(set,s.i):"#e4e7ec"));e.style.fillOpacity=s&&s.part&&!AFTER&&!VOTES?".55":"1";
       const dimR=s&&!resMatch(set,s.i);if(dimR)e.style.fill="#f2f4f7";e.style.opacity=(S.focus&&S.focus!==c)?".3":"1"}}
   for(const [id,els] of Object.entries(ELV)){const v=V[id],k=set&&set.v?set.v[id]:undefined,s=som[v.m];
     const i=k!=null?lv[k]:(s?s.i:null);
     for(const e of els){e.style.display=showV?"":"none";e.style.fill=VOTES?voteFill(v.m):(i!=null?(resMatch(set,i)?fillOf(set,i):"#f2f4f7"):"#e4e7ec");e.style.opacity=(S.focus&&S.focus!==v.m)?".3":"1"}}
+  for(const [id,els] of Object.entries(ELT)){const ts=townSeats(set,id);for(const e of els){e.style.display=showV&&!VOTES?"":"none";
+      e.style.fill=ts.length===1?(resMatch(set,ts[0][0])?fillOf(set,ts[0][0]):"#f2f4f7"):(ts.length?TGREY:GAP);e.style.opacity=(S.focus&&S.focus!==TOWN[id].m)?".3":"1"}}
   rings(set,som,VOTES);legend();labels()}
+/* seats that share a town (letter index, share of its people), from its wards: the boundary data has no ward lines */
+const HASV=new Set(Object.values(V).map(v=>String(v.m)));
+function townSeats(set,id){const t=((set||{}).t||{})[id]||[],sum=t.reduce((a,x)=>a+x[1],0)||1;if(!t.length)return[];const lv=letterOf(set);return t.map(([i,w])=>[lv[i],w/sum])}
 /* seat borders as thick lines (Past results view): each seat's pieces, closed over small gaps, ringed */
 function rings(set,som,on){gO.innerHTML="";if(!on||!set)return;const lv=letterOf(set),by={};
   for(const [c,x] of Object.entries(som))if(!x.part&&ELM[c])(by[x.i]=by[x.i]||[]).push(...ELM[c].map(e=>e.getAttribute("d")));
   if(set.v)for(const [id,k] of Object.entries(set.v)){const i=lv[k];if(i==null||!ELV[id])continue;const x=som[V[id].m];if(x&&!x.part)continue;(by[i]=by[i]||[]).push(...ELV[id].map(e=>e.getAttribute("d")))}
   for(const [c,x] of Object.entries(som))if(x.part&&ELM[c]&&!(set.v&&Object.values(set.v).length))(by[x.i]=by[x.i]||[]).push(...ELM[c].map(e=>e.getAttribute("d")));
+  if(set.v)for(const id of Object.keys(ELT)){const ts=townSeats(set,id);if(ts.length===1)(by[ts[0][0]]=by[ts[0][0]]||[]).push(...ELT[id].map(e=>e.getAttribute("d")))}
   for(const ds of Object.values(by)){const g=document.createElementNS(NS,"g");g.setAttribute("filter","url(#ring)");
     g.innerHTML=ds.map(d=>`<path d="${d}" fill="#000"/>`).join("");gO.appendChild(g)}}
+const TW=document.createElement("canvas").getContext("2d");
+function textW(t,fs){TW.font=`700 ${fs}px system-ui,sans-serif`;return TW.measureText(t).width}
+/* is this point of the map inside seat i? By village; else a town of the seat; else a mandal that is wholly in it */
+const VE=Object.entries(V),LV={},lvOf=set=>LV[set.o]||(LV[set.o]=letterOf(set)),P2={},hitAt=(o,key,x,y)=>o.bb&&x>=o.bb[0]&&x<=o.bb[2]&&y>=o.bb[1]&&y<=o.bb[3]&&(P2[key]||(P2[key]=o.parts.map(d=>new Path2D(d)))).some(p=>TW.isPointInPath(p,x,y));
+function inSeat(set,som,i,x,y){const lv=lvOf(set);
+  for(const [id,v] of VE)if(hitAt(v,"v"+id,x,y)){const q=set.v?set.v[id]:undefined,s=som[v.m];return(q!=null?lv[q]:(s&&!s.part?s.i:-1))===i}
+  for(const [id,t] of Object.entries(TOWN))if(hitAt(t,"t"+id,x,y))return townSeats(set,id).some(q=>q[0]===i);
+  return dcodes().some(c=>som[c]&&!som[c].part&&som[c].i===i&&hitAt(M[c],"m"+c,x,y))}
+/* where a seat's letter goes: the middle of its mandals; if that falls outside the seat, the roomiest spot inside it
+   that is clear of the mandal dots (nearest to the middle when several are equal). Worked out once per set. */
+const ANCH={};
+function anchor(set,som,i,x,y){const key=set.o+"|"+i;if(ANCH[key])return ANCH[key];
+  if(inSeat(set,som,i,x,y))return ANCH[key]=[x,y];
+  const u=D.W/Math.max(svg.clientWidth,1),lv=lvOf(set),mine=VE.filter(([id,v])=>{const q=set.v?set.v[id]:undefined,s=som[v.m];return v.bb&&(q!=null?lv[q]:(s&&!s.part?s.i:-1))===i}).map(e=>e[1].bb)
+    .concat(dcodes().filter(c=>som[c]&&!som[c].part&&som[c].i===i&&M[c].bb).map(c=>M[c].bb));if(!mine.length)return ANCH[key]=[x,y];
+  const b=[0,1,2,3].map(j=>Math[j<2?"min":"max"](...mine.map(q=>q[j]))),n=18,dots=dcodes().filter(c=>M[c].cx!=null).map(c=>[M[c].cx,M[c].cy]);let best=null;
+  for(let p=0;p<n;p++)for(let q=0;q<n;q++){const X=b[0]+(p+.5)*(b[2]-b[0])/n,Y=b[1]+(q+.5)*(b[3]-b[1])/n;if(!inSeat(set,som,i,X,Y))continue;
+    let room=0;for(const r of [9,15])for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[.8,.8],[-.8,.8],[.8,-.8],[-.8,-.8]])if(inSeat(set,som,i,X+dx*r*u,Y+dy*r*u))room++;
+    const onDot=dots.some(([e,f])=>Math.abs(X-e)<15*u&&Math.abs(Y-f)<17*u),score=room*10-(onDot?45:0)-Math.hypot(X-x,Y-y)/u*.15;
+    if(!best||score>best[0])best=[score,X,Y]}
+  return ANCH[key]=best?[best[1],best[2]]:[x,y]}
 function labels(){gT.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1),z=D.W/VB[2];const rr=document.getElementById("ringr");if(rr)rr.setAttribute("radius",(1.6*k).toFixed(3));const cw=svg.clientWidth,ch=svg.clientHeight,placed=[];
   const put=(x,y,txt,cls,fs,pad=0,sub=null)=>{const px=(x-VB[0])/VB[2]*cw,py=(y-VB[1])/VB[3]*ch,hw=Math.max(txt.length,sub?sub.txt.length:0)*fs*.3+3+pad,hh=sub?fs+sub.fs+4:fs+2;if(px<0||py<0||px>cw||py>ch)return false;
     if(placed.some(([a,b,w,h])=>Math.abs(a-px)<w+hw&&Math.abs(b-py)<Math.max(h||fs+2,hh)))return false;placed.push([px,py+(sub?sub.fs/2:0),hw,hh]);
@@ -299,17 +327,42 @@ function labels(){gT.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1),z=D.
     for(const c of dcodes()){const x=som[c],m=M[c];if(!x||x.part||m.cx==null)continue;const w=m.pop||1,o=acc[x.i]||(acc[x.i]={x:0,y:0,w:0,whole:1});o.x+=m.cx*w;o.y+=m.cy*w;o.w+=w}
     if(set.v){const lv=letterOf(set);for(const [id,k] of Object.entries(set.v)){const i=lv[k],v=V[id];if(i==null||acc[i]&&acc[i].whole||!v||v.cx==null)continue;
       const o=acc[i]||(acc[i]={x:0,y:0,w:0});o.x+=v.cx;o.y+=v.cy;o.w+=1}}
-    for(const [i,o] of Object.entries(acc))if(o.w)put(o.x/o.w,o.y/o.w,L[i],"slab",24,10)}
+    const D0=AFTER?dcodes().filter(c=>M[c].cx!=null).map(c=>[M[c].cx,M[c].cy]):[];   // a letter that would sit on a dot moves beside it, only within its own seat
+    const own=(i,x,y)=>inSeat(set,som,+i,x,y);
+    for(const [i,o] of Object.entries(acc))if(o.w){const c=anchor(set,som,+i,o.x/o.w,o.y/o.w);o.x=c[0]*o.w;o.y=c[1]*o.w}
+    for(const [i,o] of Object.entries(acc))if(o.w){const x=o.x/o.w,y=o.y/o.w,at=[[0,0],[0,-24],[22,0],[-22,0],[0,24],[22,-16],[-22,-16]].find(([a,b])=>!D0.some(([p,q])=>Math.abs(x+a*k-p)<15*k&&Math.abs(y+b*k-q)<17*k)&&((!a&&!b)||own(i,x+a*k,y+b*k)))||[0,0];
+      if(!put(x+at[0]*k,y+at[1]*k,L[i],"slab",24,10))put(x,y,L[i],"slab",24,10)}}
   if(AFTER)for(const c of dcodes()){const m=M[c];if(m.cx==null)continue;const d=document.createElementNS(NS,"circle");
     d.setAttribute("cx",m.cx);d.setAttribute("cy",m.cy);d.setAttribute("r",4*k);d.setAttribute("class","mdot");if(S.focus&&S.focus!==c)d.style.opacity=".3";gT.appendChild(d)}
   const VL=S.col==="votes"&&S.party&&(VO.years||[]).length;
-  for(const c of dcodes()){const m=M[c];if(m.cx==null)continue;const y0=AFTER?m.cy+11*k:m.cy;
-    if(VL){const sh=shareShort(c);if(!put(m.cx,y0,`${m.no}. ${m.n}`,"mlab",11,0,sh?{txt:sh,cls:"mval",fs:10.5}:null)&&sh)put(m.cx,y0,`${m.no}: ${sh}`,"mval",10.5)}   // no room: number + values only
-    else put(m.cx,y0,`${m.no}. ${m.n}`,"mlab",12)}
+  // a name goes just below its dot; if taken, above or beside it; if nothing is free, the mandal's number (full name on zoom)
+  const px=m=>[(m.cx-VB[0])/VB[2]*cw,(m.cy-VB[1])/VB[3]*ch],all=dcodes().filter(c=>M[c].cx!=null),dots=AFTER?all.map(c=>[...px(M[c]),c]):[];
+  const name=(c,txt,fs,cls,sub)=>{const [X,Y]=px(M[c]);if(X<0||Y<0||X>cw||Y>ch)return true;
+    const hw=Math.max(textW(txt,fs),sub?textW(sub.txt,sub.fs):0)/2+2,h=sub?fs+sub.fs+3:fs+1,g=(AFTER?5.5:0)+h/2,q=hw+(AFTER?7:0);
+    const spots=AFTER?[[0,g],[0,-g],[q,0],[-q,0],[hw*.6,g],[-hw*.6,g],[hw*.6,-g],[-hw*.6,-g],[q,g*.7],[-q,g*.7],[q,-g*.7],[-q,-g*.7]]:[[0,0],[0,g],[0,-g]];
+    for(const [dx,dy] of spots){const x=X+dx,y=Y+dy;if(x-hw<0||x+hw>cw||y-h/2<0||y+h/2>ch)continue;
+      if(placed.some(([a,b,w,k2])=>Math.abs(a-x)<w+hw&&Math.abs(b-y)<((k2||fs+2)+h)/2))continue;
+      if(dots.some(([a,b,o])=>o!==c&&Math.abs(a-x)<hw+4&&Math.abs(b-y)<h/2+4))continue;
+      placed.push([x,y,hw,h]);const lines=sub?[[txt,cls,fs,y-h/2+fs/2],[sub.txt,sub.cls,sub.fs,y+h/2-sub.fs/2]]:[[txt,cls,fs,y]];
+      for(const [t_,cl,f_,yy] of lines){const t=document.createElementNS(NS,"text");t.setAttribute("x",VB[0]+x*k);t.setAttribute("y",VB[1]+yy*VB[3]/ch);t.setAttribute("class",cl);
+        t.style.fontSize=(f_*k)+"px";t.style.strokeWidth=(f_*.25*k)+"px";t.textContent=t_;gT.appendChild(t)}
+      return true}
+    return false};
+  const left=all.filter(c=>{const m=M[c],sh=VL?shareShort(c):"";return!name(c,`${m.no}. ${m.n}`,11,"mlab",sh?{txt:sh,cls:"mval",fs:10}:null)});
+  for(const c of left){const m=M[c],sh=VL?shareShort(c):"";if(!(sh&&name(c,`${m.no}: ${sh}`,10,"mval"))&&!name(c,`${m.no}. ${m.n}`,11,"mlab"))name(c,`${m.no}`,11,"mlab")}
   if(S.focus||z>2.2){const list=Object.entries(V).filter(([id,v])=>v.cx!=null&&(!S.focus||v.m===S.focus));
     if(S.focus||z>2.2)for(const [id,v] of list)put(v.cx,v.cy,v.n,"vlab",10)}}
-const HASV=new Set(Object.values(V).map(v=>String(v.m)));
-function noOutline(){if(!villageView())return"";const g=dcodes().filter(c=>!HASV.has(String(c)));return g.length?`<span class="muted">White gap${g.length>1?"s":""}: ${g.map(c=>esc(M[c].n)).join(", ")} ${g.length>1?"have":"has"} no village outlines in the boundary data (town wards); their seats are listed in the panel and the Mandal key.</span>`:""}
+let GAPS=null;function gaps(){if(GAPS)return GAPS;   // mandals with land that no village or town outline of this district covers
+  const P=o=>o.parts.map(d=>new Path2D(d)),cov=[...Object.values(V),...Object.values(TOWN)].map(o=>[o.bb,P(o)]);GAPS=[];
+  for(const c of dcodes()){const m=M[c];if(!m.bb||!HASV.has(String(c)))continue;const mp=P(m),b=m.bb,n=24,near=cov.filter(([q])=>q[0]<b[2]&&q[2]>b[0]&&q[1]<b[3]&&q[3]>b[1]);let all=0,no_=0;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){const x=b[0]+(i+.5)*(b[2]-b[0])/n,y=b[1]+(j+.5)*(b[3]-b[1])/n;if(!mp.some(p=>TW.isPointInPath(p,x,y)))continue;all++;
+      if(!near.some(([q,ps])=>x>=q[0]&&x<=q[2]&&y>=q[1]&&y<=q[3]&&ps.some(p=>TW.isPointInPath(p,x,y))))no_++}
+    if(all&&no_/all>.05)GAPS.push(c)}
+  return GAPS}
+function noOutline(){if(!villageView())return"";const set=curSet(),sh=Object.keys(TOWN).filter(id=>townSeats(set,id).length>1),g=gaps(),un=dcodes().filter(c=>M[c].noshape);
+  return(sh.length?`<span><i style="background:${TGREY}"></i>Town shared by seats: ${sh.map(id=>`${esc(TOWN[id].n)} (${townSeats(set,id).map(x=>L[x[0]]).join(", ")})`).join(", ")}</span>`:"")
+    +(g.length?`<span><i style="background:${GAP}"></i>No village of this district here: ${g.map(c=>esc(M[c].n)).join(", ")} (2011 mandal outline)</span>`:"")
+    +(un.length?`<span class="muted">Not drawn (no outline in the boundary data): ${un.map(c=>esc(M[c].n)).join(", ")}</span>`:"")}
 function legend(){const set=curSet();
   const none=set&&S.res!=="all"&&!ordered(set).some((x,i)=>resMatch(set,i))?`<span style="font-weight:700;color:var(--ink)">No ${S.res} seats in ${esc(DS.n)} on the maps with Set ${set.o}.</span>`:"";
   if(set&&S.col==="res"){$("legend").innerHTML=["SC","ST"].map(c=>`<span><i style="background:${RS[c][2]}"></i>${c} · 80%+ of maps</span><span><i style="background:${RS[c][1]}"></i>${c} · 50–80%</span>`).join("")+`<span><i style="background:${RS.GEN}"></i>General (under 50%)</span>${none}<span class="muted">Share of the maps with Set ${set.o} · `+ordered(set).map((s,i)=>`Seat ${L[i]}: ${resTxt(s)}`).join(" · ")+`</span>`;return}
@@ -335,8 +388,9 @@ function legend(){const set=curSet();
   svg.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch")$("tip").style.display="none"})})();
 function tipAt(t,x,y){const tip=$("tip"),c=t&&t.dataset?t.dataset.c:null;if(!c||!M[c]){tip.style.display="none";return}
   const set=curSet(),som=set?seatOfMandal(set):{},m=M[c],vid=t.dataset.v,v=vid?V[vid]:null,lv=set?letterOf(set):{};
+  const tw=t.dataset.t,ts=tw?townSeats(set,tw):[];
   let seat=som[c]?L[som[c].i]:null;if(v&&set&&set.v&&set.v[vid]!=null)seat=L[lv[set.v[vid]]];
-  tip.innerHTML=`${v?`<b>${esc(v.n)}</b> <span class="s">village · </span>`:""}<b>${m.no}. ${esc(m.n)}</b> <span class="s">mandal · ${fmt(m.pop)} people</span>${seat?`<br>Set ${set.o}: Seat ${seat}${som[c]&&som[c].part?(som[c].all.length>1?` (mandal split across Seats ${som[c].all.map(j=>L[j]).join(", ")})`:" (mandal split)"):""}`:""}<br><span class="s">Kept whole on ${pct(m.kw)} of maps</span>`;
+  tip.innerHTML=`${tw?`<b>${esc(TOWN[tw].n)} town</b>${ts.length?`<br>${ts.length>1?"Shared by":"In"} ${ts.map(([i,w])=>`Seat ${L[i]}${ts.length>1?` (${pct(w)})`:""}`).join(", ")}${ts.length>1?` <span class="s">by people; no ward lines in the data</span>`:""}`:""}<br>`:""}${v?`<b>${esc(v.n)}</b> <span class="s">village · </span>`:""}<b>${m.no}. ${esc(m.n)}</b> <span class="s">mandal · ${fmt(m.pop)} people</span>${seat?`<br>Set ${set.o}: Seat ${seat}${som[c]&&som[c].part?(som[c].all.length>1?` (mandal split across Seats ${som[c].all.map(j=>L[j]).join(", ")})`:" (mandal split)"):""}`:""}<br><span class="s">Kept whole on ${pct(m.kw)} of maps</span>`;
   tip.style.display="block";tip.style.left=Math.min(x+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(y+14+tip.offsetHeight>innerHeight?y-tip.offsetHeight-10:y+14)+"px"}
 function focusMandal(c){S.focus=c;paint();zoomTo(M[c].bb?fitBox(M[c].bb,.15):fitBox(bbox(Object.keys(M),M),.03));panel();key()}
 function whole(){S.focus=null;paint();zoomTo(fitBox(bbox(Object.keys(M),M),.03));panel();key()}

@@ -26,6 +26,35 @@ def _f(x, nd=4):
     return None if math.isnan(x) else round(x, nd)
 
 
+def _town_name(x) -> str:
+    t = str(x or "").split(" (")[0]
+    return t if t.isupper() else t.title()
+
+
+def _towns(D, dc: str, code_int: int, here: set, path, add) -> tuple[dict, dict]:
+    """Town outlines of the district and its wards (node -> [town, people]). The boundary data has each town as one
+    outline with no district code and no ward lines; its wards (W<mandal>_<town>_<nr>) carry the seats. Display only."""
+    towns, wards = {}, {}
+    if "silver.graph_nodes" not in D.tables:
+        return towns, wards
+    nodes = D._q("SELECT node_id, mandal_2011_code, total_population FROM silver.graph_nodes WHERE kind = 'WARD' "
+                 "AND CAST(district_code AS VARCHAR) IN (?, ?)", (str(code_int), dc))
+    home: dict = {}
+    for node, mc, pop in zip(nodes["node_id"].astype(str), nodes["mandal_2011_code"].astype(str), nodes["total_population"]):
+        part, mc = node.split("_"), mc.split(".")[0].zfill(5)
+        if len(part) >= 3 and mc in here:
+            wards[node] = [part[1], int(pop or 0)]
+            h = home.setdefault(part[1], {})
+            h[mc] = h.get(mc, 0) + int(pop or 0)
+    rows = D.silver_rows("map_villages", "district_code IS NULL")
+    for r in rows.itertuples():
+        town = next((p for p in str(r.node_id).replace("C", "").replace(";", "_").split("_") if p in home), None)
+        d, bb = path(json.loads(r.ring)) if town else ("", None)
+        if d:
+            add(towns, town, d, bb, {"n": _town_name(r.name), "m": max(home[town], key=home[town].get)})
+    return towns, wards
+
+
 @st.cache_data(show_spinner="Preparing the district…", max_entries=8)
 def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: tuple = ()) -> dict:  # noqa: C901
     D, SHORT = _D, dict(short)
@@ -88,7 +117,8 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
         if d:
             add(villages, str(r.node_id), d, bb, {"n": str(r.name or "").title() or str(r.node_id),
                                                   "m": str(r.mandal_2011_code).zfill(5)})
-    for store in (mandals, villages):
+    towns, wards = _towns(D, dc, code_int, here, path, add)
+    for store in (mandals, villages, towns):
         for m in store.values():
             m.pop("a", None)
     for c in sorted(here - set(mandals)):         # e.g. transferred villages with no outline in the boundary data
@@ -121,7 +151,7 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
         for s_ in seats:
             s_["dev"] = _f(s_["pop"] / limit - 1)
             s_["devs"] = _f(s_["pop"] / ideal - 1)
-        vseat, adj = {}, set()
+        vseat, adj, tseat = {}, set(), {}
         em = getattr(r, "example_map", None)
         if len(asg) and em is not None and not pd.isna(em):
             a_ = asg[asg["map_no"] == int(em)]
@@ -133,12 +163,16 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
                     node_ix[node] = ix
                     if node in villages:
                         vseat[node] = ix
+                    if node in wards:              # a town's wards: which seats share the town, by people
+                        t_, w_ = wards[node]
+                        tseat.setdefault(t_, {})[ix] = tseat.get(t_, {}).get(ix, 0) + w_
             for na, nb_ in zip(ed_.get("node_a", []), ed_.get("node_b", [])):   # seats whose blocks touch
                 i_, j_ = node_ix.get(na), node_ix.get(nb_)
                 if i_ is not None and j_ is not None and i_ != j_:
                     adj.add((min(i_, j_), max(i_, j_)))
         sets.append({"o": int(r.option), "seats": seats, "p": _f(r.p_sop), "pr": _f(r.p), "maps": int(r.maps),
-                     "n": int(r.n_sets), "v": vseat, "adj": [list(p) for p in sorted(adj)]})
+                     "n": int(r.n_sets), "v": vseat, "adj": [list(p) for p in sorted(adj)],
+                     "t": {t_: sorted(([i_, w_] for i_, w_ in x.items()), key=lambda q: -q[1]) for t_, x in tseat.items()}})
     madj = []                                      # mandals that touch (for colouring touching seats differently)
     if "silver.graph_edges" in D.tables and "silver.graph_nodes" in D.tables:
         e_ = D._q("SELECT DISTINCT CAST(na.mandal_2011_code AS VARCHAR) AS a, CAST(nb.mandal_2011_code AS VARCHAR) AS b "
@@ -153,7 +187,7 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
     cmb = combos_for(D, scenario, dc)
-    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "sets": sets, "dist": dist, "ideal": int(ideal),
+    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "towns": towns, "sets": sets, "dist": dist, "ideal": int(ideal),
             "madj": [list(p) for p in madj], "cmb": cmb,
             "dideal": int(round(dideal)), "basis": basis}
 

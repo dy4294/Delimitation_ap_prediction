@@ -287,8 +287,8 @@ function labels(){gt.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1);
       const t=document.createElementNS(NS,"text");t.setAttribute("x",x);t.setAttribute("y",y);t.setAttribute("class","lab");t.style.fontSize=(13*k)+"px";t.style.strokeWidth=(3.5*k)+"px";t.style.fontWeight="800";t.textContent=n;gt.appendChild(t)}return}const list=distCodes(S.dist).sort((a,b)=>M[b].pop-M[a].pop);
   const placed=[],cw=svg.clientWidth,ch=svg.clientHeight;
   for(const c of list){const m=M[c];if(m.cx==null)continue;const px=(m.cx-VB[0])/VB[2]*cw,py=(m.cy-VB[1])/VB[3]*ch,hw=m.n.length*3.2+4;
-    if(px<0||py<0||px>cw||py>ch)continue;if(placed.some(([x,y,w])=>Math.abs(x-px)<w+hw&&Math.abs(y-py)<14))continue;placed.push([px,py,hw]);
-    const t=document.createElementNS(NS,"text");t.setAttribute("x",m.cx);t.setAttribute("y",m.cy);t.setAttribute("class","lab");t.style.fontSize=(11*k)+"px";t.style.strokeWidth=(3*k)+"px";t.textContent=m.n;gt.appendChild(t)}}
+    if(px<0||py<0||px>cw||py>ch)continue;const at=[[0,0],[0,-9],[0,9],[hw*.35,0],[-hw*.35,0],[0,-14],[0,14],[hw*.35,-11],[-hw*.35,-11],[hw*.35,11],[-hw*.35,11]].find(([a,b])=>!placed.some(([x,y,w])=>Math.abs(x-px-a)<w+hw&&Math.abs(y-py-b)<13));if(!at)continue;placed.push([px+at[0],py+at[1],hw]);
+    const t=document.createElementNS(NS,"text");t.setAttribute("x",m.cx+at[0]*k);t.setAttribute("y",m.cy+at[1]*k);t.setAttribute("class","lab");t.style.fontSize=(11*k)+"px";t.style.strokeWidth=(3*k)+"px";t.textContent=m.n;gt.appendChild(t)}}
 function legend(){let h="";
   if(S.colour==="kw"){h=`<span><b>Mandal kept in one seat</b></span>`;
     $("mleg").innerHTML=`<b>Kept whole on</b><span><i style="background:${KW[0]}"></i>95%+ of maps</span><span><i style="background:${KW[1]}"></i>60–95%</span><span><i style="background:${KW[2]}"></i>30–60%</span><span><i style="background:${KW[3]}"></i>under 30%</span>`;$("mleg").style.display=""}

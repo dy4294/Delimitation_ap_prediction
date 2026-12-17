@@ -541,13 +541,34 @@ if code:
     kx = 512 * 2 ** z / 360
     ky = kx / math.cos(math.radians(sum(p[1] for p in fpts) / len(fpts)))
     boxes, offs = [], []
+    dots_, own_ = [], {}             # district view: a seat number keeps off mandal dots while it stays in its own seat
+    if code and len(ms) and ("Mandal names" in LAY or "Mandal dots" in LAY):
+        big_ = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
+        dots_ = [(x * kx, -y * ky) for x, y in big_["polygon"].map(centre)]
+        own_ = areas[areas["seat_id"] != ""].groupby("seat_id")["polygon"].apply(list).to_dict()
+
+    def _inside(sid, px_, py_):
+        lon, lat = px_ / kx, -py_ / ky
+        for ring in own_.get(sid, []):
+            hit = False
+            for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+                if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+                    hit = not hit
+            if hit:
+                return True
+        return False
+
     for sid, (a, b) in sorted(sv.items(), key=lambda kv: -kv[1][1]):       # north to south
         cx, cy, hw, hh = a * kx, -b * ky, len(seat_tag(sid)) * 8.6 / 2 + 6, 12
         dy = 0
-        for step in (0, 26, -26, 52, -52, 78, -78):                      # nudge a colliding label up or down
-            if all(abs(cx - bx) > hw + bw or abs(cy + step - by) > hh + bh for bx, by, bw, bh in boxes):
-                dy = step
-                break
+        free = [step for step in (0, 26, -26, 52, -52, 78, -78)           # nudge a colliding label up or down
+                if all(abs(cx - bx) > hw + bw or abs(cy + step - by) > hh + bh for bx, by, bw, bh in boxes)]
+        clear = [step for step in (free + [18, -18] if dots_ else [])
+                 if not any(abs(cx - p_) < hw + 4 and abs(cy + step - q_) < hh + 4 for p_, q_ in dots_)
+                 and all(abs(cx - bx) > hw + bw or abs(cy + step - by) > hh + bh for bx, by, bw, bh in boxes)
+                 and (step == 0 or _inside(sid, cx, cy + step))]
+        if clear or free:
+            dy = (clear or free)[0]
         boxes.append((cx, cy + dy, hw, hh))
         offs.append((sid, dy))
     off = dict(offs)
@@ -555,14 +576,30 @@ if code:
         big = ms.assign(n=ms["polygon"].map(len)).sort_values("n", ascending=False).drop_duplicates("mandal_code")
         ml = pd.DataFrame({"p": big["polygon"].map(centre),
                            "t": big["mandal_code"].map(mnames).fillna(big["mandal_code"]).str.title()})
-        keep_rows = []
+        # a name goes just below its dot; in a district, if that is taken, above or beside it, then in smaller type
+        spots_, sizes_ = [], []
         for (x, y), t in zip(ml["p"], ml["t"]):
-            cx, cy, hw, hh = x * kx, -y * ky + 14, len(t) * 6.6 / 2 + 3, 8
-            ok = all(abs(cx - bx) > hw + bw or abs(cy - by) > hh + bh for bx, by, bw, bh in boxes)
-            if ok:
-                boxes.append((cx, cy, hw, hh))
-            keep_rows.append(ok)
-        ml = ml[keep_rows]
+            found = (None, 11)
+            for fs_ in ((11, 9) if code else (11,)):
+                hw, hh = len(t) * fs_ * 0.6 / 2 + 3, 8 if fs_ == 11 else 6
+                side, half = hw + 7, hw * 0.6
+                tries = [(0, 14)] + ([(0, -14), (side, 0), (-side, 0), (half, 14), (-half, 14), (half, -14), (-half, -14),
+                                      (side, 10), (-side, 10), (side, -10), (-side, -10), (0, 22), (0, -22)]
+                                     if code else [])
+                for dx, dy in tries:
+                    cx, cy = x * kx + dx, -y * ky + dy
+                    if (all(abs(cx - bx) > hw + bw or abs(cy - by) > hh + bh for bx, by, bw, bh in boxes)
+                            and not any(abs(cx - a_) < hw + 4 and abs(cy - b_) < hh + 4 for a_, b_ in dots_
+                                        if (a_, b_) != (x * kx, -y * ky))):
+                        boxes.append((cx, cy, hw, hh))
+                        found = ([dx, dy], fs_)
+                        break
+                if found[0] is not None:
+                    break
+            spots_.append(found[0])
+            sizes_.append(found[1])
+        ml = ml.assign(o=spots_, s=sizes_)
+        ml = ml[ml["o"].notna()]
         if LOOK_AFTER and "Mandal dots" in LAY:      # a dot at every mandal's centre, its name just below
             layers.append(pdk.Layer("ScatterplotLayer", id="mandal_dots",
                                     data=pd.DataFrame({"p": big["polygon"].map(centre)}), get_position="p",
@@ -570,10 +607,13 @@ if code:
                                     line_width_min_pixels=1.2, get_radius=1, radius_min_pixels=3.5, radius_max_pixels=5,
                                     pickable=False))
         if "Mandal names" in LAY:
+            # thin white outline: the same text in white, shifted 1-1.5 px each way, under the dark text (no box)
+            ring_ = [(1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+            halo = pd.concat([ml.assign(o=[[x + dx, y + dy] for x, y in ml["o"]]) for dx, dy in ring_])
+            layers.append(pdk.Layer("TextLayer", id="mandal_outline", data=halo, get_position="p", get_text="t",
+                                    get_size="s", get_color=[255, 255, 255, 255], font_weight=600, get_pixel_offset="o"))
             layers.append(pdk.Layer("TextLayer", id="mandal_labels", data=ml, get_position="p", get_text="t",
-                                    get_size=11, get_color=[52, 64, 84, 255], font_weight=500,
-                                    get_pixel_offset=[0, 14], background=True, get_background_color=[255, 255, 255, 170],
-                                    background_padding=[2, 1, 2, 1]))
+                                    get_size="s", get_color=[16, 24, 40, 255], font_weight=600, get_pixel_offset="o"))
     lab = pd.DataFrame({"p": sv.values, "t": [seat_tag(s) for s in sv.index], "o": [[0, off.get(s, 0)] for s in sv.index]})
     layers.append(pdk.Layer("TextLayer", id="seat_labels", data=lab, get_position="p", get_text="t", get_size=14,
                             get_color=[16, 24, 40, 255], font_weight=700, background=True, get_pixel_offset="o",
