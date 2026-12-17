@@ -143,6 +143,15 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
                    "WHERE CAST(n.district_code AS VARCHAR) IN (?, ?) "
                    "AND e.kind NOT IN ('CITY', 'CITY_EXT')", (str(code_int), dc))   # city links are not real borders
         ed_ = ed_.astype(str)
+    adults = {}                                    # block -> (mandal, estimated 18+): how a split mandal's votes are shared
+    if len(asg) and "silver.graph_nodes" in D.tables:
+        an_ = D._q("SELECT node_id, mandal_2011_code, population_18plus_2011_est AS a FROM silver.graph_nodes "
+                   "WHERE CAST(district_code AS VARCHAR) IN (?, ?)", (str(code_int), dc))
+        adults = {str(n_): (str(m_).split(".")[0].zfill(5), float(a_ or 0))
+                  for n_, m_, a_ in zip(an_["node_id"], an_["mandal_2011_code"], an_["a"].fillna(0))}
+    mad: dict = {}
+    for m_, a_ in adults.values():
+        mad[m_] = mad.get(m_, 0.0) + a_
     row = dist_[dist_["district_code"] == dc].iloc[0]
     dideal = float(row.population) / max(int(row.seats), 1)
     limit = dideal if basis == "district" else ideal          # what the +/-tolerance is measured against
@@ -166,6 +175,13 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
                     if node in wards:              # a town's wards: which seats share the town, by people
                         t_, w_ = wards[node]
                         tseat.setdefault(t_, {})[ix] = tseat.get(t_, {}).get(ix, 0) + w_
+            part_: dict = {}
+            for node, ix in node_ix.items():
+                m_, a__ = adults.get(node, (None, 0.0))
+                part_[(ix, m_)] = part_.get((ix, m_), 0.0) + a__
+            for ix, s_ in enumerate(seats):        # share of each split mandal that lies in the seat ("*" = part of)
+                s_["sh"] = {c_[:-1]: _f(part_.get((ix, c_[:-1]), 0.0) / mad[c_[:-1]], 4)
+                            for c_ in str(s_["codes"]).split(";") if c_.endswith("*") and mad.get(c_[:-1])}
             for na, nb_ in zip(ed_.get("node_a", []), ed_.get("node_b", [])):   # seats whose blocks touch
                 i_, j_ = node_ix.get(na), node_ix.get(nb_)
                 if i_ is not None and j_ is not None and i_ != j_:
@@ -261,7 +277,24 @@ def past_results(D, cfg, scenario: str, dc: str) -> dict:
     if "silver.results_booths" in D.tables:
         have = set(D._q("SELECT DISTINCT year FROM silver.results_booths WHERE election = 'Assembly'")["year"].astype(int))
         est = [y for y in years if y not in have]
-    return {"parties": parties, "names": {p: labels.get(p, p) for p in parties}, "k": out, "years": years, "est": est,
+    count: dict = {}                     # mandal -> party -> [votes per year], for the seat table
+    thin: dict = {}                      # mandal -> years where most votes are an estimate
+    if "silver.mandal_votes" in D.tables:
+        mv = D._q("SELECT * FROM silver.mandal_votes WHERE election = 'Assembly'")
+        low = float(dash.get("located_threshold", 0.5))
+        for r in mv.to_dict("records"):
+            c, y = str(r["mandal_code"]).split(".")[0].zfill(5), int(r["year"])
+            if y not in years:
+                continue
+            for p in ("YSRCP", "TDP", "JSP", "BJP"):
+                v = r.get(p)
+                count.setdefault(c, {}).setdefault(p, [None] * len(years))[years.index(y)] = None if v is None or v != v else round(v)
+            if not (r.get("share_placed_by_name") or 0) >= low:
+                thin.setdefault(c, []).append(y)
+        mine = set(D.table("mandal_seats", scenario).query("district_code == @dc")["mandal_code"].astype(str))
+        count, thin = {c: v for c, v in count.items() if c in mine}, {c: v for c, v in thin.items() if c in mine}
+    ally = [y for y, together in (cfg.raw.get("alliance_contested_together", {}) or {}).items() if together]
+    return {"count": count, "thin": thin, "ally": [int(y) for y in ally], "parties": parties, "names": {p: labels.get(p, p) for p in parties}, "k": out, "years": years, "est": est,
             "shares": shares, "order": [p for p in ("YSRCP", "TDP", "JSP", "BJP", "INC", "NDA", "OTHER_PARTIES")],
             "default": dash.get("default_party", parties[0] if parties else None), "pal": pal,
             "nodata": dash.get("no_data_colour", "#d0d5dd"), "blocs": sorted(blocs)}
