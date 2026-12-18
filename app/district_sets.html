@@ -313,7 +313,7 @@ function voteTable(c){const sh=(VO.shares||{})[c],ys=VO.years||[];if(!sh||!ys.le
 const voteTxt=c=>{const r=(VK[S.party]||{})[c],nm=(VO.names||{})[S.party]||S.party;return r==null?`${esc(nm)}: too few usable results here`:`${esc(nm)}: majority (over half the valid votes) in <b>${r[1]} of ${r[2]}</b> Assembly elections with usable results`};
 const splits=set=>!!set&&set.seats.some(x=>x.codes.includes("*"));
 const villageView=()=>!!S.focus||S.lev==="v"||(S.lev==="auto"&&splits(curSet())&&Object.keys(V).length>0);
-const L="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const L=(A=>[...A,...[...A].map(x=>"A"+x)])("ABCDEFGHIJKLMNOPQRSTUVWXYZ");   // seat letters: A–Z, then AA–AZ (an old district can have more than 26 seats)
 const codesOf=t=>t.split(";").filter(Boolean).map(x=>({c:x.replace("*",""),part:x.endsWith("*")}));
 const dcodes=()=>Object.keys(M).sort((a,b)=>M[a].no-M[b].no);
 function bbox(list,store){let b=[1e9,1e9,-1e9,-1e9];for(const c of list){const m=store[c];if(m&&m.bb)b=[Math.min(b[0],m.bb[0]),Math.min(b[1],m.bb[1]),Math.max(b[2],m.bb[2]),Math.max(b[3],m.bb[3])]}return b[0]>1e8?[0,0,D.W,D.H]:b}
