@@ -179,6 +179,14 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
         for pq in sorted((data_dir / "silver").glob("*.parquet")):
             con.execute(f"CREATE OR REPLACE VIEW silver.{pq.stem} AS "
                         f"SELECT * FROM read_parquet('{_sql_path(pq)}')")
+        # corrected geography versions (data/silver/<version>/, e.g. geo2): schema silver_<version>
+        for sub in sorted(p for p in (data_dir / "silver").iterdir() if p.is_dir() and not p.name.startswith(("_", "."))):
+            files = sorted(sub.glob("*.parquet"))
+            if files and sub.name.isidentifier():
+                con.execute(f"CREATE SCHEMA IF NOT EXISTS silver_{sub.name}")
+                for pq in files:
+                    con.execute(f"CREATE OR REPLACE VIEW silver_{sub.name}.{pq.stem} AS "
+                                f"SELECT * FROM read_parquet('{_sql_path(pq)}')")
 
         runs = list_runs(data_dir)
         latest: dict[tuple, dict] = {}
@@ -239,8 +247,9 @@ def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None
             con.execute(f"CREATE SCHEMA IF NOT EXISTS {layer}")
         n = 0
         for schema, name in sorted(objs):
-            if schema not in ("gold", "silver"):
+            if schema not in ("gold", "silver") and not schema.startswith("silver_"):
                 continue
+            con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
             con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
             n += 1
         con.execute("DETACH src")

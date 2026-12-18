@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import collections
 import itertools
+import re
 import json
 import math
 import shutil
@@ -59,7 +60,14 @@ def read_layer(path: Path) -> list[dict]:
         return json.load(fh)["features"]
 
 
-def village_polygons(features: list[dict]) -> list[dict]:
+def village_polygons(features: list[dict], fixes: dict | None = None) -> list[dict]:
+    """fixes (config boundary_corrections, one geography version): `recode` gives a polygon (found by its source
+    code + source mandal) another census code; `uncode` clears a wrong code so the polygon is matched by name in
+    its own mandal, or pooled. Each change is recorded in the polygon's `fix` field."""
+    fixes = fixes or {}
+    recode = {(str(r["code"]), str(r["sdt"])): str(r["to"]) for r in fixes.get("recode", [])}
+    rename = {(str(r["code"]), str(r["sdt"])): str(r["name"]) for r in fixes.get("recode", []) if r.get("name")}
+    uncode = {(str(r["code"]), str(r["sdt"])) for r in fixes.get("uncode", [])}
     out = []
     for i, f in enumerate(features):
         p = f.get("properties") or {}
@@ -67,10 +75,25 @@ def village_polygons(features: list[dict]) -> list[dict]:
         if not polys:
             continue
         name = (p.get("vilname11") or "").strip() or (p.get("vilnam_soi") or "").strip()
-        out.append({"i": i, "code": str(p.get("vilcode11") or "").strip(), "sdt": str(p.get("sdtcode11") or "").strip(),
-                    "name": name, "key": name_key(name), "vil_lgd": p.get("vil_lgd"), "gp_code": p.get("gp_code"),
-                    "polys": polys})
+        code, sdt, fix = str(p.get("vilcode11") or "").strip(), str(p.get("sdtcode11") or "").strip(), None
+        if (code, sdt) in recode:
+            name = rename.get((code, sdt), name)          # the outline's true name, too (map tooltips)
+            code, fix = recode[(code, sdt)], f"recode {code}->{recode[(code, sdt)]}"
+        elif (code, sdt) in uncode:
+            code, fix = "", f"uncode {code}"
+        out.append({"i": i, "code": code, "sdt": sdt, "name": name, "key": name_key(name), "vil_lgd": p.get("vil_lgd"),
+                    "gp_code": p.get("gp_code"), "polys": polys, "fix": fix})
+    missing = (set(recode) | uncode) - {(str((f.get("properties") or {}).get("vilcode11") or "").strip(),
+                                         str((f.get("properties") or {}).get("sdtcode11") or "").strip())
+                                        for f in features}
+    if missing:
+        raise ValueError(f"boundary_corrections name polygons that are not in the source: {sorted(missing)}")
     return out
+
+
+def town_key(name: str) -> str:
+    """Town name without its census status: 'Mandapeta (M + OG)' -> key of 'Mandapeta'."""
+    return name_key(re.sub(r"\s*\(.*$", "", str(name)))
 
 
 class PolygonIndex:
@@ -105,12 +128,18 @@ def assign_nodes(P: list[dict], units: pd.DataFrame, mandals: PolygonIndex, rule
     by_key = collections.defaultdict(list)
     for r in missing[missing.unit_type == "Village"].itertuples():
         by_key[(r.mandal_2011_code, name_key(r.village_town_name))].append(r.census_code)
+    if rules.get("name_match_towns", False):        # a town polygon without a code, matched by its bare name
+        for r in missing[missing.unit_type == "Town"].itertuples():
+            by_key[(r.mandal_2011_code, town_key(r.village_town_name))].append(r.census_code)
     nodes_of_poly, method = {}, {}
     for q in P:
         if q["code"] in code_set:
             nodes_of_poly[q["i"]] = code_nodes(q["code"])
         else:
-            hits = by_key.get((q["sdt"], q["key"]), []) if q["key"] else []
+            key = q["key"] or (town_key(q["name"]) if q["name"] else "")
+            hits = by_key.get((q["sdt"], key), []) if key else []
+            if not hits and rules.get("name_match_towns", False) and q["name"]:
+                hits = by_key.get((q["sdt"], town_key(q["name"])), [])
             if len(hits) == 1 and hits[0] not in method:
                 nodes_of_poly[q["i"]] = code_nodes(hits[0])
                 method[hits[0]] = "NAME_MATCH"
@@ -128,7 +157,8 @@ def assign_nodes(P: list[dict], units: pd.DataFrame, mandals: PolygonIndex, rule
             nodes_of_poly[q["i"]] = [f"R{m}"] if m in rem_mandals else [f"E{q['i']}"]
         poly_rows.append({"poly_index": q["i"], "census_code": q["code"], "mandal_2011_code": q["sdt"], "name": q["name"],
                           "lgd_village_code": q["vil_lgd"], "gp_code": q["gp_code"], "point_mandal": m,
-                          "node_id": ";".join(nodes_of_poly[q["i"]]), "x": x, "y": y})
+                          "node_id": ";".join(nodes_of_poly[q["i"]]), "x": x, "y": y,
+                          **({"fix": q.get("fix")} if rules.get("_versioned") else {})})
 
     def unit_node(r):
         if r.census_code in covered:
@@ -286,9 +316,13 @@ def split_big_nodes(nodes, edges, unit_node, units, wards, threshold: float):
 
 # ---------------------------------------------------------------- build
 def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | None = None,
-          split_threshold: float | None = None) -> tuple[dict, dict]:
-    """layers: name -> list of GeoJSON features (villages, mandals, ac_2008, pc_2008)."""
-    P = village_polygons(layers["villages"])
+          split_threshold: float | None = None, fixes: dict | None = None) -> tuple[dict, dict]:
+    """layers: name -> list of GeoJSON features (villages, mandals, ac_2008, pc_2008). fixes: one geography
+    version's boundary_corrections (None = the source as it is)."""
+    fixes = fixes or {}
+    rules = {**rules, **{k: fixes[k] for k in ("name_match_towns", "ac_override", "ac_name_fix") if k in fixes},
+             **({"_versioned": True} if fixes else {})}
+    P = village_polygons(layers["villages"], fixes)
     mandals = PolygonIndex({str(f["properties"]["sdtcode11"]): polygons(f["geometry"]) for f in layers["mandals"]})
     nodes_of_poly, unit_node, poly_table, rem_mandals = assign_nodes(P, units, mandals, rules)
     edges = build_edges(P, nodes_of_poly, mandals, layers["mandals"], rem_mandals, rules)
@@ -332,6 +366,12 @@ def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | 
     nodes["ac_2008_source_no"] = [ac.find(x, y) if pd.notna(x) else None for x, y in zip(nodes.x, nodes.y)]
     nodes["ac_2008_no"] = pd.to_numeric(nodes["ac_2008_source_no"], errors="coerce").sub(119).astype("Int64")
     nodes["pc_2008_source_no"] = [pc.find(x, y) if pd.notna(x) else None for x, y in zip(nodes.x, nodes.y)]
+    for node, no in (rules.get("ac_override") or {}).items():        # boundary_corrections: official LGD AC
+        hit = nodes["node_id"] == str(node)
+        if not hit.any():
+            raise ValueError(f"ac_override names a node that does not exist: {node}")
+        nodes.loc[hit, "ac_2008_no"] = int(no)
+        nodes.loc[hit, "ac_2008_source_no"] = str(int(no) + 119)
 
     edges, bridges = bridge_components(nodes, edges) if rules.get("bridge_components", True) else (edges, [])
     ward_node, splits = pd.DataFrame(columns=["ward_id", "parent_unit_id", "node_id"]), []
@@ -342,9 +382,11 @@ def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | 
     if rules.get("link_detached_mandal_pieces", False):    # mandal integrity: a mandal is one piece in the graph
         edges, mandal_links = bridge_components(nodes, edges, by="mandal_2011_code", kind="MANDAL_LINK")
 
+    ac_fix = {int(k): v for k, v in (rules.get("ac_name_fix") or {}).items()}
     ac_tbl = pd.DataFrame([{"ac_2008_source_no": str(f["properties"].get("naaa")),
                             "ac_2008_no": int(f["properties"].get("naaa")) - 119,
-                            "ac_name": f["properties"].get("assem_name"), "reserved": f["properties"].get("type"),
+                            "ac_name": ac_fix.get(int(f["properties"].get("naaa")) - 119, f["properties"].get("assem_name")),
+                            "reserved": f["properties"].get("type"),
                             "district_2011": f["properties"].get("district")} for f in layers["ac_2008"]])
     pc_tbl = pd.DataFrame([{"pc_2008_source_no": str(f["properties"].get("p_no")),
                             "pc_name": f["properties"].get("parlament_")} for f in layers["pc_2008"]])
@@ -352,6 +394,8 @@ def build(layers: dict, units: pd.DataFrame, rules: dict, wards: pd.DataFrame | 
               "graph_nodes": nodes, "graph_edges": edges.reset_index(drop=True), "ac_2008": ac_tbl, "pc_2008": pc_tbl}
     checks = check(units, unit_node, nodes, edges, bridges, poly_table, no_district)
     checks["split_threshold"] = split_threshold
+    checks["corrections"] = [{"poly_index": q["i"], "name": q["name"], "fix": q["fix"]} for q in P if q.get("fix")]
+    checks["ac_overrides"] = dict(rules.get("ac_override") or {})
     checks["nodes_split_into_wards"] = splits
     checks["mandal_links"] = {"pieces": len(mandal_links),
                               "population": int(sum(r["population"] for r in mandal_links)),
@@ -394,8 +438,12 @@ def check(units, unit_node, nodes, edges, bridges, poly_table, no_district) -> d
 
 # ---------------------------------------------------------------- run
 def ingest_boundaries(src: str | Path | None = None, data_dir: Path = DEFAULT_DATA_DIR,
-                      config_path: Path = DEFAULT_CONFIG) -> dict:
+                      config_path: Path = DEFAULT_CONFIG, geo: str | None = None) -> dict:
+    """geo: a corrected geography version (config boundary_corrections); its tables go to data/silver/<geo>/ and
+    the original silver tables are left as they are."""
+    from .geoversion import SilverDir, corrections
     cfg = load_config(config_path)
+    fixes = corrections(cfg, geo)
     source, rules = cfg.rule("boundary_source"), cfg.rule("boundary_rules")
     ensure_layout(data_dir)
     bronze = data_dir / "bronze" / "boundaries" / "ap"
@@ -413,15 +461,17 @@ def ingest_boundaries(src: str | Path | None = None, data_dir: Path = DEFAULT_DA
     wards = pd.read_parquet(wpath) if wpath.exists() else None
     seats = new_seats(cfg.rule("seats_ac_current"), cfg.rule("expansion_factor"), cfg.rule("rounding"))
     threshold = float(units["total_population"].sum()) / seats * float(rules["split_nodes_above_seat_share"])
-    tables, checks = build(layers, units, rules, wards, threshold)
+    tables, checks = build(layers, units, rules, wards, threshold, fixes)
+    sv = SilverDir(silver, geo)
     for name, df in tables.items():
-        df.to_parquet(silver / f"{name}.parquet", index=False)
+        df.to_parquet(sv.out(f"{name}.parquet"), index=False)
     manifest = {"step": "ingest_boundaries", "finished_at": datetime.now(timezone.utc).isoformat(),
-                "config_version": cfg.version, "source": source,
+                "config_version": cfg.version, "source": source, "geo": geo,
                 "inputs": [{"file": str((bronze / f).relative_to(data_dir)), "sha256": file_sha256(bronze / f)}
                            for f in source["files"].values()] + [{"file": str(path.relative_to(data_dir)),
                                                                    "sha256": file_sha256(path)}],
                 "checks": checks, "outputs": list(tables)}
     (silver / "_manifests").mkdir(exist_ok=True)
-    (silver / "_manifests" / "ingest_boundaries.json").write_text(json.dumps(manifest, indent=2, default=str))
+    (silver / "_manifests" / f"ingest_boundaries{'_' + geo if geo else ''}.json").write_text(
+        json.dumps(manifest, indent=2, default=str))
     return manifest

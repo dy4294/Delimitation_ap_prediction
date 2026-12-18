@@ -7,6 +7,7 @@ that way. Reads the mandals stage output district_sets and map shapes. Displays 
 from __future__ import annotations
 
 import json
+import re
 import math
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import html_frame, scenario_basis  # noqa: E402
+from common import html_frame, page_of, scenario_basis  # noqa: E402
 from delimitation.dashboard import RES_SCALE, SEAT_PALETTE, majority_class, mandal_vote_shares  # noqa: E402
 
 
@@ -47,11 +48,22 @@ def _towns(D, dc: str, code_int: int, here: set, path, add) -> tuple[dict, dict]
             h = home.setdefault(part[1], {})
             h[mc] = h.get(mc, 0) + int(pop or 0)
     rows = D.silver_rows("map_villages", "district_code IS NULL")
+    today = {}                     # page on today's towns (F22): the town's urban body today, when it is another name
+    if "silver.urban_now_unit" in D.tables and home:
+        ph = ",".join("?" * len(home))
+        t = D._q("SELECT DISTINCT CAST(v.census_code AS VARCHAR) AS cc, u.ulb_name FROM silver.urban_now_unit u JOIN "
+                 f"silver.census2011_village_pca v USING (unit_id) WHERE CAST(v.census_code AS VARCHAR) IN ({ph})",
+                 tuple(home))
+        today = dict(zip(t["cc"].astype(str), t["ulb_name"]))
     for r in rows.itertuples():
         town = next((p for p in str(r.node_id).replace("C", "").replace(";", "_").split("_") if p in home), None)
         d, bb = path(json.loads(r.ring)) if town else ("", None)
         if d:
-            add(towns, town, d, bb, {"n": _town_name(r.name), "m": max(home[town], key=home[town].get)})
+            n = _town_name(r.name)
+            now = re.sub(r"\s+municipal corporation$", "", str(today.get(town) or ""), flags=re.I)
+            if now and now.lower() != n.lower():
+                n = f"{n} (today: {now})"
+            add(towns, town, d, bb, {"n": n, "m": max(home[town], key=home[town].get)})
     return towns, wards
 
 
@@ -238,13 +250,18 @@ def combos_for(D, scenario: str, dc: str) -> dict:
         if nos and "silver.results_totals" in D.tables:
             ph = ",".join("?" * len(nos))
             rt = D._q(f"SELECT * FROM silver.results_totals WHERE election = 'Assembly' AND ac_no IN ({ph})", tuple(nos))
-            parties = [c for c in ("YSRCP", "TDP", "JSP", "BJP", "INC") if c in rt.columns]
+            # OTHER_PARTIES (every other candidate together) is kept so a seat won by an independent or a small
+            # party does not show a listed party as the winner (e.g. Chirala 2014)
+            parties = [c for c in ("YSRCP", "TDP", "JSP", "BJP", "INC", "OTHER_PARTIES") if c in rt.columns]
             for r in rt.itertuples(index=False):
                 vv = float(r.valid_votes or 0)
                 if vv <= 0:
                     continue
                 sh = {p: round(float(getattr(r, p) or 0) / vv, 4) for p in parties if (getattr(r, p) or 0) > 0}
-                order = sorted(sh.items(), key=lambda kv: -kv[1])
+                order = sorted(((k, v) for k, v in sh.items() if k != "OTHER_PARTIES"), key=lambda kv: -kv[1])
+                oth = sh.get("OTHER_PARTIES", 0.0)
+                if order and oth > order[0][1]:          # others (lumped) above every listed party: not a listed win
+                    order = [("OTHER_PARTIES", oth), order[0]]
                 a_ = acs.setdefault(str(int(r.ac_no)), {"n": str(r.constituency).split(" ", 1)[-1]
                                                         if str(r.constituency)[:1].isdigit() else str(r.constituency), "r": {}})
                 a_["r"][str(int(r.year))] = {"v": int(vv), "s": sh, "w": order[0][0] if order else None,
@@ -316,6 +333,8 @@ def render(D, cfg, scenario: str, dc: str) -> None:
           "tol": float(cfg.rules["tolerance"].value) if "tolerance" in cfg.rules else 0.10,
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10}
     ui["votes"] = past_results(D, cfg, scenario, dc)
+    if page_of(cfg, scenario):                       # a page-only scenario (Districts · today's towns): say so in the view
+        ui["tag"] = "Today's towns · corrected map data"
     template = (Path(__file__).resolve().parent.parent / "district_sets.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731
     html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2000)

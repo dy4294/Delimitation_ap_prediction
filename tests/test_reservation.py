@@ -61,3 +61,48 @@ def test_reserve_table_matches_assign_reservation():
     assert dict(zip(out.seat_id, out.category)) == assign_reservation(seats, 2, 1, "ST_first", True)
     assert (out.category == "SC").sum() == 2 and (out.category == "ST").sum() == 1
     assert abs(out.sc_share.iloc[0] - 0.30) < 1e-9
+
+
+# Delimitation Act 2026 gap analysis (2026-12-14) ----------------------------
+def test_f8_women_one_third_of_the_total_as_nearly_as_may_be():
+    """DA 2026 s.8(c): 'as nearly as may be, one-third' of the TOTAL, incl. SC/ST women (inside SC/ST seats)."""
+    from delimitation.reservation import reservation_plan
+    cases = {266: 89, 263: 88, 262: 87, 259: 86, 38: 13, 37: 12}
+    for n, want in cases.items():
+        p = reservation_plan(1_000_000, 170_830, 55_270, n, 0.3333)
+        assert sum(p["women"].values()) == want, n
+        assert p["women"]["SC"] <= p["counts"]["SC"] and p["women"]["ST"] <= p["counts"]["ST"]
+    # same counts as the old per-category rule where both are one-third of the total (266, 263, 38)
+    for n in (266, 263, 38):
+        p = reservation_plan(1_000_000, 170_830, 55_270, n, 0.3333)
+        assert women_seat_counts(p["counts"], 0.3333, "per_category") == p["women"]
+    # the old rule overshoots at 259 and 37
+    p = reservation_plan(1_000_000, 170_830, 55_270, 259, 0.3333)
+    assert sum(women_seat_counts(p["counts"], 0.3333, "per_category").values()) == 87
+
+
+def test_alt_37_scenario_gives_259_assembly_and_44_14_reserved():
+    from delimitation.allocation import assembly_total, new_seats
+    from delimitation.reservation import reservation_plan
+    assert new_seats(25, 1.5, "floor") == 37 and assembly_total(175, 37, 1.5, "floor") == 259
+    p = reservation_plan(1_000_000, 170_830, 55_270, 259, 0.3333)
+    assert p["counts"] == {"SC": 44, "ST": 14, "GEN": 201}
+    assert reservation_plan(1_000_000, 170_830, 55_270, 37, 0.3333)["counts"] == {"SC": 6, "ST": 2, "GEN": 29}
+
+
+def test_sc_knife_edge_at_17_105_percent():
+    """38 x 17.08% = 6.49 SC Lok Sabha seats; from 17.105% it becomes 7 (and 46 SC ACs of 266)."""
+    from delimitation.reservation import reserved_count
+    assert (reserved_count(38, 0.1708), reserved_count(266, 0.1708)) == (6, 45)
+    assert (reserved_count(38, 0.17106), reserved_count(266, 0.17106)) == (7, 46)
+
+
+def test_sc_pcs_spread_across_main_districts():
+    """DA 2026 s.9(1)(c): with spread on, one district cannot take every SC PC even if it has the top SC shares."""
+    seats = [Seat(f"P{i}", "D1", 100, 30 - i, 0) for i in range(4)] + \
+            [Seat(f"Q{i}", f"D{i + 2}", 100, 20 - i, 0) for i in range(4)]
+    spread = assign_reservation(seats, n_sc=3, n_st=0, district_spread=True)
+    flat = assign_reservation(seats, n_sc=3, n_st=0, district_spread=False)
+    assert sorted(k for k, v in flat.items() if v == "SC") == ["P0", "P1", "P2"]
+    sc = [k for k, v in spread.items() if v == "SC"]
+    assert len(sc) == 3 and sum(k.startswith("P") for k in sc) < 3

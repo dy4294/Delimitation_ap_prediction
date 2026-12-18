@@ -19,14 +19,23 @@ page_header(D, scenario, cfg, "Rules & runs",
 
 with st.container(border=True, key="card_scen"):
     st.markdown("**Scenarios**")
-    rows = [{"Scenario": s["id"], "Assembly seats": "263 (+50% kept, not rounded to a multiple of 38)" if s.get("ac_total_rule") == "as_is" else "266",
+    rows = [{"Scenario": s["id"], "Assembly seats": "263 (+50% kept; not a multiple of 38, so it departs from the Act's s.8 proviso)"
+             if s.get("ac_total_rule") == "as_is" else ("259 (37 Lok Sabha seats × 7)" if s.get("rounding") == "floor" else "266"),
              "Districts": s.get("district_map"), "Seat size limit": f"±{float(s.get('tolerance', 0.1)):.0%} of the "
              + ("district's own average seat" if s.get("tolerance_basis", scenario_basis(cfg, s["id"])) == "district"
-                else "state average seat"), "Run": "yes" if s["id"] in D.scenarios() else "not yet"}
+                else "state average seat"),
+             "Towns and map data": ("towns kept whole · today's urban bodies · corrected map data (only on "
+                                    "Districts (today's towns))" if s.get("urban_basis") == "ulb" else
+                                    "towns kept whole" if float(s.get("town_surcharge", 0) or 0) > 0 else "—"),
+             "Run": "yes" if s["id"] in D.scenarios() else "not yet"}
             for s in cfg.model.get("mvp_ensemble_scenarios", [])]
     st.dataframe(rows, hide_index=True, width="stretch")
     st.caption("base is the main scenario. alt_dtol measures the ±10% against each district's own average, as the "
-               "2008 Commission Guidelines word it. Pick a scenario at the top right of any page.")
+               "2008 Commission Guidelines word it. alt_263 keeps +50% exactly (263, not a multiple of 38). alt_37 "
+               "rounds 37.5 Lok Sabha seats down to 37, giving 259 = 7 × 37 Assembly seats. alt_urban uses the base "
+               "rules and keeps towns whole where population allows (town_surcharge). alt_urban_now is alt_urban on "
+               "corrected map data, with urban and rural by today's municipalities (shown only on Districts "
+               "(today's towns)). Pick a scenario at the top right of any page.")
 
 with st.container(border=True, key="card_runs"):
     st.markdown("**What has been run**")
@@ -67,9 +76,12 @@ with st.container(border=True, key="card_rules"):
             "ac_within_district": "Assembly seat inside one district", "lowest_unit": "Smallest unit never split", "set_member_share": "Mandal-set membership share",
             "mandal_name_aliases": "Newer mandal names → 2011 mandals", "women_share": "Women's reservation share",
             "seats_ls_current": "Lok Sabha seats now", "seats_ac_current": "Assembly seats now",
-            "khammam_transfer_2014": "Khammam transfer 2014", "khammam_transfer_old_districts":
+            "khammam_transfer_2014": "Khammam transfer 2014", "town_surcharge": "Keep towns whole (map simulator)",
+            "boundary_corrections": "Map-data corrections", "urban_now_rules": "Urban by today's urban bodies",
+            "town_node_share": "Block belongs to a town from", "city_seat_share": "City seat: people in one town", "khammam_transfer_old_districts":
             "Khammam transfer: old districts"}
-    vals = {"half_up": "Half up", "nearest_multiple_of_ls": "Nearest multiple of 38 (262.5 → 266)", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
+    vals = {"half_up": "Half up", "floor": "Round down (37.5 → 37)", "nearest_multiple_of_ls": "Nearest multiple of the Lok Sabha seats (262.5 → 266 = 7 × 38)",
+            "total_then_categories": "One-third of the total; SC / ST women inside SC / ST seats", "ST_first": "ST first, then SC", "True": "Yes", "False": "No",
             "adults_18plus_est": "Estimated adults (18+)", "census_graph_nodes": "Census villages / towns",
             "district_share_of_7plus": "District share of 7+ population",
             "state": "State average seat", "district": "District average seat"}
@@ -108,6 +120,17 @@ with st.container(border=True, key="card_rules"):
             return inr(int(f))
         return s
     rs["value"] = [nice_value(r, v) for r, v in zip(rs["rule"], rs["value"])]
+    _plain = {"boundary_corrections": "Corrected map data for Districts (today's towns): 5 mis-coded outlines and "
+                                      "4 smaller fixes; other pages use the original data",
+              "urban_now_rules": "Districts (today's towns): urban = inside today's municipal corporations, "
+                                 "municipalities or nagar panchayats (LGD)"}
+    for _r, _v in _plain.items():
+        rs.loc[rs["rule"] == _r, "value"] = _v
+    _sc = next((s for s in cfg.model.get("mvp_ensemble_scenarios", []) if s.get("id") == scenario), {})
+    for _r in ("rounding", "ac_total_rule", "tolerance_basis", "town_surcharge"):   # this scenario's own value, when it differs
+        if _r in _sc and _r in cfg.rules and str(_sc[_r]) != str(cfg.rules[_r].value):
+            rs.loc[rs["rule"] == _r, "value"] = rs.loc[rs["rule"] == _r, "value"].map(
+                lambda v, x=_sc[_r], r=_r: f"{v} (this scenario: {nice_value(r, x)})")
     _tech = rs["rule"].str.startswith(("results_qa_", "plan_", "pc_continuity", "pc_district_preference")) | \
         rs["rule"].isin(["set_member_share", "mandal_name_aliases", "mandal_surcharge", "seat_vote_weights",
                          "booth_to_mandal"]) | rs["value"].astype(str).str.fullmatch(r"\d+ items")
@@ -123,7 +146,7 @@ with st.container(border=True, key="card_rules"):
     st.dataframe(rs[["rule", "value", "status"]].style.map(lambda v: _rt.get(str(v).upper(), ""), subset=["status"])
                  .format({"status": lambda v: str(v).title()}), hide_index=True, width="stretch", height=(len(rs) + 1) * 35 + 3,
                  column_config={"rule": "Rule", "value": "Value", "status": "Status"})
-    st.caption("Pending = passed but not in force; Assumed = our working assumption until the Act or Commission "
+    st.caption("Pending = enacted but not yet in force (awaiting commencement or a Commission order); Assumed = our working assumption until the Act or Commission "
                "says otherwise.")
     with st.expander(f"Model tuning and data lists (technical, {len(rs_tech)} settings)"):
         rs_tech["rule"] = rs_tech["rule"].map(lambda r: nice.get(r, r.replace("_", " ").capitalize()))

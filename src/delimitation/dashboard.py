@@ -59,6 +59,7 @@ class DashboardData:
         self._q = query
         self.tables = set(tables)
         self.cfg_raw: dict | None = None          # set by the app: lets pipeline_status use results_valid_from
+        self.geo: str | None = None               # corrected geography version read by for_geo()
 
     @classmethod
     def from_duckdb(cls, db_path: str | Path) -> "DashboardData":
@@ -78,6 +79,24 @@ class DashboardData:
 
         names = query("SELECT table_schema || '.' || table_name AS t FROM information_schema.tables")["t"]
         return cls(query, set(names))
+
+    def for_geo(self, version: str | None) -> "DashboardData":
+        """The same data, but every `silver.<table>` read takes the corrected geography version's copy
+        (schema silver_<version>, from data/silver/<version>/) when it has one. The original object is unchanged,
+        so pages on the original tables are not affected."""
+        if not version:
+            return self
+        schema = f"silver_{version}"
+        have = {t.split(".", 1)[1] for t in self.tables if t.startswith(schema + ".")}
+        if not have:
+            return self
+        pat, q0 = re.compile(r"\bsilver\.(\w+)"), self._q
+
+        def query(sql: str, params: tuple = ()) -> pd.DataFrame:
+            return q0(pat.sub(lambda m: f"{schema}.{m.group(1)}" if m.group(1) in have else m.group(0), sql), params)
+        d = DashboardData(query, self.tables | {f"silver.{t}" for t in have})
+        d.cfg_raw, d.geo = self.cfg_raw, version
+        return d
 
     # ------------------------------------------------------------------ runs
     def has(self, name: str) -> bool:

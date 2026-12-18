@@ -10,10 +10,10 @@ Big picture: F1–F8 make the seats fair · F9–F12 predict who wins · F13–F
 | F3 | Seats per district? | Largest remainder: floor of `pop ÷ quota`, leftovers to biggest decimals, min 1 | Sharing sweets: full sweets first, extras to whoever was closest | 10.61 → 10 seats, high in queue for 11th | `allocation.allocate_seats` |
 | F4 | Can a district's seats be fair? | `(district pop ÷ district seats − quota) ÷ quota` | Warns before drawing maps if a district is squeezed | 11 seats → −3.5% GREEN | `allocation.district_deviation`, `feasibility_status` |
 | F5 | How unequal is a seat / map? | `(seat pop − quota) ÷ quota`; `MAL = ½ Σ |seat share − pop share|` | +8% = voters count slightly less; MAL 0 = perfect | ±10% rule | `allocation.seat_deviation`, `malapportionment` |
-| F1b | Assembly total | nearest multiple of 38 to 1.5 × 175 | Delimitation (Second) Bill 2026 s.8: Assembly seats an integral multiple of Lok Sabha seats | 262.5 → 266 | `allocation.assembly_total` (rule `ac_total_rule`; 263 in scenario alt_263) |
+| F1b | Assembly total | nearest multiple of 38 to 1.5 × 175 | Delimitation Act 2026 s.8 first proviso read with s.10: Assembly seats an integral multiple of Lok Sabha seats | 262.5 → 266 | `allocation.assembly_total` (rule `ac_total_rule`; 263 in scenario alt_263) |
 | F6 | How many ACs per PC? | `x×7 + (38−x)×6 = total` | With 266 every PC has 7; with 263, 3 PCs hold 6 | 38×7 (or 35×7 + 3×6) | `allocation.pc_composition` |
-| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC spread across districts | Reservation follows population | 45 SC, 15 ST of 266 ACs; 6 SC, 2 ST of 38 PCs (2011, present-day AP incl. the 2014 Khammam transfer: SC 17.08%, ST 5.53%) | `reservation.assign_reservation` |
-| F8 | Which seats for women? | `round(n ÷ 3)` inside SC, ST, GEN; chance 1/3 per seat | One in three, method not yet known | 89 of 266 ACs (15 SC + 5 ST + 69 GEN); 13 of 38 PCs | `reservation.women_seat_counts` |
+| F7 | Which seats are SC/ST? | `round(seats × share)`; highest share first, SC capped per district (DA 2026 s.9(1)(c), (d)) | Reservation follows population | 45 SC, 15 ST of 266 ACs; 6 SC, 2 ST of 38 PCs (2011, present-day AP incl. the 2014 Khammam transfer: SC 17.08%, ST 5.53%). Knife-edge: an SC share of 17.1053% or more (6.5 / 38) gives 46 SC ACs and 7 SC PCs. alt_37: 44 SC, 14 ST of 259; 6 SC, 2 ST of 37 | `reservation.assign_reservation` |
+| F8 | Which seats for women? | total = `round(all seats ÷ 3)` (DA 2026 s.8(c): 'as nearly as may be, one-third'); SC, ST women = `round(n ÷ 3)` inside SC, ST; GEN = the rest | One in three of the total, rotated; method not yet known | 89 of 266 ACs (15 SC + 5 ST + 69 GEN); 13 of 38 PCs; alt_37: 86 of 259, 12 of 37 | `reservation.women_seat_counts` |
 | F9 | How would a new seat have voted? | `Σ weight × booth votes`, weight = electors share | Booths are buckets; pour them into new seats | 60/40 split of 500 → 300/200 | `crosswalk.reaggregate` |
 | F10 | Do alliance votes add up? | `lead + efficiency × partners` | Not every supporter follows the alliance | 40+0.9×11 = 49.9% | `votes.alliance_vote` |
 | F11 | Change support safely? | Log-odds → add swing → softmax | Dimmer switch: never below 0, always 100% | 55/40/5 → 52.5/42.2/5.3 | `votes.apply_swing` |
@@ -54,9 +54,9 @@ Each simulated map has 266 assembly seats (ACs), so F6 gives every Lok Sabha sea
 ## Reservation on every map (T3.5) in plain words
 For each simulated map, `stage_reservation` adds up the 2011 SC and ST population of every assembly seat (AC) and Lok Sabha seat (PC), then applies F7.
 - **Counts** come from the state's own shares: 17.08% SC gives 45 SC ACs and 6 SC PCs; 5.53% ST gives 15 ST ACs and 2 ST PCs. The count is the same on every map; which seats get it is not.
-- **ACs:** ST seats are the 15 with the highest ST share (`reservation_order: ST_first`). SC seats are then spread across districts in proportion to each district's SC population (`sc_district_spread`, 2008 practice), taking the highest-SC-share seats inside each district. So an SC seat in a low-SC district can have a lower SC share than a general seat in a high-SC district. That is the spread rule working, not a bug.
-- **PCs:** same order, but no district cap, because PCs cross district lines (`pc_sc_district_spread: false`).
-- **Women (F8):** the selection method is not yet known, so no seat is named. Each seat carries its category's share reserved for women, not a probability (SC 15/45, ST 5/15, GEN 69/206 of 266; PCs 2/6, 1/2, 10/30).
+- **ACs:** ST seats are the 15 with the highest ST share (`reservation_order: ST_first`). SC seats are then spread across districts (`sc_district_spread`, DA 2026 s.9(1)(c), 2008 practice): going down the statewide SC-share ranking, a district takes a seat only while it is under its cap (its share of the State's SC population × the SC seats, at least 1); any places left are then filled statewide. So an SC seat in a low-SC district can have a lower SC share than a general seat in a high-SC district. That is the spread rule working, not a bug.
+- **PCs:** same order and the same cap; a PC is based in its main district (the one holding most of its people), and a district's cap comes from the SC population of the PCs based in it (`pc_sc_district_spread: true` since 0.25.0; before that the top 6 statewide, with no spread).
+- **Women (F8):** the selection method is not yet known, so no seat is named. Each seat carries its category's share reserved for women, not a probability (SC 15/45, ST 5/15, GEN 69/206 of 266; PCs 2/6, 1/2, 10/30). Women's seats are allotted by rotation (s.8 second and third provisos), so a seat's status can change between elections.
 - **Ranges:** across maps, each district's number of SC and ST seats is stored as mean, p05 and p95 (`reservation_district_range`).
 
 ## Keeping mandals whole (map simulator) in plain words
@@ -90,7 +90,7 @@ exactly one. On each map, the seat's set is the mandals with at least 10% of the
 mandal is split). The map shown is the single statewide map whose seats' sets are the most common under the weights.
 It is one map for the whole state, because reservation and Lok Sabha seats are decided per statewide map. So in some
 seats the set on the map is not the most likely option, and the page marks which option is on the map. For each seat we list the sets and their **chance**.
-The rules come from the Delimitation Act 2002 s.9(1)(a) and the 2008 Commission's Guidelines and Methodology:
+The rules come from the Delimitation Act 2026 s.9(1)(a) (same wording as the repealed 2002 Act) and the 2008 Commission's Guidelines and Methodology:
 - seats inside one district;
 - contiguous;
 - the lowest administrative unit is never broken;
@@ -269,6 +269,92 @@ Written by the `urban` stage (needs a mandals run; no new simulation):
 
 Plain maps are counted equally here (no guideline weighting), like the other "middle 90% of maps" ranges.
 
+## Towns kept whole and city seats (F21, 2026-12-17) in plain words
+
+**What the law says.** No law asks for urban or rural seats, or for a number of urban seats in proportion to urban
+people: not the Delimitation Act 2026, not Art 170, not the 2008 Guidelines. The Act's s.9(1)(a) asks for regard to
+"existing boundaries of administrative units"; the 2008 Guidelines (Annexure IV) list AP's urban units as Municipal
+Corporation / Municipality / Ward and its rural units as District / Mandal / Village. In 2008 the Commission kept every
+town smaller than a seat whole (usually with its own and neighbouring rural mandals), formed big-city seats from blocks
+of wards (Visakhapatnam East / South / North / West, Guntur East / West), and gave a city slightly over one seat a
+"City" seat plus a "Rural" seat holding the leftover wards and the surrounding mandals (Rajahmundry, Kakinada, Nellore).
+Towns and villages were mixed routinely, so the model never separates urban from rural.
+
+**Blocks.** A town bigger than half an average seat is split into its Census 2011 wards (a "city"); any other town is
+one block, which the simulator never splits. A block belongs to a town if at least `town_node_share` (half) of its
+people live there; a ward always belongs to its town.
+
+**The town rule (scenario alt_urban only).** Exactly like mandal integrity: every link between blocks of different
+towns (town-village, city ward-outside) gets `town_surcharge` added to its random weight, and when a merged pair of
+seats is re-split, a cut that splits no mandal and no town is taken first; otherwise the cheapest cut. Seats stay legal
+(population, contiguity, districts) at every step. With the rule off (base, alt_dtol, alt_37) the simulator draws the
+same random numbers and makes the same maps as before.
+
+**Measures (every scenario, mean and 5th-95th percentile across maps):**
+- *city seat*: a seat with at least `city_seat_share` (90%) of its people in one town;
+- *mixed city seat*: holds some city wards but is not a city seat;
+- *pieces* of a city: seats holding any of its people; *fewest possible* = its people / the largest legal seat,
+  rounded up; *extra pieces* = pieces - fewest possible;
+- *whole city seats possible* = sum over cities of (people / average seat), rounded down. Scenario alt_urban_now
+  (F22) uses people / smallest legal seat instead (the most the ±10% limit allows: its merged cities are larger, and
+  a city of 3.85 average seats can hold 4 city seats) and counts city seats over the same cities.
+
+Example: Tirupati, 2,95,323 people = 1.58 average seats, can be cut into no fewer than 2 seats and can fill 1 whole
+city seat. Limit: Census 2011 wards have no outlines, so a city's wards all count as touching; seats inside a city have
+the right population but not a real shape.
+
+## Today's towns and the corrected map data (F22, 2026-12-18) in plain words
+
+Used only by scenario **alt_urban_now** and the page **Districts · today's towns**. Every other scenario and page
+keeps the original map data and the Census 2011 town list, so the two can be compared.
+
+**Corrected map data (geo2).** A red-team review compared the village outlines with the census codes. Five outlines
+carried the wrong code (config `boundary_corrections`, ASSUMED, each with its reason): Sattenapalle town's outline
+carried Tadepalle's code, so Tadepalle (64,149 people) was placed 50 km away and given Sattenapalli's constituency,
+and Sattenapalle (56,721) had no outline; four village outlines sat 65-101 km from their mandal. The corrected
+tables are rebuilt into `data/silver/geo2/`; the raw files are not edited. Town outlines without a code are also
+matched by name (Mandapeta), Tirupati (NMA) gets its constituency from the official LGD list, and constituency 71
+is spelled Gannavaram. Nobody is added or lost: the state total stays 4,95,77,103.
+
+**Urban = inside an urban body today.** A place counts as urban if it lies in one of AP's municipal corporations,
+municipalities or nagar panchayats today (LGD lists, mirror of 2026-12-05), in this order:
+1. a 2011 town that is a body (Guntur, Vijayawada, ...);
+2. a 2011 town that is not a body itself: the new body of the same name in its mandal (Kanigiri, Gooty), or, for a
+   statutory town, the body covering its mandal (merged: Tadepalle into Mangalagiri-Tadepalli, Anakapalle and
+   Bheemunipatnam into GVMC); a census town LGD lists as absorbed joins the body covering its mandal (Kanuru into
+   YSR Tadigadapa); any other census town is governed as a village today and counts **rural** (rule
+   `ct_without_body`);
+3. a village LGD marks Unmapped / Urban (and Both, rule `both_counts_urban`) joins the body covering its mandal (the
+   2011 or today's mandal), else the nearest body of its district within `max_km_outside_mandal` (5 km: farther
+   away, LGD's 'Unmapped' villages were flooded or acquired land such as Pulichintala), else it stays rural; the
+   namesake village of a new body (Vuyyuru, Pamidi) joins it;
+4. mergers LGD has not recorded are listed in config `urban_now_rules.overrides` with their source: four villages
+   merged into Guntur Municipal Corporation in 2012, and Vavveru, which holds Buchireddypalem town.
+Towns merged into one body are one town for the town rule (F21), so Mangalagiri-Tadepalli is kept together where
+population allows. Population figures stay Census 2011 (golden rule 2). Result: urban people 1,46,10,410 (Census
+2011) -> 1,51,15,592 (today's bodies); all 124 bodies have their people.
+
+**Past votes on the corrected data.** City ward blocks have no 2008 constituency of their own. The official LGD
+ward lists say which constituency each of a city's wards is in, so each city constituency gets that share of the
+city's adults (`city_ac_parts`; wards assumed equal-sized), and its votes go to the city's mandals instead of the one
+village that carried its number (Gajuwaka's votes had gone to Sabbavaram). LGD rows that put a city's wards in a
+constituency more than `city_ac_max_km` (40 km) away are dropped (8 GVMC wards are listed under Vijayawada Central).
+2024 Assembly votes are now all placed; mandals showing more votes than 1.2 x adults fell from 47 to 9. A city
+constituency's votes are spread over all of its city's mandals by adults, so every constituency of one city shows the
+same mandal split.
+
+**Source of past votes (2026-12-18): the data committed on git.** Assembly votes for 2014, 2019 and 2024 are the
+booth-level tables in the committed dashboard data (deploy/delimitation.duckdb, commit fee612b): every Assembly booth
+placed in its 2011 mandal by name, 2.88 / 3.10 / 3.34 crore votes. `scripts/git_data.py` exports that file and
+compares it with the local tables; the five vote tables that differed (booth_mandal, mandal_votes, results_booths,
+results_qa, results_totals) now come from git in every scenario, and the corrected-data copy (geo2) takes git's
+Assembly votes too. Lok Sabha votes are the same in git and locally (booth sheet ~62% of the official totals); on the
+corrected data their constituency-wide spread uses the city fix above.
+
+Limits: LGD keeps no list of which 2011 villages each body absorbed; Unmapped / Urban is its village category, plus
+the listed overrides. Census towns that are gram panchayats today count rural (about 10 lakh people). The results
+for alt_urban_now are a quick run (50 maps per district), as for the other scenarios.
+
 ## Seat combinations (2026-12-13) in plain words
 
 A **combination** is the set of mandals that makes up one Assembly seat on a simulated map, written like
@@ -279,14 +365,20 @@ The `combos` stage (after `mandals`; no new simulation) writes three tables, kee
 `combo_min_share` (1%, ASSUMED) of a district's maps:
 
 - `mandal_combos`: for every mandal, each combination it is in, on what share of the district's maps (plain and
-  weighted by the guidelines), in how many different whole-district sets, and the combination's people
+  weighted by the guidelines; a map counts once even when a split mandal gives the same combination to two of its
+  seats), in how many different whole-district sets, and the combination's people
   (mean, smallest, largest over those maps).
 - `combo_votes`: estimated past votes of each combination. On every map the seat's votes are built as for the Map
   page (each mandal's booth votes shared over its pieces by adults; mandal-years with too few votes dropped; a seat
   share only when 80% of its adults are covered). Over the maps with that combination: mean, 5th and 95th
-  percentile per party, who came first on the mean shares and by how much. **Estimates, not results**: no election
-  was held on these lines. 2024 Assembly is built from constituency totals until booth results are imported.
+  percentile per party, who came first on the mean shares and by how much. In years an alliance fought together
+  (2014 TDP + BJP, 2024 TDP + JSP + BJP) the alliance (NDA) is ranked as one contestant and its members are not;
+  "Others" (every other candidate lumped together) is shown but never ranked. Mandal-years with valid votes above
+  `max_mandal_coverage` (1.30) x adults are dropped here too (votes placed into the mandal by mistake).
+  **Estimates, not results**: no election was held on these lines. 2024 Assembly is built from constituency totals
+  until booth results are imported.
 - `combo_ac_overlap`: share of the combination's people in each present (2008) constituency, averaged over its maps.
 
 Example: Thullur + Tadepalle + part of Mangalagiri is a seat on 56% of Guntur's maps (51% weighted), in 6 sets,
-about 1,85,000 people; estimated 2024 votes TDP 62.4%, YSRCP 35.5% (TDP first by 26.9 points).
+about 1,85,000 people; estimated 2024 votes NDA (TDP + JSP + BJP) 62.4%, YSRCP 35.5% (NDA first by 26.9 points);
+no 2019 estimate, because too few 2019 booth results were placed in Thullur. Numbers are from the 50-map quick run.

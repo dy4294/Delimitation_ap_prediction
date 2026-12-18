@@ -95,3 +95,45 @@ def test_overlap_counts_each_seat_once_when_a_mandal_is_split_into_several_seats
     ov = C.combo_ac_overlap(groups, assign, nodes)
     assert ov["share"].sum() == pytest.approx(1.0)
     assert ov.set_index("ac_2008_no")["share"].to_dict() == pytest.approx({5: 0.8, 6: 0.2})
+
+
+def test_weighted_share_counts_each_map_once_when_a_mandal_is_split_into_several_seats():
+    groups = pd.DataFrame({"district_code": ["D"] * 4, "map_no": [1, 1, 2, 2], "ac_id": ["D-01", "D-02"] * 2,
+                           "codes": ["c*", "c*", "c*", "x"], "population": [100.0] * 4})
+    weights = pd.DataFrame({"district_code": ["D", "D"], "map_no": [1, 2], "weight": [3.0, 1.0]})
+    mc = C.mandal_combos(groups, weights)
+    row = mc[mc["codes"] == "c*"].iloc[0]
+    assert row["p"] == pytest.approx(1.0) and row["p_sop"] == pytest.approx(1.0)
+    assert mc["p_sop"].le(1.0 + 1e-9).all()
+
+
+def test_others_are_shown_but_never_ranked():
+    groups = pd.DataFrame({"district_code": ["D"], "map_no": [1], "ac_id": ["D-01"], "codes": ["a"],
+                           "population": [100.0]})
+    sv = pd.DataFrame({"map_no": [1], "ac_id": ["D-01"], "year": [2014], "election": ["Assembly"],
+                       "share_YSRCP": [0.30], "share_TDP": [0.25], "share_OTHER_PARTIES": [0.45],
+                       "valid_votes": [1000.0], "coverage": [0.9]})
+    cv = C.combo_votes(groups, sv, ["YSRCP", "TDP", "OTHER_PARTIES"])
+    r = cv.set_index("party")
+    assert r.loc["YSRCP", "rank"] == 1 and pd.isna(r.loc["OTHER_PARTIES", "rank"])
+    assert r.loc["YSRCP", "margin"] == pytest.approx(0.05)
+
+
+def test_prepare_votes_drops_misplaced_votes_only_when_asked():
+    mv = pd.DataFrame({"mandal_code": ["m1", "m2"], "year": [2019, 2019], "valid_votes": [100.0, 250.0],
+                       "YSRCP": [50.0, 120.0]})
+    adults = pd.Series({"m1": 100.0, "m2": 100.0})
+    assert len(M.prepare_votes(mv, ["YSRCP"], mandal_adults=adults, min_coverage=0.3)) == 2
+    kept = M.prepare_votes(mv, ["YSRCP"], mandal_adults=adults, min_coverage=0.3, max_coverage=1.3)
+    assert list(kept["mandal_code"]) == ["m1"]
+
+
+def test_run_file_recorded_on_another_machine_is_found_under_this_data_folder(tmp_path):
+    from delimitation.pipeline import _local_run_file
+    f = tmp_path / "gold" / "runs" / "0.1_ensemble_base_X" / "ensemble_assignment.parquet"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"x")
+    assert _local_run_file(tmp_path, str(f)) == str(f)                                    # exists as recorded
+    assert _local_run_file(tmp_path, "/Users/someone/data/gold/runs/0.1_ensemble_base_X/ensemble_assignment.parquet") == str(f)
+    assert _local_run_file(tmp_path, r"C:\Users\x\data\gold\runs\0.1_ensemble_base_X\ensemble_assignment.parquet") == str(f)
+    assert _local_run_file(tmp_path, "/nowhere/gold/runs/other/ensemble_assignment.parquet").startswith("/nowhere")

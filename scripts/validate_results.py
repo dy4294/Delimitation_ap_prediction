@@ -2,15 +2,20 @@
 
 Usage (from the project folder):  python scripts/validate_results.py . base      (or alt_dtol)
 Checks, against the latest successful run of each stage: population totals, 266 seats, every seat within the
-tolerance on every map, SC / ST counts and ST ranking, 38 Lok Sabha seats of 7, every seat one connected piece,
+tolerance on every map, SC / ST counts and ST ranking, the scenario's Lok Sabha seats (38 of 7 in base), every seat one connected piece,
 the shown map, district tables, sets and combinations, past-vote shares, the urban / rural mix, no personal-data
 columns. Prints PASS / FAIL per check. Needs pandas, pyarrow, pyyaml, networkx (all in requirements).
 """
 import json, sys, glob, os
 import numpy as np, pandas as pd, yaml
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."; SCEN = sys.argv[2] if len(sys.argv) > 2 else "base"
-G = f"{ROOT}/data/gold/runs"; S = f"{ROOT}/data/silver"
+G = f"{ROOT}/data/gold/runs"
 cfg = yaml.safe_load(open(f"{ROOT}/config/config.yaml"))
+SCN = next((s for s in cfg.get("model", {}).get("mvp_ensemble_scenarios", []) if s.get("id") == SCEN), {})
+GEO = SCN.get("geo")                       # corrected geography version: its silver copies, else the main ones
+def S_(name):
+    p = f"{ROOT}/data/silver/{GEO}/{name}" if GEO else None
+    return p if p and os.path.exists(p) else f"{ROOT}/data/silver/{name}"
 rule = lambda k: cfg["rules"][k]["value"] if isinstance(cfg["rules"][k], dict) else cfg["rules"][k]
 res = []
 def chk(name, ok, detail=""):
@@ -27,29 +32,39 @@ def rd(stage, table):
     d = latest(stage); p = f"{d}/{table}.parquet" if d else None
     return pd.read_parquet(p) if p and os.path.exists(p) else None
 
-nodes = pd.read_parquet(f"{S}/graph_nodes.parquet")
+nodes = pd.read_parquet(S_("graph_nodes.parquet"))
 TOT = int(nodes.total_population.sum()); SC = int(nodes.sc_population.sum()); ST = int(nodes.st_population.sum())
-n_ac = 266; tol = float(rule("tolerance"))
+tol = float(rule("tolerance"))
 _ids = [s["id"] for s in cfg["model"]["mvp_ensemble_scenarios"]]
 if SCEN not in _ids:
     sys.exit(f"Unknown scenario '{SCEN}'. Use one of: {', '.join(_ids)}   e.g.  python scripts/validate_results.py . base")
 scen = next(s for s in cfg["model"]["mvp_ensemble_scenarios"] if s["id"] == SCEN)
+# the scenario's own seat totals (DA 2026 s.10 + s.8 first proviso), recomputed here, not taken from the code
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
+_mode = {"half_up": ROUND_HALF_UP, "floor": ROUND_FLOOR, "ceil": ROUND_CEILING}[scen.get("rounding", rule("rounding"))]
+_f = Decimal(str(rule("expansion_factor")))
+n_pc = int((Decimal(rule("seats_ls_current")) * _f).quantize(Decimal(1), rounding=_mode))
+_raw = Decimal(rule("seats_ac_current")) * _f
+n_ac = (int((_raw / n_pc).quantize(Decimal(1), rounding=ROUND_HALF_UP)) * n_pc
+        if scen.get("ac_total_rule", rule("ac_total_rule")) == "nearest_multiple_of_ls"
+        else int(_raw.quantize(Decimal(1), rounding=_mode)))
+print(f"{SCEN}: {n_ac} Assembly seats, {n_pc} Lok Sabha seats")
 basis = scen.get("tolerance_basis", rule("tolerance_basis"))
 
 # 1 inputs
 chk("graph: node ids unique", nodes.node_id.is_unique)
 chk("graph: no negative populations", (nodes[["total_population", "sc_population", "st_population"]] >= 0).all().all())
 chk("graph: SC+ST <= population in every block", ((nodes.sc_population + nodes.st_population) <= nodes.total_population + 0.5).all())
-cens = pd.read_parquet(f"{S}/census2011_village_pca.parquet")
+cens = pd.read_parquet(S_("census2011_village_pca.parquet"))
 chk("graph population = census units (incl. wards)", abs(TOT - int(cens.total_population.sum())) / TOT < 0.002,
     f"graph {TOT:,} vs census units {int(cens.total_population.sum()):,}")
-edges = pd.read_parquet(f"{S}/graph_edges.parquet")
+edges = pd.read_parquet(S_("graph_edges.parquet"))
 ec = [c for c in edges.columns if c != "length"][:2]
 chk("graph edges point to real blocks", edges[ec[0]].isin(nodes.node_id).all() and edges[ec[1]].isin(nodes.node_id).all())
 
 # 2 allocation
 al = rd("allocation", "allocation"); al = al[al.scenario_id == SCEN] if "scenario_id" in al else al
-chk("allocation: 266 Assembly seats", int(al.seats_ac.sum()) == n_ac, str(int(al.seats_ac.sum())))
+chk(f"allocation: {n_ac} Assembly seats", int(al.seats_ac.sum()) == n_ac, str(int(al.seats_ac.sum())))
 chk("allocation: 28 districts", len(al) == 28)
 chk("allocation: population = graph", int(al.population.sum()) == TOT, f"{int(al.population.sum()):,} vs {TOT:,}")
 q = TOT / n_ac
@@ -58,7 +73,7 @@ chk("allocation: deviation = pop/(seats*quota)-1", np.allclose(al.district_devia
 # 3 every simulated map (reservation output = all maps, all seats)
 em = rd("reservation", "ensemble_maps")
 maps = em.map_no.nunique()
-chk(f"maps: {maps} simulated statewide maps, 266 seats each", (em.groupby("map_no").ac_id.nunique() == n_ac).all())
+chk(f"maps: {maps} simulated statewide maps, {n_ac} seats each", (em.groupby("map_no").ac_id.nunique() == n_ac).all())
 chk("maps: seat populations add up to the state on every map", np.allclose(em.groupby("map_no").population.sum(), TOT))
 per_d = em.groupby(["map_no", "district_code"]).ac_id.nunique().unstack()
 chk("maps: every district has its allocated seats on every map",
@@ -72,16 +87,18 @@ chk(f"maps: every seat within ±{tol:.0%} ({basis} average)", (dev.abs() <= tol 
     f"max |dev| {dev.abs().max():.2%}; seats outside: {int((dev.abs() > tol + 1e-9).sum())}")
 cc = em.groupby(["map_no", "category"]).size().unstack(fill_value=0)
 sc_n = int(np.floor(n_ac * SC / TOT + 0.5)); st_n = int(np.floor(n_ac * ST / TOT + 0.5))
-chk(f"maps: SC seats = round_half_up(266 x {SC/TOT:.2%}) = {sc_n} on every map", (cc.get("SC", 0) == sc_n).all(), str(sorted(set(cc.get("SC", [0])))))
-chk(f"maps: ST seats = round_half_up(266 x {ST/TOT:.2%}) = {st_n} on every map", (cc.get("ST", 0) == st_n).all(), str(sorted(set(cc.get("ST", [0])))))
+chk(f"maps: SC seats = round_half_up({n_ac} x {SC/TOT:.2%}) = {sc_n} on every map", (cc.get("SC", 0) == sc_n).all(), str(sorted(set(cc.get("SC", [0])))))
+chk(f"maps: ST seats = round_half_up({n_ac} x {ST/TOT:.2%}) = {st_n} on every map", (cc.get("ST", 0) == st_n).all(), str(sorted(set(cc.get("ST", [0])))))
 st_ok = []
 for m, g in em.groupby("map_no"):
     stg = g[g.category == "ST"]; rest = g[g.category != "ST"]
     st_ok.append(stg.st_share.min() >= rest.st_share.max() - 1e-9 if len(stg) and len(rest) else True)
 chk("maps: ST seats are the highest-ST-share seats statewide", all(st_ok), f"{sum(not x for x in st_ok)} maps break it")
 pcs = em.groupby(["map_no", "pc_no"]).ac_id.nunique()
-chk("maps: 38 Lok Sabha seats, 7 Assembly seats each", (em.groupby("map_no").pc_no.nunique() == 38).all() and (pcs == 7).all())
-pq_ = TOT / 38; pdv = em.groupby(["map_no", "pc_no"]).population.sum() / pq_ - 1
+_per = n_ac // n_pc if n_ac % n_pc == 0 else None   # 266 / 38 and 259 / 37 = 7; alt_263 mixes 6 and 7
+chk(f"maps: {n_pc} Lok Sabha seats" + (f", {_per} Assembly seats each" if _per else ", 6 or 7 Assembly seats each"),
+    (em.groupby("map_no").pc_no.nunique() == n_pc).all() and ((pcs == _per).all() if _per else pcs.isin([6, 7]).all()))
+pq_ = TOT / n_pc; pdv = em.groupby(["map_no", "pc_no"]).population.sum() / pq_ - 1
 chk(f"maps: Lok Sabha seats within ±{rule('pc_tolerance'):.0%}", (pdv.abs() <= float(rule("pc_tolerance")) + 1e-9).all(), f"max {pdv.abs().max():.2%}")
 
 # 4 contiguity of every seat on every map
@@ -100,7 +117,7 @@ if asg is not None:
 
 # 5 shown map (predicted seats)
 ps = rd("mandals", "predicted_seats")
-chk("shown map: 266 seats", len(ps) == n_ac)
+chk(f"shown map: {n_ac} seats", len(ps) == n_ac)
 chk("shown map: one statewide map", ps.map_no.nunique() == 1)
 chk("shown map: population adds up", int(ps.population.sum()) == TOT)
 chk("shown map: SC / ST counts", (ps.category.eq("SC").sum(), ps.category.eq("ST").sum()) == (sc_n, st_n),
@@ -149,11 +166,15 @@ if pv is not None and len(pv):
 um = rd("urban", "urban_mix"); us = rd("urban", "urban_seats")
 if um is not None:
     stt = um[um.scope == "state"]
-    chk("urban: seat types add up to 266 (shown map and mean)", int(stt.seats_shown.sum()) == n_ac and abs(stt.seats_mean.sum() - n_ac) < 1e-6)
+    chk(f"urban: seat types add up to {n_ac} (shown map and mean)", int(stt.seats_shown.sum()) == n_ac and abs(stt.seats_mean.sum() - n_ac) < 1e-6)
     chk("urban: district seat types add up to the state", int(um[um.scope != "state"].seats_shown.sum()) == n_ac)
-    urb_c = int(cens.loc[cens.rural_urban.astype(str).str.title() == "Urban", "total_population"].sum())
-    chk("urban: state urban share = census towns / population", abs(stt.urban_share.iloc[0] - urb_c / TOT) < 0.005,
-        f"{stt.urban_share.iloc[0]:.2%} vs census {urb_c / TOT:.2%}")
+    if SCN.get("urban_basis") == "ulb":     # F22: today's urban local bodies
+        un = pd.read_parquet(S_("urban_now_unit.parquet"))
+        urb_c, what = int(un.loc[un.urban_now, "total_population"].sum()), "today's urban bodies"
+    else:
+        urb_c, what = int(cens.loc[cens.rural_urban.astype(str).str.title() == "Urban", "total_population"].sum()), "census towns"
+    chk(f"urban: state urban share = {what} / population", abs(stt.urban_share.iloc[0] - urb_c / TOT) < 0.005,
+        f"{stt.urban_share.iloc[0]:.2%} vs {what} {urb_c / TOT:.2%}")
     chk("urban: every seat's share 0-1, 5th <= 95th, type matches the cut-offs",
         us.urban_share.between(0, 1).all() and (us.urban_share_p05 <= us.urban_share_p95 + 1e-9).all()
         and (us.seat_type == np.select([us.urban_share < rule("urban_rural_cut"), us.urban_share < rule("urban_urban_cut")], ["Rural", "Semi-urban"], "Urban")).all())

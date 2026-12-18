@@ -94,13 +94,17 @@ def city_acs(features: list[dict], nodes: pd.DataFrame, city_points: pd.DataFram
     return pd.DataFrame(rows, columns=["ac_2008_no", "ac_name", "city", "km_to_city_point"])
 
 
-def build_map_shapes(data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG) -> dict:
+def build_map_shapes(data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG,
+                     geo: str | None = None) -> dict:
+    """geo: a corrected geography version: reads its boundary tables and writes the shapes to data/silver/<geo>/."""
+    from .geoversion import SilverDir, corrections
     cfg = load_config(config_path)
+    ac_fix = {int(k): v for k, v in (corrections(cfg, geo).get("ac_name_fix") or {}).items()}
     files = cfg.rule("boundary_source")["files"]
     ms = cfg.model.get("map_shapes", {})
     tol_v, tol_a, nd = float(ms.get("village_tolerance_deg", 0.0003)), float(ms.get("area_tolerance_deg", 0.0008)), \
         int(ms.get("decimals", 5))
-    bronze, silver = data_dir / "bronze" / "boundaries" / "ap", data_dir / "silver"
+    bronze, silver = data_dir / "bronze" / "boundaries" / "ap", SilverDir(data_dir / "silver", geo)
     need = [bronze / files["villages"], bronze / files["mandals"], bronze / files["ac_2008"],
             silver / "boundary_polygons.parquet", silver / "graph_nodes.parquet"]
     missing = [str(p) for p in need if not p.exists()]
@@ -118,6 +122,8 @@ def build_map_shapes(data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFA
     v = village_rows(layer("villages"), bp, tol_v, nd)
     m = mandal_rows(layer("mandals"), tol_a, nd)
     a = ac_rows(layer("ac_2008"), tol_a, nd)
+    if ac_fix and "ac_name" in a.columns:
+        a["ac_name"] = [str(ac_fix[int(n)]).title() if int(n) in ac_fix else x for n, x in zip(a["ac_2008_no"], a["ac_name"])]
     city_pts = pd.DataFrame(columns=["city", "x", "y"])
     wpath, upath = silver / "census_ward_node.parquet", silver / "census2011_village_pca.parquet"
     if wpath.exists() and upath.exists():
@@ -129,12 +135,12 @@ def build_map_shapes(data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFA
         city_pts = w.groupby("city", as_index=False)[["x", "y"]].mean()
     else:
         allnodes = pd.read_parquet(silver / "graph_nodes.parquet", columns=["node_id", "ac_2008_no"])
-    city_acs(layer("ac_2008"), allnodes, city_pts).to_parquet(silver / "ac_2008_city.parquet", index=False)
+    city_acs(layer("ac_2008"), allnodes, city_pts).to_parquet(silver.out("ac_2008_city.parquet"), index=False)
     bpn = bp[["poly_index", "node_id"]]
-    node_borders(layer("villages"), bpn, tol_v, nd).to_parquet(silver / "map_node_borders.parquet", index=False)
-    v.to_parquet(silver / "map_villages.parquet", index=False)
-    m.to_parquet(silver / "map_mandals.parquet", index=False)
-    a.to_parquet(silver / "map_acs_2008.parquet", index=False)
+    node_borders(layer("villages"), bpn, tol_v, nd).to_parquet(silver.out("map_node_borders.parquet"), index=False)
+    v.to_parquet(silver.out("map_villages.parquet"), index=False)
+    m.to_parquet(silver.out("map_mandals.parquet"), index=False)
+    a.to_parquet(silver.out("map_acs_2008.parquet"), index=False)
     return {"village_parts": len(v), "mandal_parts": len(m), "ac_parts": len(a),
             "points": int(sum(s.count("],[") + 1 for s in v["ring"]))}
 

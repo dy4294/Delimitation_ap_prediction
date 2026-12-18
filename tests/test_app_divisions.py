@@ -36,11 +36,32 @@ def test_divisions_script_parses(tmp_path):
     "function shareShort(",           # vote % under each mandal name
     "constituency total, no booth results yet",   # 2024 (no booth data) flagged, never passed off as mandal-level
     "function mandalCombos(",          # requirement #4: a mandal's seat combinations
-    "Weighted share of maps",          # combinations shown as a table, one row each
+    "Share of maps",                   # combinations shown as a table, one row each
+    "function sortable(",              # sections can be moved (drag or arrow keys)
+    "id=\"layseg\"",                   # layout: side by side / panel below / map only
+    "id=\"split\"",                    # drag bar between map and panel
+    "Other candidate",                 # actual results: seat won outside the listed parties
+    "const ldef=()=>",                 # layout defaults rebuilt fresh (Reset really resets)
+    "body.present .lay",               # Present mode hides the layout controls
     "function yrCell(",                # estimated first place + lead per year
     "function comboDetail(",           # requirement #6: estimated votes + present constituencies and their results
     "function pastLine(",              # whole-seat past votes on every set seat
     "no election was held on these lines",    # estimates are labelled as estimates
+    'id="mcmp"',                       # Compare mandals across sets: the frame
+    'id="mcsec" data-k="mcmp"',        # ... a movable page section
+    "function drawCmpM(",              # ... matrix: chosen mandals x sets shown
+    "function togetherIn(",            # ... same seat? (a split mandal counts in every seat it touches)
+    "function cmpAdd(",                # ... add (drag, + Compare, + key, Shift+click)
+    "function cmpRemove(",
+    '"text/x-mandal"',                 # ... only mandal drags are accepted, not section grips
+    'CMK="dsCmpM.v1:"',                # ... list kept per district
+    "MCMAX=8",                         # ... at most 8 mandals
+    'data-add="',                      # ... + Compare buttons (keyboard / touch)
+    'id="mclive" aria-live="polite"',  # ... adds / removes announced
+    "Drag mandals here",               # ... empty state
+    "Same seat?",                      # ... summary row
+    'draggable="true" title="Drag into Compare mandals',   # ... Mandal key rows are drag sources
+    'path.cm{',                        # ... chosen mandals outlined on the map
 ])
 def test_divisions_features_present(hook):
     assert hook in HTML.read_text(encoding="utf-8")

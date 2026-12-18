@@ -30,7 +30,7 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 ## Phase 2 — Seat allocation and feasibility
 - [ ] T2.1 Batch job: run F1–F4 for every scenario (census base × rounding × tolerance × district map) → gold.allocation — Owner: Data engineer — Dep: T1.3 — **First real run 2026-12-06** for base (28) and alt_13d (13): 28-map has Polavaram RED (−17.4%); 13-map all GREEN
 - [ ] T2.2 District feasibility table (GREEN/AMBER/RED) → gold.feasibility — Owner: Data scientist — Dep: T2.1
-- [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario — Owner: Data scientist — Dep: T1.3
+- [ ] T2.3 Population projection F15 by district (2026/2029) as a third census-base scenario (what-if only: projections are not census figures under DA 2026 s.2(e)) — Owner: Data scientist — Dep: T1.3
 
 ## Phase 3 — Map simulator (ensemble)
 - [ ] T3.1 Seed legal map per district (region-growing) that meets tolerance — Owner: Data scientist — Dep: T1.9, T2.1 — **Built 2026-12-10** (`delim --stage seed_maps --scenario base`, branch `t3.1-seed-maps`): random spanning-tree seed per district; on the real graph all 263 seats legal (±10%) and contiguous, 28 districts in ~5 s. Tick after local run
@@ -63,7 +63,13 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [x] T6.11 District abstract on Overview (seats, sets covering 90% of maps, all sets, combinations, population, avg per seat, SC / ST seats with ranges, CSV download) — 2026-12-13
 - [x] T6.12 Requirement #3 map look (four seat colours, striped split mandals, mandal dots; Map page too) + Divisions 'Past results' colouring (party majorities, seat borders, vote % on the map, in the Mandal key and in the mandal panel) — 2026-12-13
 - [ ] T6.13 Requirements #4/#5/#6 + whole-seat past results: `combos` stage (mandal_combos, combo_votes, combo_ac_overlap), Divisions mandal panel and seat lines, Map layer switches — built 2026-12-13, owner review pending
-- [ ] T1.10 Fix Tadepalle town (census unit 802975, 64,149 people) placed near Sattenapalle in graph_nodes (wrong 2008 constituency, wrong neighbours); re-run boundaries + map steps — found 2026-12-13
+- [x] T6.14 Divisions adjustable layout (Side by side / Panel below / Map only, drag bar, movable / collapsible / full-width sections, Reset) + review fixes: weighted share counted once per map, Others never ranked, misplaced votes (> max_mandal_coverage) left out of combinations, actual winner can be an "Other candidate" (Chirala 2014), combinations for alt_dtol, urban for alt_dtol — 2026-12-14
+- [x] T6.16 Delimitation Act 2026 gap analysis: wording and status, 266 reasoning (s.10 non-obstante), women one-third of total, alt_37 (37 / 259) scenario, SC Lok Sabha seats spread by main district, SC knife-edge noted — 2026-12-14
+- [ ] T6.19 Districts · today's towns: corrected map data (geo2: Sattenapalle/Tadepalle code, 4 far-away outlines, town name match, Tirupati NMA AC, Gannavaram name), F22 urban/rural by today's LGD urban bodies, city votes by LGD ward share, scenario alt_urban_now (full run), new page with the four tabs + Urban & rural; Districts page unchanged; tests test_geoversion / test_urban_now + extended — built 2026-12-18; tick after review
+- [ ] T6.18 Divisions: Compare mandals across sets (drag from the Mandal key / mandal panel, + Compare, Shift+click; matrix of seats per set, same-seat summary, pairs; list kept per district) + browser tests (tests/test_divisions_browser.py) — built 2026-12-17; tick after review
+- [ ] T6.17 F21 towns kept whole (scenario alt_urban, rule town_surcharge) + city measures (urban_cities, urban_city_detail) on Overview — built 2026-12-17; tick after review
+- [ ] T6.15 Leadership summary line on Divisions (Set 1 seats by estimated first place), draw / label undrawn city seats, plain-word renames ("sets", "weighted share"), validate_results checks for the combos tables — from the 2026-12-14 review
+- [ ] T1.10 (fixed in data version geo2 only, 2026-12-18; original silver unchanged on purpose) Fix Tadepalle town (census unit 802975, 64,149 people) placed near Sattenapalle in graph_nodes (wrong 2008 constituency, wrong neighbours); re-run boundaries + map steps — found 2026-12-13
 - [ ] T6.4 Event log: analyst-maintained `data/silver/events.csv` (date, source link, event, status) shown as the tracker — Owner: Analyst
 - [ ] T6.5 Every number shows scenario + config version + CONFIRMED/ASSUMED badge — Owner: Developer
 
@@ -77,8 +83,9 @@ Legend: **Owner** = role responsible · **Dep** = tasks that must be done first 
 - [ ] T7.4 Acceptance sign-off against all DoD checks — Owner: Sponsor
 
 ## Watch list (update CLAUDE.md §6 when these change)
-- [ ] W1 132nd Amendment ratified by half the states
-- [ ] W2 Presidential assent and Delimitation Act notified (confirm rounding, tolerance, reservation rules)
-- [ ] W3 Delimitation Commission constituted
+- [x] W1 132nd Amendment ratified by half the states (threshold reached 10 Dec 2026; AP 7 Dec)
+- [x] W2a Presidential assent: Delimitation Act 2026, Act No. 23 of 2026, 12 Dec 2026 (gap analysis 2026-12-14: config 0.25.0)
+- [ ] W2b Commencement notified under s.1(2) (then expansion_factor and women_share become CONFIRMED; census base fixed by s.2(e))
+- [ ] W3 Delimitation Commission constituted (s.3: Supreme Court judge as chair, CEC or an EC, AP State Election Commissioner)
 - [ ] W4 Census 2027 population figures published
-- [ ] W5 Supreme Court outcome on AP Reorganisation Act Section 26
+- [ ] W5 Supreme Court outcome on AP Reorganisation Act Section 26 (once published, Commission orders cannot be questioned in court: s.11(2))

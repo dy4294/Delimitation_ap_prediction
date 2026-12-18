@@ -83,3 +83,55 @@ def test_recom_with_regions_keeps_regions_whole_and_counts_splits():
         assert plan_stats(G, pop, plan, 48, region=reg)["split_mandals"] == 0
     assert plan_stats(G, pop, {n: (0 if n[1] < 6 else 1) for n in G}, 72, region=reg)["split_mandals"] == 3
     assert last is not None
+
+
+# F21 town rule (scenario alt_urban) ------------------------------------------------------------
+def _toy():
+    import networkx as nx
+    G = nx.convert_node_labels_to_integers(nx.grid_2d_graph(12, 12))
+    pop = {n: 100 + (n * 37) % 50 for n in G}
+    region = {n: (n // 24) * 10 + (n % 12) // 4 for n in G}
+    town = {n: ("T1" if 26 <= n <= 40 else None) for n in G}
+    return G, pop, region, town
+
+
+def test_town_rule_off_gives_the_same_maps_draw_for_draw():
+    import random
+    from delimitation.ensemble import recom_chain
+    from delimitation.seed import seed_district
+    G, pop, region, town = _toy()
+    q = sum(pop.values()) / 6
+    for sd in range(3):
+        r1, r2 = random.Random(sd), random.Random(sd)
+        p1 = seed_district(G, pop, 6, q, 0.1, r1, region=region, surcharge=1.0)
+        p2 = seed_district(G, pop, 6, q, 0.1, r2, region=region, surcharge=1.0, town=town, town_surcharge=0.0)
+        c1 = [p for _, p, _ in recom_chain(G, pop, p1, q, 0.1, 40, 10, r1, region=region, surcharge=1.0)]
+        c2 = [p for _, p, _ in recom_chain(G, pop, p2, q, 0.1, 40, 10, r2, region=region, surcharge=1.0,
+                                           town=town, town_surcharge=0.0)]
+        assert p1 == p2 and c1 == c2 and r1.random() == r2.random()
+
+
+def test_town_rule_on_keeps_the_town_in_fewer_seats_and_maps_stay_legal():
+    import random
+    from delimitation.ensemble import recom_chain
+    from delimitation.seed import check_plan, seed_district
+    G, pop, region, town = _toy()
+    q = sum(pop.values()) / 6
+    pieces = {False: 0, True: 0}
+    for on in (False, True):
+        for sd in range(12):
+            r = random.Random(sd)
+            kw = {"town": town, "town_surcharge": 1.0} if on else {}
+            p = seed_district(G, pop, 6, q, 0.1, r, region=region, surcharge=1.0, **kw)
+            last = list(recom_chain(G, pop, p, q, 0.1, 60, 60, r, region=region, surcharge=1.0, **kw))[-1][1]
+            assert all(x["legal"] and x["contiguous"] for x in check_plan(G, pop, last, q, 0.1))
+            pieces[on] += len({last[n] for n in G if town[n]})
+    assert pieces[True] < pieces[False]
+
+
+def test_plan_stats_reports_split_towns_only_with_the_town_rule():
+    from delimitation.ensemble import plan_stats
+    G, pop, region, town = _toy()
+    plan = {n: 1 if n < 33 else 2 for n in G}
+    assert "split_towns" not in plan_stats(G, pop, plan, 7000, region=region)
+    assert plan_stats(G, pop, plan, 7000, region=region, town=town)["split_towns"] == 1

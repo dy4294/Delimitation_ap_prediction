@@ -204,7 +204,49 @@ def total_booths(booths: pd.DataFrame, totals: pd.DataFrame, qa: pd.DataFrame,
                          "booth_id": t["year"].astype(str) + "-A-TOTAL-" + t["ac_no"].astype(int).astype(str)})
 
 
-def candidates(census_v: pd.DataFrame, unit_node: pd.DataFrame, nodes: pd.DataFrame):
+def city_ac_parts(nodes: pd.DataFrame, ward_node: pd.DataFrame, urban_now: pd.DataFrame,
+                  lgd_wards: pd.DataFrame, ac_xy: dict | None = None, max_km: float | None = None) -> pd.DataFrame:
+    """City ward blocks have no 2008 constituency of their own (there are no 2011 ward outlines), so a city
+    constituency's votes had nowhere to go. Official LGD ward lists say which constituency each of a city body's
+    wards is in: constituency share = its wards / the body's wards. Each constituency then gets that share of the
+    city's adults, in the 2011 mandals where the city's ward blocks are. Returns ac_no, district_code,
+    mandal_2011_code, adults (rows to add to the constituency's own blocks)."""
+    import math
+    w = ward_node.merge(urban_now[["unit_id", "ulb_code"]].dropna(), left_on="parent_unit_id", right_on="unit_id")
+    w = w.merge(nodes[["node_id", "district_code", "mandal_2011_code", "population_18plus_2011_est"]
+                      + [c for c in ("x", "y") if c in nodes.columns]], on="node_id")
+    if w.empty:
+        return pd.DataFrame(columns=["ac_no", "district_code", "mandal_2011_code", "adults"])
+    w["mandal_2011_code"] = w["mandal_2011_code"].astype(str).str.zfill(5)
+    city = w.groupby(["ulb_code", "district_code", "mandal_2011_code"], as_index=False)["population_18plus_2011_est"].sum()
+    lw = lgd_wards[lgd_wards["state_code"].astype(str).str.lstrip("0") == "28"].copy()
+    lw["ulb_code"] = pd.to_numeric(lw["local_body_code"], errors="coerce").astype("Int64").astype(str)
+    lw["ac_no"] = pd.to_numeric(lw["assembly_constituency_eci_code"], errors="coerce")
+    lw = lw.dropna(subset=["ac_no"])
+    # LGD numbers AP's constituencies in the united-AP series (120-294), like the 2014 results: current = n - 119
+    lw["ac_no"] = lw["ac_no"].where(lw["ac_no"] < 120, lw["ac_no"] - 119)
+    if not lw["ac_no"].between(1, 175).all():
+        raise ValueError("LGD ward table has constituency numbers outside AP's 1-175 after renumbering")
+    lw["ac_no"] = lw["ac_no"].astype(int)
+    if ac_xy and max_km:           # LGD rows that put a city's wards in a far-away constituency are dropped
+        w2 = w.dropna(subset=["x"]) if "x" in w.columns else w.iloc[0:0]
+        cxy = w2.groupby(w2["ulb_code"].astype(str))[["x", "y"]].mean()
+        def near(u, a):
+            if u not in cxy.index or a not in ac_xy:
+                return True
+            (x, y), (p, q) = cxy.loc[u].tolist(), ac_xy[a]
+            return math.hypot((x - p) * 111.32 * math.cos(math.radians((y + q) / 2)), (y - q) * 110.57) <= max_km
+        lw = lw[[near(u, a) for u, a in zip(lw["ulb_code"], lw["ac_no"])]]
+    share = (lw.groupby(["ulb_code", "ac_no"]).size() / lw.groupby("ulb_code").size()).rename("share").reset_index()
+    city["ulb_code"] = city["ulb_code"].astype(str)
+    out = city.merge(share, on="ulb_code")
+    out["adults"] = out["population_18plus_2011_est"] * out["share"]
+    out["ac_no"] = out["ac_no"].astype(int)
+    return out[["ac_no", "district_code", "mandal_2011_code", "adults"]]
+
+
+def candidates(census_v: pd.DataFrame, unit_node: pd.DataFrame, nodes: pd.DataFrame,
+               extra_parts: pd.DataFrame | None = None):
     """Per 2008 AC: its census units (name key -> 2011 mandals), its mandals with adults, and its district."""
     n = nodes[["node_id", "ac_2008_no", "district_code", "mandal_2011_code", "population_18plus_2011_est"]].copy()
     n["mandal_2011_code"] = n["mandal_2011_code"].astype(str).str.zfill(5)
@@ -221,18 +263,21 @@ def candidates(census_v: pd.DataFrame, unit_node: pd.DataFrame, nodes: pd.DataFr
     parts = (n.dropna(subset=["ac_2008_no"]).assign(ac_no=lambda d: d["ac_2008_no"].astype(int))
              .groupby(["ac_no", "district_code", "mandal_2011_code"], as_index=False)["population_18plus_2011_est"]
              .sum().rename(columns={"population_18plus_2011_est": "adults"}))
+    if extra_parts is not None and len(extra_parts):
+        parts = (pd.concat([parts, extra_parts[parts.columns]], ignore_index=True)
+                 .groupby(["ac_no", "district_code", "mandal_2011_code"], as_index=False)["adults"].sum())
     return names, parts
 
 
 def place(booths: pd.DataFrame, census_v: pd.DataFrame, unit_node: pd.DataFrame, nodes: pd.DataFrame,
-          carryover: bool = True) -> pd.DataFrame:
+          carryover: bool = True, extra_parts: pd.DataFrame | None = None) -> pd.DataFrame:
     """booth_id, year, election, mandal_2011_code, weight, method (weights sum to 1 per booth)."""
     cm = census_mandals(census_v)
     key_to_code = {}
     for r in cm.itertuples(index=False):
         key_to_code.setdefault(mkey(r.mandal_name), set()).add(r.mandal_2011_code)
     by_district = {d: g for d, g in cm.groupby("district_code")}
-    village_names, parts = candidates(census_v, unit_node, nodes)
+    village_names, parts = candidates(census_v, unit_node, nodes, extra_parts)
     ac_mandals = parts.groupby("ac_no")["mandal_2011_code"].agg(set).to_dict()
     ac_district = parts.groupby("ac_no")["district_code"].agg(lambda s: s.mode().iat[0]).to_dict()
 
@@ -336,9 +381,14 @@ def coverage(booths: pd.DataFrame, placed: pd.DataFrame, totals: pd.DataFrame) -
     return out
 
 
-def ingest_results(path: str | Path | None = None, data_dir: Path = DEFAULT_DATA_DIR) -> dict:
+def ingest_results(path: str | Path | None = None, data_dir: Path = DEFAULT_DATA_DIR, geo: str | None = None,
+                   lgd_dir: Path | None = None) -> dict:
+    """geo: a corrected geography version: reads its graph, spreads city constituencies over the city's ward blocks
+    (city_ac_parts; needs silver <geo>/urban_now_unit and the LGD ward table) and writes to data/silver/<geo>/."""
+    import glob
+    from .geoversion import SilverDir
     ensure_layout(data_dir)
-    bronze, silver = data_dir / "bronze" / "results", data_dir / "silver"
+    bronze, silver = data_dir / "bronze" / "results", SilverDir(data_dir / "silver", geo)
     bronze.mkdir(parents=True, exist_ok=True)
     target = bronze / BRONZE_NAME
     if path and Path(path).resolve() != target.resolve():
@@ -368,21 +418,35 @@ def ingest_results(path: str | Path | None = None, data_dir: Path = DEFAULT_DATA
     cv = pd.read_parquet(silver / "census2011_village_pca.parquet")
     un = pd.read_parquet(silver / "census_unit_node.parquet")
     nodes = pd.read_parquet(silver / "graph_nodes.parquet")
-    placed = place(booths, cv, un, nodes)
+    extra = None
+    if geo:
+        lgd = Path(lgd_dir or data_dir / "bronze" / "lgd")
+        wfile = sorted(glob.glob(str(lgd / "constituencies_mapping_urban.*.parquet")))[-1]
+        ac_xy = {}
+        if (silver / "map_acs_2008.parquet").exists():               # constituency centres (outline points)
+            for no, g in pd.read_parquet(silver / "map_acs_2008.parquet").groupby("ac_2008_no"):
+                pts = [p for r in g["ring"] for p in json.loads(r)]
+                ac_xy[int(no)] = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        rules = cfg.rule("urban_now_rules") if "urban_now_rules" in cfg.rules else {}
+        extra = city_ac_parts(nodes, pd.read_parquet(silver / "census_ward_node.parquet"),
+                              pd.read_parquet(silver / "urban_now_unit.parquet"), pd.read_parquet(wfile),
+                              ac_xy, float(rules["city_ac_max_km"]) if "city_ac_max_km" in rules else None)
+    placed = place(booths, cv, un, nodes, extra_parts=extra)
     is_total = placed["booth_id"].str.contains("-TOTAL-", regex=False)
     placed.loc[is_total & (placed["method"] == "ac_spread"), "method"] = "constituency_total"
     if not placed[placed.method != "unplaced"].groupby("booth_id")["weight"].sum().round(9).eq(1).all():
         raise AssertionError("booth weights do not sum to 1")                    # golden rule 6
     mv = mandal_votes(booths, placed, census_mandals(cv))
-    raw.to_parquet(silver / "results_booths.parquet", index=False)
-    qa.to_parquet(silver / "results_qa.parquet", index=False)
-    seg_qa.to_parquet(silver / "results_qa_ls_segments.parquet", index=False)
-    totals.to_parquet(silver / "results_totals.parquet", index=False)
-    placed.to_parquet(silver / "booth_mandal.parquet", index=False)
-    mv.to_parquet(silver / "mandal_votes.parquet", index=False)
+    raw.to_parquet(silver.out("results_booths.parquet"), index=False)
+    qa.to_parquet(silver.out("results_qa.parquet"), index=False)
+    seg_qa.to_parquet(silver.out("results_qa_ls_segments.parquet"), index=False)
+    totals.to_parquet(silver.out("results_totals.parquet"), index=False)
+    placed.to_parquet(silver.out("booth_mandal.parquet"), index=False)
+    mv.to_parquet(silver.out("mandal_votes.parquet"), index=False)
     cov = coverage(booths, placed, totals)
-    (silver / "_manifests").mkdir(exist_ok=True)
-    (silver / "_manifests" / "ingest_results.json").write_text(json.dumps(
+    man = data_dir / "silver" / "_manifests"
+    man.mkdir(exist_ok=True)
+    (man / f"ingest_results{'_' + geo if geo else ''}.json").write_text(json.dumps(
         {"step": "ingest_results", "finished_at": datetime.now(timezone.utc).isoformat(), "source": str(target),
          "booth_rows": int(len(raw)), "max_share_gap": max_diff, "coverage": cov,
          "constituencies_flagged": qa[qa["flagged"]][["year", "election", "report_no", "max_share_gap",

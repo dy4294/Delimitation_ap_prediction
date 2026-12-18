@@ -15,3 +15,4 @@ data/delimitation.duckdb.wal
 # Streamlit agent skills (environment-specific symlinks)
 .agents/
 .claude/skills/developing-with-streamlit
+data/_git/                # local copies of the committed data (scripts/git_data.py)

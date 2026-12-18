@@ -244,6 +244,24 @@ def test_pc_grouping_stage_after_ensemble(tmp_path):
     assert st_["urban_share"].iloc[0] == pytest.approx(units.loc[units.rural_urban == "Urban", "total_population"].sum()
                                                        / units["total_population"].sum())
 
+    # F21 cities kept together: the first 40 blocks of each district are wards of one city per district
+    units2 = units.assign(unit_type=units["rural_urban"].map({"Urban": "Town", "Rural": "Village"}),
+                          census_code=units["unit_id"])
+    first = units2["rural_urban"] == "Urban"
+    dist_of = units2["unit_id"].str[1:].str.rsplit("_", n=1).str[0]
+    city_units = pd.DataFrame({"unit_id": "city_" + dist_of[first].unique(), "unit_type": "Town",
+                               "census_code": "C" + dist_of[first].unique(), "rural_urban": "Urban",
+                               "total_population": 0})
+    pd.concat([units2, city_units]).to_parquet(silver / "census2011_village_pca.parquet", index=False)
+    pd.DataFrame({"ward_id": units2.loc[first, "unit_id"], "parent_unit_id": "city_" + dist_of[first],
+                  "node_id": units2.loc[first, "unit_id"].str[1:]}).to_parquet(silver / "census_ward_node.parquet", index=False)
+    folder = run_stage("urban", "base", sample=False, data_dir=tmp_path, config_path=small)
+    uc = pd.read_parquet(folder / "urban_cities.parquet").set_index("metric")
+    assert {"city_seats", "mixed_city_seats", "excess_pieces", "city_seats_possible"} <= set(uc.index)
+    assert (uc["p05"] <= uc["mean"] + 1e-9).all() and (uc["mean"] <= uc["p95"] + 1e-9).all()
+    ud = pd.read_parquet(folder / "urban_city_detail.parquet")
+    assert len(ud) and (ud["pieces"] >= ud["min_pieces"] - 1e-9).all() and ud["split_beyond_min"].between(0, 1).all()
+
     # seat combinations (requirements #4, #6): every mandal in its combinations, votes, present constituencies
     folder = run_stage("combos", "base", sample=False, data_dir=tmp_path, config_path=small)
     mc = pd.read_parquet(folder / "mandal_combos.parquet")

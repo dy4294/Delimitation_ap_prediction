@@ -6,14 +6,14 @@ This file tells Claude (and new team members) how this project works. Read it fu
 
 A predictive, interactive dashboard for the post-2026 delimitation of **Andhra Pradesh**:
 
-- How many seats AP gets (Lok Sabha 25 → 38; Assembly 175 → 266: +50% under the Delimitation (Second) Bill 2026 s.10, rounded to an integral multiple of 38 under its s.8 proviso; 263 kept as scenario `alt_263`)
+- How many seats AP gets (Lok Sabha 25 → 38; Assembly 175 → 266: +50% under the Delimitation Act 2026 s.10, rounded to an integral multiple of 38 under its s.8 first proviso (our reading of the two together); 263 kept as scenario `alt_263`, 37 Lok Sabha / 259 Assembly as `alt_37`)
 - How those seats are shared across AP's 28 districts
 - Thousands of simulated legal constituency maps (ensemble)
 - SC / ST / women reservation on each map
 - Past booth-level votes moved onto new seats, and Monte Carlo seat projections
 - Who gains or loses from the new lines (map effect, incumbent impact)
 
-Formulas F1–F20 are explained in plain language in `docs/FORMULAS.md`.
+Formulas F1–F22 are explained in plain language in `docs/FORMULAS.md`.
 
 ## 2. How to work in this repo
 
@@ -43,7 +43,7 @@ Shortcut: run the `/next-task` command (see `.claude/commands/next-task.md`).
 ```
 app/                      Streamlit dashboard (phase 6): Home.py = entry + top menu; views/ = the pages
                           (Overview, Seat explorer, Districts [tabs: Divisions, Seat options & Lok Sabha,
-                          Stability & reservation], Map & past votes, Rules & runs)
+                          Stability & reservation], Districts · today's towns [same + Urban & rural; scenario alt_urban_now only], Map & past votes, Rules & runs)
 config/config.yaml        all rules and parameters (versioned)
 docs/FORMULAS.md          F1–F19 in plain language
 docs/DATA_SOURCES.md      where every dataset comes from
@@ -60,7 +60,9 @@ src/delimitation/
   benchmark.py            F16    reference plan vs model (ingest + comparison)
   district_probs.py       F17    Lok Sabha shapes and neighbours per district (Districts page, "Seat options & Lok Sabha" tab)
   pc_plans.py             F18    exact district-level Lok Sabha plans (fewest two-district seats)
-  urban.py                F20    urban / rural mix of the seats (Census 2011 towns), ranges across maps
+  urban.py                F20–F21 urban / rural mix of the seats (Census 2011 towns), towns kept whole and city seats, ranges across maps
+  urban_now.py            F22    urban / rural by today's urban local bodies (LGD), scenario alt_urban_now only
+  geoversion.py                  corrected geography versions (data/silver/<version>/, config boundary_corrections), e.g. geo2
   combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
@@ -96,6 +98,8 @@ delim --mandal-votes                                   # or from Form-20 files: 
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage urban --scenario base                    # F20 urban / rural mix of the seats (needs mandals; minutes)
 delim --stage combos --scenario base                   # seat combinations per mandal, their estimated votes + present constituencies (needs mandals; seconds)
+delim --ingest-boundaries --geo geo2                   # corrected map data -> data/silver/geo2/ (originals untouched); then --map-shapes --geo geo2,
+delim --urban-now --geo geo2                           #   F22 today's urban bodies, and --ingest-results --geo geo2 (city votes by ward share)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
 delim --ingest-plan path/to/mapdata.json --plan-name "Name"   # a reference plan drawn elsewhere -> bronze + silver (F16)
 delim --stage benchmark --scenario base                # compare every ingested plan with the latest run (Benchmark page)
@@ -108,14 +112,19 @@ Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py
 
 ## 6. Current legal status (update when it changes)
 
-- Constitution (132nd Amendment) Bill 2026 and Delimitation (Second) Bill 2026 passed Parliament (Lok Sabha 1 Dec, Rajya Sabha 3 Dec 2026). The amendment raises the caps; the +50% is in the Delimitation (Second) Bill s.10.
-- The 132nd Amendment reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec). **Pending:** presidential assent, Act notification, Commission constitution.
-- 266 assumes the Delimitation (Second) Bill s.8 proviso (multiple of Lok Sabha seats) prevails over s.10's +50% (262.5); 262/263 is arguable (scenario `alt_263`).
-- Seat size limit: ±10% of the **state** average seat in `base`; the 2008 Guidelines word it as ±10% of the **district** average, kept as scenario `alt_dtol` (rule `tolerance_basis`).
-- Census base: latest published census (2011 unless Census 2027 figures are published first).
+- **Delimitation Act, 2026** (Act No. 23 of 2026; passed as the Delimitation Bill 2026, Bill No. 159-F; President's assent 12 Dec 2026; Gazette of India Extraordinary Part II s.1 No. 52, 12 Dec 2026). It comes into force on a date the Central Government notifies (s.1(2)). **Pending:** commencement notification; constitution of the Commission (s.3: a serving or retired Supreme Court judge as chair, the CEC or an Election Commissioner he nominates, and the AP State Election Commissioner); the Commission's s.8 / s.9 orders.
+- The Constitution (132nd Amendment) raises the caps (850 Lok Sabha, 650 Assembly); it reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec). The Act cites Arts 81, 82, 170, 239AA(2)(b) and (bc), 330, 330A, 332, 332A, 334A but names no amendment.
+- s.10 (+50%, opening "Notwithstanding anything contained in this Act") and the s.8 first proviso (Assembly total an integral multiple of Lok Sabha seats) cannot both be met exactly: 25 × 1.5 = 37.5 and 175 × 1.5 = 262.5 are not whole. The model reads s.10 as a floor ("an increase of fifty per cent") together with the proviso: **38 Lok Sabha** (the smallest count that is at least +50%) and **266 Assembly** (the multiple of 38 that is at least 262.5 and nearest to it: +52%, the same ratio as 38 / 25, keeping today's 7 Assembly seats per Lok Sabha seat). This is our reading, not the Act's text. If s.10's non-obstante clause is taken to set the proviso aside, the answer is 263 (`alt_263`). `alt_37` (37 and 259 = 7 × 37, both rounded down, −1.5%) is kept as a sensitivity case. 262 (s.10 rounded down with 38 Lok Sabha seats) is not modelled.
+- Women: "as nearly as may be, one-third" of the total, including SC/ST women (s.8(c)); one-third of the SC and ST seats go to SC and ST women (Arts 330A(2), 332A(2)); allotted by rotation, SC/ST women's seats rotating within SC/ST seats (s.8 second and third provisos). The model counts one-third of the total and names no seat (rule `women_rounding`).
+- SC seats are "distributed in different parts of the State" (s.9(1)(c)) for ACs and PCs alike: the model caps each district's SC seats at its share of the State's SC population (for PCs: the SC population of the PCs based in it, a PC being based in the district holding most of its people). ST seats go where the ST share is the largest (s.9(1)(d)).
+- Map-data corrections (2026-12-18, red-team review): five mis-coded village outlines (Sattenapalle/Tadepalle and four far-away villages) are corrected only in data version geo2 (config `boundary_corrections`), used by scenario alt_urban_now and the page Districts · today's towns; every other scenario and page keeps the original data. That page also counts urban / rural by today's urban local bodies (LGD, F22).
+- Urban / rural: no urban or rural seats and no urban quota in the Act, Art 170 or the 2008 Guidelines; urban areas count only through s.9(1)(a) (municipal corporation / municipality / ward). 2008 practice kept towns smaller than a seat whole and formed big-city seats from wards; scenario `alt_urban` adds that (rule `town_surcharge`), base does not.
+- Seat size limit: ±10% of the **state** average seat in `base`; the 2008 Guidelines word it as ±10% of the **district** average, kept as scenario `alt_dtol` (rule `tolerance_basis`). The Act sets no number: the ±10%, seats inside districts, whole villages and mandal integrity are 2008 Guideline practice under the identically worded s.9(1)(a).
+- Census base: the latest census figures published as on the date of commencement (s.2(e)). 2011 unless commencement is notified after Census 2027 figures are published; the timing is the Central Government's choice.
+- Orders apply only from the first general election after the existing Assembly / Lok Sabha is dissolved (s.11(4)–(5)); by-elections use the old map. Published orders cannot be questioned in any court (s.11(2)).
 - AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025).
-- Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The 2026 Bills do not mention it; the model treats the +50% / multiple-of-38 rule as governing.
-- The Delimitation (Second) Bill 2026 repeals the Delimitation Act 2002; its s.9 criteria carry over.
+- Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The Act does not mention it; the model treats the +50% / multiple-of-38 rule as governing.
+- The Delimitation Act 2026 repeals the Delimitation Act 2002 (s.14). Its s.9(1)(a)–(d) keep the 2002 criteria; s.9(1)(e) adds women's seats and their rotation.
 
 ## 7. Architecture (MVP — fully local, one machine)
 

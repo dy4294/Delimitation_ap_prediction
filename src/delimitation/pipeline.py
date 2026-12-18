@@ -19,6 +19,7 @@ import pandas as pd
 from .allocation import (allocate_seats, district_deviation, feasibility_status, new_seats, seat_quotas, seat_totals,
                          pc_composition, quota)
 from .config import DEFAULT_PATH as DEFAULT_CONFIG, Config, load_config
+from .geoversion import silver_dir
 from .store import (DEFAULT_DATA_DIR, PROJECT_ROOT, Run, list_runs, new_run_id, refresh_duckdb)
 
 SAMPLE_FILE = PROJECT_ROOT / "data" / "sample" / "sample_district_population.csv"
@@ -95,13 +96,47 @@ def stage_allocation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) ->
     run.write_table("allocation_summary", summary)
 
 
+def _town_lookup(cfg: Config, run: Run, nodes: pd.DataFrame, scenario: dict | None = None) -> tuple[dict, dict]:
+    """F21: node_id -> Census 2011 town key (None = rural block), and town key -> name. Reads silver
+    census_unit_node, census_ward_node, census2011_village_pca (and records them as run inputs)."""
+    from . import urban as U
+
+    silver = silver_dir(run.data_dir, scenario)
+    need = {n: silver / f"{n}.parquet" for n in ("census_unit_node", "census_ward_node", "census2011_village_pca")}
+    missing = [n for n, p in need.items() if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Town rule needs silver {missing}: run `delim --ingest-census-village` and "
+                                "`delim --ingest-boundaries` first.")
+    for p in need.values():
+        run.add_input(p)
+    units = pd.read_parquet(need["census2011_village_pca"])
+    names = {}
+    if (scenario or {}).get("urban_basis") == "ulb":           # F22: a town = today's urban body (merged towns are one)
+        from .urban_now import apply_urban_basis
+        upath = silver / "urban_now_unit.parquet"
+        if not upath.exists():
+            raise FileNotFoundError("urban_basis ulb needs silver urban_now_unit: run `delim --urban-now --geo ...`")
+        run.add_input(upath)
+        un = pd.read_parquet(upath)
+        units = apply_urban_basis(units, un)
+        names = {f"ULB{c}": str(n) for c, n in un.dropna(subset=["ulb_code"])[["ulb_code", "ulb_name"]]
+                 .drop_duplicates().itertuples(index=False)}
+    t = U.node_town(nodes, pd.read_parquet(need["census_unit_node"]), units, pd.read_parquet(need["census_ward_node"]),
+                    float(cfg.rule("town_node_share")))
+    if not names:
+        towns = units[units["unit_type"].astype(str).str.title() == "Town"]
+        names = dict(zip(towns["census_code"].astype(str),
+                         towns.get("village_town_name", towns["census_code"]).astype(str)))
+    return {k: v for k, v in t.items() if v is not None}, names
+
+
 def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> dict:
     """Shared by seed_maps / ensemble: graph, seats per district, quota, tolerance (28-district map only)."""
     import networkx as nx
 
     if scenario["district_map"] != 28:
         raise NotImplementedError("Maps need the 28-district graph; the 13-district graph is not built yet")
-    silver = run.data_dir / "silver"
+    silver = silver_dir(run.data_dir, scenario)
     paths = [silver / "graph_nodes.parquet", silver / "graph_edges.parquet"]
     if not all(p.exists() for p in paths):
         raise FileNotFoundError("graph_nodes / graph_edges not found. Run `delim --ingest-boundaries` first.")
@@ -123,7 +158,10 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     members = {c: nodes.loc[nodes["district_code"] == num[c], "node_id"].tolist() for c in pops}
     q = quota(float(d["population"].sum()), seats_ac)
     basis = str(scenario.get("tolerance_basis", cfg.rule("tolerance_basis") if "tolerance_basis" in cfg.rules else "state"))
-    return {"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
+    # F21 town rule (scenario alt_urban): town data is read only when it is on, so other runs are unchanged
+    tsur = float(scenario.get("town_surcharge", cfg.rule("town_surcharge") if "town_surcharge" in cfg.rules else 0.0))
+    town = _town_lookup(cfg, run, nodes, scenario)[0] if tsur > 0 else None
+    return {"town": town, "town_surcharge": tsur,"G": G, "nodes": nodes, "seats": seats, "num": num, "members": members, "seats_ac": seats_ac,
             "quota": q, "population": float(d["population"].sum()), "basis": basis,
             "quotas": seat_quotas(pops, seats, q, basis),
             "tolerance": scenario.get("tolerance", cfg.rule("tolerance")),
@@ -151,7 +189,8 @@ def stage_seed_maps(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
         H = g["G"].subgraph(g["members"][code]).copy()
         plan = seed_district(H, g["pop"], k, g["quotas"][code], g["tolerance"], random.Random(base_seed + g["num"][code]),
                              int(sp.get("max_attempts", 300)), int(sp.get("trees_per_cut", 20)),
-                             region=g["region"], surcharge=g["surcharge"])
+                             region=g["region"], surcharge=g["surcharge"], town=g["town"],
+                             town_surcharge=g["town_surcharge"])
         for r in check_plan(H, g["pop"], plan, g["quotas"][code], g["tolerance"]):
             if not (r["legal"] and r["contiguous"]):
                 raise AssertionError(f"Seed seat {code}-{r['seat']} is not legal: {r}")
@@ -185,7 +224,9 @@ def ensemble_jobs(cfg: Config, g: dict, steps: int | None = None, chains: int | 
                      "extra": {"sc": {n: sc.get(n, 0) for n in nodes}, "st": {n: st.get(n, 0) for n in nodes}},
                      "region": {n: g["region"][n] for n in nodes} if g.get("region") else None,
                      "surcharge": float(g.get("surcharge", 0.0)),
-                     "mandal_cut_search": str(e.get("mandal_cut_search", "all_trees"))})
+                     "mandal_cut_search": str(e.get("mandal_cut_search", "all_trees")),
+                     **({"town": {n: g["town"][n] for n in nodes if n in g["town"]},
+                         "town_surcharge": float(g["town_surcharge"])} if g.get("town") else {})})
     return jobs
 
 
@@ -397,7 +438,8 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     pcr = latest_successful_run(run.data_dir, stage="pc_grouping", scenario=scenario["id"])
     if pcr is None:
         raise FileNotFoundError(f"No successful pc_grouping run for '{scenario['id']}'. Run `--stage pc_grouping` first.")
-    ens_paths = [i["path"] for i in pcr["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    ens_paths = [_local_run_file(run.data_dir, i["path"]) for i in pcr["inputs"]
+                 if i["path"].endswith("ensemble_assignment.parquet")]
     if not ens_paths:
         raise FileNotFoundError(f"pc_grouping run {pcr['run_id']} does not record its ensemble input")
     pc_path = run.data_dir / "gold" / "runs" / pcr["run_id"] / "pc_assignment.parquet"
@@ -408,8 +450,9 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
     tot = nodes.sum()
     women = float(cfg.rule("women_share"))
     n_pc = int(pcs.groupby("map_no").pc_no.nunique().iloc[0])
-    plan_ac = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, g["seats_ac"], women)
-    plan_pc = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, n_pc, women)
+    wround = str(cfg.rule("women_rounding")) if "women_rounding" in cfg.rules else "total_then_categories"
+    plan_ac = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, g["seats_ac"], women, wround)
+    plan_pc = reservation_plan(tot.total_population, tot.sc_population, tot.st_population, n_pc, women, wround)
     ac_order, ac_spread = cfg.rule("reservation_order"), bool(cfg.rule("sc_district_spread"))
     pc_order, pc_spread = cfg.rule("pc_reservation_order"), bool(cfg.rule("pc_sc_district_spread"))
     ac_rows, pc_rows = [], []
@@ -424,7 +467,11 @@ def stage_reservation(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -
             raise AssertionError(f"Map {m}: ACs missing from pc_assignment (re-run pc_grouping)")
         pc = ac.groupby("pc_no").agg(population=("population", "sum"), sc=("sc", "sum"), st=("st", "sum"),
                                      acs=("seat_id", "size"), districts=("district", "nunique")).reset_index()
-        pc["seat_id"], pc["district"] = pc["pc_no"], "STATE"
+        # DA 2026 s.9(1)(c): a PC counts in its main district (most of its people) so SC PCs can be spread
+        main = (ac.groupby(["pc_no", "district"])["population"].sum().reset_index()
+                .sort_values(["pc_no", "population", "district"], ascending=[True, False, True])
+                .drop_duplicates("pc_no").set_index("pc_no")["district"])
+        pc["seat_id"], pc["district"] = pc["pc_no"], pc["pc_no"].map(main).astype(str)
         pc = reserve_table(pc, plan_pc["counts"]["SC"], plan_pc["counts"]["ST"], pc_order, pc_spread)
         ac["map_no"], pc["map_no"] = int(m), int(m)
         ac_rows.append(ac)
@@ -470,11 +517,12 @@ def stage_mandals(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
     from . import mandals as M
     from .store import latest_successful_run
 
-    silver = run.data_dir / "silver"
+    silver = silver_dir(run.data_dir, scenario)
     res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
     if res is None:
         raise FileNotFoundError(f"No successful reservation run for '{scenario['id']}'. Run `--stage reservation` first.")
-    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    ens_paths = [_local_run_file(run.data_dir, i["path"]) for i in res["inputs"]
+                 if i["path"].endswith("ensemble_assignment.parquet")]
     if not ens_paths:
         raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
     cat_path = run.data_dir / "gold" / "runs" / res["run_id"] / "ensemble_maps.parquet"
@@ -684,7 +732,7 @@ def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     from . import benchmark as B
     from .store import latest_successful_run
 
-    silver = run.data_dir / "silver"
+    silver = silver_dir(run.data_dir, scenario)
     plan_files = [silver / f"{t}.parquet" for t in B.SILVER_TABLES]
     if not all(p.exists() for p in plan_files):
         raise FileNotFoundError("No reference plan ingested. Run `delim --ingest-plan path/to/mapdata.json` first.")
@@ -732,6 +780,17 @@ def stage_benchmark(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
         run.write_table(k, pd.concat(v, ignore_index=True).assign(scenario_id=scenario["id"]))
 
 
+def _local_run_file(data_dir: Path, recorded: str) -> str:
+    """A gold run file recorded in a manifest. If it was recorded on another machine or under another path (the
+    data folder moved or is mounted elsewhere), use the same run folder and file under this data_dir."""
+    if Path(recorded).exists():
+        return recorded
+    from pathlib import PureWindowsPath
+    rp = PureWindowsPath(recorded) if "\\" in recorded else Path(recorded)   # a Windows manifest read on Mac / Linux
+    alt = Path(data_dir) / "gold" / "runs" / rp.parent.name / rp.name
+    return str(alt) if alt.exists() else recorded
+
+
 def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
     """F20: urban / rural mix of the new seats. Needs a mandals run (shown map + seat tracking) and silver
     graph_nodes, census_unit_node and census2011_village_pca (Census 2011 Rural/Urban flag per village / town).
@@ -743,7 +802,7 @@ def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None
     from . import urban as U
     from .store import latest_successful_run
 
-    silver = run.data_dir / "silver"
+    silver = silver_dir(run.data_dir, scenario)
     need = {n: silver / f"{n}.parquet" for n in ("graph_nodes", "census_unit_node", "census2011_village_pca")}
     missing = [n for n, p in need.items() if not p.exists()]
     if missing:
@@ -753,7 +812,8 @@ def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None
     mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
     if res is None or mrun is None:
         raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
-    ens_paths = [i["path"] for i in res["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
+    ens_paths = [_local_run_file(run.data_dir, i["path"]) for i in res["inputs"]
+                 if i["path"].endswith("ensemble_assignment.parquet")]
     if not ens_paths:
         raise FileNotFoundError(f"reservation run {res['run_id']} does not record its ensemble input")
     gold = run.data_dir / "gold" / "runs"
@@ -762,6 +822,13 @@ def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None
         run.add_input(p)
     nodes = pd.read_parquet(need["graph_nodes"])
     units = pd.read_parquet(need["census2011_village_pca"], columns=["unit_id", "rural_urban", "total_population"])
+    if scenario.get("urban_basis") == "ulb":                   # F22: today's urban local bodies
+        from .urban_now import apply_urban_basis
+        upath = silver / "urban_now_unit.parquet"
+        if not upath.exists():
+            raise FileNotFoundError("urban_basis ulb needs silver urban_now_unit: run `delim --urban-now --geo ...`")
+        run.add_input(upath)
+        units = apply_urban_basis(units, pd.read_parquet(upath))
     urban = U.node_urban_population(nodes, pd.read_parquet(need["census_unit_node"]), units)
     pop = nodes.drop_duplicates("node_id").set_index("node_id")["total_population"].astype(float)
     census_urban = float(units.loc[units["rural_urban"].astype(str).str.strip().str.title() == "Urban",
@@ -785,6 +852,21 @@ def stage_urban(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None
     run.write_table("urban_seats", seats.assign(scenario_id=sid))
     run.write_table("urban_mix", mix.assign(scenario_id=sid))
 
+    # F21: are cities kept together? (every scenario; ranges across maps)
+    if (silver / "census_ward_node.parquet").exists() and "town_node_share" in cfg.rules:
+        town, names = _town_lookup(cfg, run, nodes, scenario)
+        ward = pd.read_parquet(silver / "census_ward_node.parquet")
+        wtown = pd.Series(town).reindex(ward["node_id"])
+        cities = set(wtown.dropna().astype(str))
+        g = district_graphs(cfg, scenario, run, df)
+        quota_of = {str(c): float(q) for c, q in g["quotas"].items()}
+        state, city = U.map_city_metrics(assign, pop, pd.Series(town, dtype=object), cities, quota_of,
+                                         float(g["tolerance"]), float(cfg.rule("city_seat_share")),
+                                         "smallest_seat" if scenario.get("urban_basis") == "ulb" else "average_seat")
+        st_sum, per_city = U.summarise_city(state, city, names)
+        run.write_table("urban_cities", st_sum.assign(scenario_id=sid))
+        run.write_table("urban_city_detail", per_city.assign(scenario_id=sid))
+
 
 def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
     """Seat combinations (requirements #4, #6): mandal_combos (each mandal's combinations: share of maps, sets,
@@ -796,15 +878,13 @@ def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> Non
     from . import mandals as M
     from .store import latest_successful_run
 
-    silver = run.data_dir / "silver"
+    silver = silver_dir(run.data_dir, scenario)
     mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
     if mrun is None:
         raise FileNotFoundError(f"Needs a successful mandals run for '{scenario['id']}'.")
     mdir = run.data_dir / "gold" / "runs" / mrun["run_id"]
-    ens = [i["path"] for i in mrun["inputs"] if i["path"].endswith("ensemble_assignment.parquet")]
-    if ens and not Path(ens[0]).exists():          # recorded on another machine / path: same run folder under data_dir
-        alt = run.data_dir / "gold" / "runs" / Path(ens[0]).parent.name / Path(ens[0]).name
-        ens = [str(alt)] if alt.exists() else ens
+    ens = [_local_run_file(run.data_dir, i["path"]) for i in mrun["inputs"]
+           if i["path"].endswith("ensemble_assignment.parquet")]
     need = [mdir / "ac_mandals.parquet", silver / "graph_nodes.parquet"]
     missing = [str(p_) for p_ in need if not p_.exists()] + ([] if ens else ["ensemble_assignment (in the mandals run inputs)"])
     if missing:
@@ -839,7 +919,8 @@ def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> Non
         blocs = {b: m for b, m in vq.get("show_blocs", {}).items()}
         together = cfg.raw.get("alliance_contested_together", {})
         adults = am.groupby(["map_no", "mandal_code"])["adults"].sum().groupby("mandal_code").mean()
-        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)))
+        mv = M.prepare_votes(mv, parties, blocs, together, adults, float(vq.get("min_mandal_coverage", 0.0)),
+                             max_coverage=vq.get("max_mandal_coverage"))
         cols = parties + ["OTHER_PARTIES"] + list(blocs)
         sv = M.seat_votes(am, mv, [c for c in cols if c != "OTHER_PARTIES"], float(vq.get("min_seat_coverage", 0.0)),
                           float(vq.get("min_contested_share", 0.0)))
@@ -894,6 +975,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quick", action="store_true",
                     help="short ensemble (config model.ensemble.quick) to try the pipeline in minutes; labelled QUICK")
     ap.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    ap.add_argument("--geo", metavar="VERSION",
+                    help="corrected geography version (config boundary_corrections, e.g. geo2): --ingest-boundaries, "
+                         "--map-shapes, --urban-now and --ingest-results write to data/silver/VERSION/ and leave the "
+                         "original tables")
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     ap.add_argument("--no-refresh", action="store_true", help="skip DuckDB refresh (parallel workers)")
     ap.add_argument("--refresh-only", action="store_true", help="only rebuild DuckDB views")
@@ -921,6 +1006,9 @@ def main(argv: list[str] | None = None) -> int:
                          "mandal for 2014/2019 Assembly + Lok Sabha and 2024 Lok Sabha")
     ap.add_argument("--mandal-votes", action="store_true",
                     help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
+    ap.add_argument("--urban-now", action="store_true",
+                    help="F22: every 2011 village / town -> today's urban local body (LGD) or rural (silver "
+                         "urban_now_unit; with --geo for that geography version)")
     ap.add_argument("--booth-places", action="store_true",
                     help="link every booth to a village / town / mandal (T1.7)")
     ap.add_argument("--ingest-plan", metavar="JSON",
@@ -952,7 +1040,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.ingest_boundaries is not None:
         from .ingest_boundaries import ingest_boundaries
-        c = ingest_boundaries(a.ingest_boundaries or None, a.data_dir, a.config)["checks"]
+        c = ingest_boundaries(a.ingest_boundaries or None, a.data_dir, a.config, geo=a.geo)["checks"]
         print(f"Boundaries: {c['nodes']:,} nodes, {c['edges']:,} edges {c['edges_by_kind']} | population "
               f"{c['population_total']:,} ({c['population_in_own_polygon_pct']}% in its own polygon)")
         print(f"     {len(c['bridges'])} bridges added to connect districts; largest node {c['largest_node_population']:,}")
@@ -977,9 +1065,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
         return 0
+    if a.urban_now:
+        from .urban_now import build_urban_now
+        cfg = load_config(a.config)
+        rules = cfg.rule("urban_now_rules") if "urban_now_rules" in cfg.rules else {}
+        c = build_urban_now(a.data_dir, geo=a.geo, both_counts_urban=bool(rules.get("both_counts_urban", True)),
+                            max_km=float(rules["max_km_outside_mandal"]), overrides=rules.get("overrides"),
+                            min_namesake=int(rules["min_namesake_people"]),
+                            ct_without_body=str(rules["ct_without_body"]))["checks"]
+        print(f"Today's urban bodies: {c['bodies']} ({c['bodies_with_people']} matched to 2011 places) | urban people "
+              f"{c['urban_people_2011']:,} by Census 2011 -> {c['urban_people_now']:,} by today's bodies")
+        if c["bodies_without_people"]:
+            print(f"     bodies with no 2011 place found: {c['bodies_without_people']}")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
+        return 0
     if a.map_shapes:
         from .map_shapes import build_map_shapes
-        r = build_map_shapes(a.data_dir, a.config)
+        r = build_map_shapes(a.data_dir, a.config, geo=a.geo)
         print(f"Map shapes: {r['village_parts']:,} village outlines ({r['points']:,} points), "
               f"{r['mandal_parts']} mandal and {r['ac_parts']} constituency outlines")
         if not a.no_refresh:
@@ -987,7 +1090,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.ingest_results is not None:
         from .ingest_results import ingest_results
-        r = ingest_results(a.ingest_results or None, a.data_dir)
+        r = ingest_results(a.ingest_results or None, a.data_dir, geo=a.geo)
         print(f"Poll results: {r['booth_rows']:,} booth rows -> {r['mandals']} mandals with votes")
         print(f"     constituencies whose booth columns disagree with official totals (booths not used): {r['flagged']}")
         for k, c in r["coverage"].items():

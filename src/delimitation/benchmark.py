@@ -286,8 +286,8 @@ def ensemble_checks(maps: pd.DataFrame, pcr: pd.DataFrame, am: pd.DataFrame, tot
 
 
 CHECKS = [  # key, label, unit, better ('low' / 'high' / 'target'), rule text
-    ("ac_total", "Assembly seats", "seats", "target", "Delimitation (Second) Bill 2026 s.8 proviso: a multiple of the Lok Sabha seats (266 = 38 × 7)"),
-    ("pc_total", "Lok Sabha seats", "seats", "target", "Bill s.10: 25 × 1.5 = 37.5 → 38"),
+    ("ac_total", "Assembly seats", "seats", "target", "Delimitation Act 2026 s.8 first proviso: a multiple of the Lok Sabha seats (base: 266 = 38 × 7)"),
+    ("pc_total", "Lok Sabha seats", "seats", "target", "Delimitation Act 2026 s.10: 25 × 1.5 = 37.5, rounded (base: 38)"),
     ("ac_sc", "SC Assembly seats", "seats", "target", "Art 332: in proportion to the SC population"),
     ("ac_st", "ST Assembly seats", "seats", "target", "Art 332: in proportion to the ST population"),
     ("pc_sc", "SC Lok Sabha seats", "seats", "target", "Art 330: in proportion to the SC population"),
@@ -310,7 +310,7 @@ def summary_table(ref: dict, ens: pd.DataFrame, shown: dict | None = None, targe
     """One row per check: reference value, ours mean / p05 / p95 across maps (and on the shown map if given), and the
     verdict ('better'):
       target rules (seat counts): 'same' (both meet the legal target), 'reference' / 'ours' (only that plan meets it),
-        'differs' (neither); target = targets[k] (from the Bill and the population shares), else our range
+        'differs' (neither); target = targets[k] (from the Act and the population shares), else our range
       other rules: 'same' (reference inside our 5th-95th percentile range), 'reference' / 'ours' (closer to the rule)
       'approx': balance rules when the reference splits mandals in equal parts (its figures are not village-based)
       'n/a': this model has no value for the rule in this run."""

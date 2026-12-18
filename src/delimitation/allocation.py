@@ -23,8 +23,8 @@ def new_seats(current: int, factor: float = 1.5, rounding: str = "half_up") -> i
 
 def assembly_total(ac_current: int, pc_new: int, factor: float = 1.5, rounding: str = "half_up",
                    rule: str = "nearest_multiple_of_ls") -> int:
-    """F1b: new Assembly total. The Delimitation (Second) Bill 2026 (s.8, first proviso) requires a state's Assembly
-    seats to be an integral multiple of its Lok Sabha seats. 'nearest_multiple_of_ls': the multiple of pc_new nearest
+    """F1b: new Assembly total. The Delimitation Act 2026 (s.8, first proviso) requires a state's Assembly seats to be
+    an integral multiple of its Lok Sabha seats; s.10 (non-obstante) asks for +50%. Read together: 'nearest_multiple_of_ls': the multiple of pc_new nearest
     to factor x current (half up): AP 175 x 1.5 = 262.5 -> 7 x 38 = 266. 'as_is': rounding(factor x current) = 263."""
     raw = Decimal(str(ac_current)) * Decimal(str(factor))
     if rule == "as_is":

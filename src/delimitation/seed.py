@@ -16,16 +16,31 @@ import networkx as nx
 
 
 def random_spanning_tree(G: nx.Graph, rng: random.Random, region: dict | None = None,
-                         surcharge: float = 0.0) -> nx.Graph:
+                         surcharge: float = 0.0, town: dict | None = None, town_surcharge: float = 0.0) -> nx.Graph:
     """Minimum spanning tree with random edge weights (fast; what GerryChain uses).
 
     Region-aware (mandal integrity): a link between blocks of different regions (2011 mandals) gets `surcharge`
     added to its random weight, so the tree links each mandal internally first and crosses mandal lines as
     rarely as possible. Cutting such a tree mostly cuts along mandal lines. surcharge 0 = plain random tree
-    (GerryChain's `region_surcharge`)."""
+    (GerryChain's `region_surcharge`).
+
+    Town-aware (option, scenario alt_urban): a link between blocks of different Census 2011 towns (town-village,
+    city ward-outside, town-town) also gets `town_surcharge`; rural-rural links get none. Off (town None or
+    surcharge 0) = exactly the trees above: one random number per edge, in the same order."""
     H = nx.Graph()
     H.add_nodes_from(G.nodes)
-    if region and surcharge:
+    if town and town_surcharge:
+        reg_on = bool(region and surcharge)
+
+        def w(u, v):
+            x = rng.random()                                    # one draw per edge, same order as without towns
+            if reg_on and region.get(u) != region.get(v):
+                x = x + surcharge
+            if town.get(u) != town.get(v):
+                x = x + town_surcharge
+            return x
+        H.add_weighted_edges_from((u, v, w(u, v)) for u, v in G.edges)
+    elif region and surcharge:
         H.add_weighted_edges_from((u, v, rng.random() + (surcharge if region.get(u) != region.get(v) else 0.0))
                                   for u, v in G.edges)
     else:
@@ -41,6 +56,32 @@ def prefer_region_cuts(ok: list, parent: dict, region: dict | None, surcharge: f
         return ok
     on_line = [n for n in ok if region.get(n) != region.get(parent[n])]
     return on_line or ok          # callers test `result is not ok` to know a mandal-line cut was found
+
+
+def cut_cost(n, parent: dict, region: dict | None = None, surcharge: float = 0.0, town: dict | None = None,
+             town_surcharge: float = 0.0) -> float:
+    """What cutting the tree edge n-parent costs: `surcharge` if it splits a mandal (both ends in the same mandal),
+    plus `town_surcharge` if it splits a town (both ends in the same town)."""
+    p, c = parent[n], 0.0
+    if region and surcharge and region.get(n) == region.get(p):
+        c += surcharge
+    if town and town_surcharge and town.get(n) is not None and town.get(n) == town.get(p):
+        c += town_surcharge
+    return c
+
+
+def prefer_cuts(ok: list, parent: dict, region: dict | None = None, surcharge: float = 0.0,
+                town: dict | None = None, town_surcharge: float = 0.0) -> tuple[list, float]:
+    """(cheapest balanced cut points, their cost). Without the town rule this is prefer_region_cuts: cost 0 = on a
+    mandal line; if none, every cut point (the same list object) at the mandal cost."""
+    town_on = bool(town and town_surcharge)
+    if not ok or not ((region and surcharge) or town_on):
+        return ok, 0.0
+    costs = [cut_cost(n, parent, region, surcharge, town, town_surcharge) for n in ok]
+    m = min(costs)
+    if m > 0 and not town_on:
+        return ok, m
+    return [n for n, c in zip(ok, costs) if c == m], m
 
 
 def subtree_populations(T: nx.Graph, pop: dict, root) -> tuple[dict, dict]:
@@ -61,22 +102,25 @@ def subtree_populations(T: nx.Graph, pop: dict, root) -> tuple[dict, dict]:
 
 
 def cut_one_seat(G: nx.Graph, pop: dict, seats_left: int, lo: float, hi: float, rng: random.Random,
-                 trees: int, region: dict | None = None, surcharge: float = 0.0) -> set | None:
-    """Find a connected set holding lo..hi people whose complement can be split into seats_left - 1 seats."""
+                 trees: int, region: dict | None = None, surcharge: float = 0.0, town: dict | None = None,
+                 town_surcharge: float = 0.0) -> set | None:
+    """Find a connected set holding lo..hi people whose complement can be split into seats_left - 1 seats.
+    A cut that splits no mandal (and no town, if the town rule is on) is taken at once; otherwise the cheapest
+    cut seen over the trees (the first one on ties: without towns every fallback costs the same)."""
     total = sum(pop[n] for n in G.nodes)
     r_lo, r_hi = (seats_left - 1) * lo, (seats_left - 1) * hi
-    fallback = None
+    fallback, fb_cost = None, None
     for _ in range(trees):
-        T = random_spanning_tree(G, rng, region, surcharge)
+        T = random_spanning_tree(G, rng, region, surcharge, town, town_surcharge)
         root = rng.choice(list(G.nodes))
         below, parent = subtree_populations(T, pop, root)
         ok = [n for n in below if parent[n] is not None and lo <= below[n] <= hi and r_lo <= total - below[n] <= r_hi]
-        best = prefer_region_cuts(ok, parent, region, surcharge)
-        if best and (best is not ok or not (region and surcharge)):   # a cut on a mandal line (or rule off)
+        best, cost = prefer_cuts(ok, parent, region, surcharge, town, town_surcharge)
+        if best and cost == 0:
             return _cut(T, parent, rng.choice(best))
-        if ok and fallback is None:
-            fallback = (T, parent, rng.choice(ok))
-    return _cut(*fallback) if fallback else None     # split a mandal only if no tree offered a mandal-line cut
+        if best and (fallback is None or cost < fb_cost):
+            fallback, fb_cost = (T, parent, rng.choice(best)), cost
+    return _cut(*fallback) if fallback else None     # split a mandal / town only if no tree avoided it
 
 
 def _cut(T: nx.Graph, parent: dict, node) -> set:
@@ -86,7 +130,7 @@ def _cut(T: nx.Graph, parent: dict, node) -> set:
 
 def seed_district(G: nx.Graph, pop: dict, seats: int, quota: float, tolerance: float, rng: random.Random,
                   max_attempts: int = 300, trees_per_cut: int = 20, region: dict | None = None,
-                  surcharge: float = 0.0) -> dict:
+                  surcharge: float = 0.0, town: dict | None = None, town_surcharge: float = 0.0) -> dict:
     """Return {node: seat number 1..seats}. Raises if no legal plan is found."""
     lo, hi = quota * (1 - tolerance), quota * (1 + tolerance)
     total = sum(pop[n] for n in G.nodes)
@@ -98,9 +142,11 @@ def seed_district(G: nx.Graph, pop: dict, seats: int, quota: float, tolerance: f
         # mandal preference for the first half of the attempts; if those all fail, drop it so a legal seed is
         # still found (ReCom then moves towards whole mandals on its own)
         reg = region if attempt < max_attempts // 2 else None
+        twn = town if attempt < max_attempts // 2 else None    # the town rule is dropped with the mandal rule
         rest, plan, failed = G.copy(), {}, False
         for s in range(1, seats):
-            part = cut_one_seat(rest, pop, seats - s + 1, lo, hi, rng, trees_per_cut, reg, surcharge)
+            part = cut_one_seat(rest, pop, seats - s + 1, lo, hi, rng, trees_per_cut, reg, surcharge, twn,
+                                town_surcharge)
             if part is None:
                 failed = True
                 break

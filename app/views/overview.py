@@ -19,8 +19,9 @@ scenario = scenario_sidebar(D, cfg)
 latest = D.latest(scenario)
 src = latest.get("allocation")
 page_header(D, scenario, cfg, "Andhra Pradesh after delimitation",
-            "Possible new seat lines under the Constitution (132nd Amendment) and Delimitation (Second) Bills 2026 "
-            "(not yet in force): described and measured, never recommended. Internal modelling, not legal advice.")
+            "Possible new seat lines under the Constitution (132nd Amendment) and the Delimitation Act 2026 "
+            "(assented 12 Dec 2026, not yet in force): described and measured, never recommended. "
+            "Internal modelling, not legal advice.")
 
 # ---------------------------------------------------------------- headline
 h = D.headline(scenario)
@@ -33,7 +34,8 @@ res = h.get("reserved") or {}
 def res_note(lvl: str) -> str:
     """' · 45 SC · 15 ST reserved': the same count on every map (which seats varies)."""
     parts = [f"{res[(lvl, c)][0]} {c}" for c in ("SC", "ST") if (lvl, c) in res]
-    return (" · " + " · ".join(parts) + " reserved") if parts else ""
+    women = sum(int(res[(lvl, c)][1] or 0) for c in ("SC", "ST", "GEN") if (lvl, c) in res)
+    return ((" · " + " · ".join(parts) + " reserved") if parts else "") + (f" · {women} women" if women else "")
 theme.stats([
     {"label": "Assembly seats", "value": fmt(h["seats_ac"]), "icon": "seats", "note": "175 today" + res_note("AC"),
      "tag": fstatus.title(), "tone": TONE.get(fstatus, "light")},
@@ -43,13 +45,22 @@ theme.stats([
      "note": "average seat within ±10% of the state's" if not red else f"{red} with an average seat outside ±10% of the state's"},
     {"label": "Simulated maps", "value": fmt(h["maps"]), "icon": "map", "note": "legal maps from the ensemble"},
 ])
-st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Act is not yet notified) and on "
-           f"rounding half up ({BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}). "
-           f"{fmt(h['seats_ac'])} Assembly seats assume the Bill's s.8 multiple-of-Lok-Sabha proviso prevails; read with "
-           f"s.10's +50% alone it could be 262 or 263 (scenario alt_263).")
+st.caption(f"Seat counts rest on the expansion factor ({fstatus.lower()}: the Delimitation Act 2026 has assent but "
+           f"its start date is not yet notified) and on rounding "
+           f"({BADGE.get(cfg.rules['rounding'].status, '') if 'rounding' in cfg.rules else ''}). "
+           + (f"{fmt(h['seats_ac'])} Assembly seats: {fmt(h['seats_pc'])} Lok Sabha seats (25 × 1.5 = 37.5 rounded down, "
+              f"+48%) × 7. Below +50%: kept as an alternative reading of the Act, not the main one (base: 266)."
+              if h["seats_pc"] * 2 < 25 * 3 else
+              f"{fmt(h['seats_ac'])} Assembly seats read the Act's s.10 (+50% as a floor) together with its s.8 "
+              f"multiple-of-Lok-Sabha proviso. If s.10 sets the proviso aside: 263 (scenario alt_263); 37 Lok Sabha "
+              f"seats would give 259 (scenario alt_37)."
+              if h["seats_ac"] % max(1, h["seats_pc"]) == 0 else
+              f"{fmt(h['seats_ac'])} Assembly seats: s.10's +50% kept (262.5 rounded half up), setting aside the s.8 "
+              f"multiple-of-Lok-Sabha proviso; the main reading gives 266 (base)."))
 if res:
     st.caption("Reserved seats: the same count on every map, which seats varies. Women's seats: the selection method "
-               f"is not yet known, so no seat is named. {BADGE[cfg.rules['women_share'].status]}")
+               f"is not yet known and seats rotate between elections (s.8), so only the count (one-third) is shown. "
+               f"{BADGE[cfg.rules['women_share'].status]}")
 
 st.markdown("#### Explore")
 go = st.columns(3)
@@ -206,3 +217,57 @@ else:
                 "District": st.column_config.TextColumn(pinned=True),
                 "Urban people": st.column_config.ProgressColumn("Urban people", format="%.0f%%", min_value=0, max_value=100)})
             st.caption("Seats of each type on the shown map. Ranges across maps: the state table above.")
+
+# ---------------------------------------------------------------- cities kept together (F21)
+uc = D.table("urban_cities", scenario)
+if not uc.empty:
+    st.markdown("#### Cities and towns kept together")
+    m = uc.set_index("metric")
+
+    def _r(k: str) -> str:
+        lo, mean, hi = (int(round_half_up(m.loc[k, c])) for c in ("p05", "mean", "p95"))
+        return f"{mean}" if lo == hi else f"{mean} ({lo}–{hi})"
+    _alt = "alt_urban"
+    other = D.table("urban_cities", _alt if scenario != _alt else "base")
+    lab = {"city_seats": "City seats (90%+ of people in one town)",
+           "mixed_city_seats": "Seats mixing city wards with villages / other towns",
+           "excess_pieces": "Extra pieces cities are cut into (beyond the fewest possible)",
+           "cities_split_beyond_min": "Cities cut into more seats than needed",
+           "city_seats_possible": "Whole city seats the population allows"}
+    rows_ = [{"Measure": lab[k], "This scenario": _r(k)} for k in lab if k in m.index]
+    if not other.empty:
+        o = other.set_index("metric")
+        for r_ in rows_:
+            k = next(k for k, v in lab.items() if v == r_["Measure"])
+            if k in o.index:
+                r_[f"{'alt_urban (towns kept whole)' if scenario != _alt else 'base'}"] = \
+                    f"{int(round_half_up(o.loc[k, 'mean']))} ({int(round_half_up(o.loc[k, 'p05']))}–{int(round_half_up(o.loc[k, 'p95']))})"
+    st.dataframe(pd.DataFrame(rows_), hide_index=True, width="stretch")
+    tsur = next((s_.get("town_surcharge") for s_ in cfg.model.get("mvp_ensemble_scenarios", []) if s_.get("id") == scenario), None)
+    st.caption("Average across the simulated maps, 5th–95th percentile in brackets. Big towns (over half an average "
+               "seat) are split into their Census 2011 wards; smaller towns are one block and never split. No law asks "
+               "for urban or rural seats or an urban quota, and in 2008 towns were often joined with villages; the 2008 "
+               "Commission did keep every town smaller than a seat whole and formed big-city seats from ward blocks. "
+               + ("This scenario adds that practice to the map simulator (towns kept whole where population allows). "
+                  if tsur else "Scenario **alt_urban** adds that practice to the map simulator. ")
+               + f"{BADGE[cfg.rules['town_surcharge'].status]}")
+    ud = D.table("urban_city_detail", scenario)
+    if len(ud):
+        with st.expander("By city"):
+            od = D.table("urban_city_detail", _alt if scenario != _alt else "base")
+            t = pd.DataFrame({"City": ud["name"].str.replace(r"\s*\(.*$", "", regex=True), "People": ud["population"].astype(int),
+                              "Seats' worth": ud["quotas"].round(2), "Fewest seats possible": ud["min_pieces"].astype(int),
+                              "Seats it is cut into (avg)": ud["pieces"].round(1),
+                              "Its own city seats (avg)": ud["own_seats"].round(1),
+                              "Maps cut more than needed": ud["split_beyond_min"] * 100})
+            if len(od):
+                oo = od.set_index("town")
+                t["Cut into, other scenario"] = ud["town"].map(oo["pieces"]).round(1).values
+                t = t.rename(columns={"Cut into, other scenario":
+                                      f"Cut into ({'alt_urban' if scenario != _alt else 'base'})"})
+            st.dataframe(indian(t, cols=("People",)), hide_index=True, width="stretch", column_config={
+                "City": st.column_config.TextColumn(pinned=True),
+                "Maps cut more than needed": st.column_config.ProgressColumn(format="%.0f%%", min_value=0, max_value=100)})
+            st.caption("Cities = towns of more than half an average seat (split into Census 2011 wards). Fewest seats "
+                       "possible = the city's people ÷ the largest legal seat, rounded up. Wards have no outlines, so "
+                       "seats inside a city have the right population but not a real shape.")

@@ -127,3 +127,61 @@ def test_detached_mandal_pieces_are_linked_to_the_main_body():
     e2, rep = bridge_components(nodes, edges, by="mandal_2011_code", kind="MANDAL_LINK")
     assert len(rep) == 1 and rep[0]["from"] == "d" and rep[0]["to"] == "b"
     assert (e2["kind"] == "MANDAL_LINK").sum() == 1
+
+
+# ---------------------------------------------------------------- geo2 corrections (boundary_corrections)
+def test_recode_gives_a_polygon_its_true_code_and_the_town_its_own_node():
+    """Sattenapalle pattern: polygon C (mandal 00002) carries A's code -> recode it to F (A keeps its own outline)."""
+    L = layers()
+    L["villages"][2]["properties"]["vilcode11"] = "000001"                 # C's outline wrongly coded as A
+    u = units()
+    t0, _ = build(L, u, RULES)
+    n0 = t0["graph_nodes"].set_index("node_id")
+    assert "C000003" not in n0.index                                       # C lost its outline ...
+    t, checks = build(L, u, RULES, fixes={"recode": [{"code": "000001", "sdt": "00002", "to": "000003", "name": "Cee"}]})
+    assert t["boundary_polygons"].set_index("poly_index").at[2, "name"] == "Cee"          # the outline's true name
+    n = t["graph_nodes"].set_index("node_id")
+    assert n.at["C000003", "total_population"] == 300 and n.at["C000001", "total_population"] == 100
+    assert checks["corrections"] == [{"poly_index": 2, "name": "Cee", "fix": "recode 000001->000003"}]
+    assert "fix" in t["boundary_polygons"].columns and "fix" not in t0["boundary_polygons"].columns
+    assert n["total_population"].sum() == n0["total_population"].sum()     # nobody lost or counted twice
+
+
+def test_uncode_sends_a_far_away_code_back_to_its_own_mandal():
+    L = layers()
+    L["villages"][5]["properties"]["sdtcode11"] = "00001"     # outline filed under another mandal (far away)
+    t0, _ = build(L, units(), RULES)
+    assert t0["census_unit_node"].set_index("unit_id").at["00002_000007", "method"] == "POLYGON"
+    t, _ = build(L, units(), RULES, fixes={"uncode": [{"code": "000007", "sdt": "00001"}]})
+    un = t["census_unit_node"].set_index("unit_id")
+    assert un.at["00002_000007", "method"] == "REMAINDER" and un.at["00002_000007", "node_id"] == "R00002"
+    assert t["graph_nodes"]["total_population"].sum() == 2170
+
+
+def test_a_correction_naming_a_polygon_that_does_not_exist_is_an_error():
+    with pytest.raises(ValueError, match="not in the source"):
+        build(layers(), units(), RULES, fixes={"uncode": [{"code": "999999", "sdt": "00001"}]})
+
+
+def test_town_name_match_and_ac_override_and_name_fix():
+    L = layers()
+    L["villages"][4]["properties"].update(vilcode11="", vilname11="MANDAPETA")     # town outline without a code
+    u = units()
+    u.loc[u.unit_id == "00001_000005", ["village_town_name", "unit_type"]] = ["Mandapeta (M + OG)", "Town"]
+    t0, _ = build(L, u, RULES)
+    assert t0["census_unit_node"].set_index("unit_id").at["00001_000005", "method"] == "REMAINDER"
+    t, _ = build(L, u, RULES, fixes={"name_match_towns": True, "ac_override": {"C000002": 7},
+                                       "ac_name_fix": {1: "RIGHT NAME"}})
+    assert t["census_unit_node"].set_index("unit_id").at["00001_000005", "method"] == "NAME_MATCH"
+    n = t["graph_nodes"].set_index("node_id")
+    assert n.at["C000002", "ac_2008_no"] == 7 and n.at["C000001", "ac_2008_no"] == 1
+    assert t["ac_2008"].set_index("ac_2008_no").at[1, "ac_name"] == "RIGHT NAME"
+    with pytest.raises(ValueError, match="does not exist"):
+        build(L, u, RULES, fixes={"ac_override": {"C999999": 3}})
+
+
+def test_geo2_config_names_every_correction_with_a_reason():
+    c = load_config().rule("boundary_corrections")["geo2"]
+    rows = c["recode"] + c["uncode"]
+    assert rows and all(r.get("why") and r.get("sdt") and r.get("code") for r in rows)
+    assert {"code": "802975", "sdt": "05058", "to": "802977"}.items() <= c["recode"][0].items()

@@ -20,7 +20,7 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import html_frame, scenario_basis  # noqa: E402
+from common import html_frame, page_of, scenario_basis  # noqa: E402
 
 from delimitation.dashboard import (pc_place_names, reserved_odds, seat_colour_graph, seat_labels,  # noqa: E402
                                     seat_place_names, RES_SCALE)
@@ -263,6 +263,8 @@ def render(D, cfg, scenario: str, district_name: str) -> None:
           "share": float(cfg.rules["set_member_share"].value) if "set_member_share" in cfg.rules else 0.10,
           "acper": list(cfg.rules["ac_per_pc_allowed"].value) if "ac_per_pc_allowed" in cfg.rules else [7],
           "district": district_name}
+    if page_of(cfg, scenario):
+        ui["tag"] = "Today's towns · corrected map data"
     template = (Path(__file__).resolve().parent.parent / "district_probs.html").read_text(encoding="utf-8")
     safe = lambda o: json.dumps(o, separators=(",", ":")).replace("<", "\\u003c")  # noqa: E731  no '</script>'
     html_frame(template.replace("__DATA__", safe(data)).replace("__UI__", safe(ui)), 2400)

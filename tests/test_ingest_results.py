@@ -115,3 +115,36 @@ def test_zero_for_everywhere_party_is_an_error_only_when_other_is_large():
                       "INC": [5, 5, 5, 0], "OTHER_PARTIES": [5, 5, 55, 10], "valid_votes": 100})
     bad = R.bad_totals(t, 0.70, 0.25).tolist()
     assert bad == [False, False, True, False]        # C: YSRCP filed under 'other'; D: INC simply did not stand
+
+
+def test_city_constituency_votes_go_to_the_city_wards_by_ward_share():
+    """A city split into ward blocks has no constituency on its blocks; LGD's ward lists (united-AP numbers
+    120-294) give each constituency its share of the city's adults."""
+    from delimitation.ingest_results import city_ac_parts
+    nodes = pd.DataFrame({"node_id": ["W1", "W2", "W3", "V"], "district_code": [5] * 4,
+                          "mandal_2011_code": ["01001", "01001", "01002", "01003"],
+                          "population_18plus_2011_est": [100.0, 100.0, 200.0, 50.0]})
+    ward = pd.DataFrame({"ward_id": [1, 2, 3], "parent_unit_id": ["t1", "t1", "t1"], "node_id": ["W1", "W2", "W3"]})
+    urban_now = pd.DataFrame({"unit_id": ["t1", "v1"], "ulb_code": ["77", None]})
+    lw = pd.DataFrame({"state_code": [28] * 4 + [9], "local_body_code": [77, 77, 77, 77, 77],
+                       "assembly_constituency_eci_code": [140, 140, 141, 141, 999]})     # 140 -> AC 21, 141 -> 22
+    p = city_ac_parts(nodes, ward, urban_now, lw)
+    s = p.groupby("ac_no")["adults"].sum()
+    assert set(s.index) == {21, 22} and abs(s[21] - 200) < 1e-9 and abs(s[22] - 200) < 1e-9   # 400 adults, half each
+    assert abs(p["adults"].sum() - 400) < 1e-9                              # the city's adults, no more
+    m = p.groupby("mandal_2011_code")["adults"].sum()
+    assert abs(m["01001"] - 200) < 1e-9 and abs(m["01002"] - 200) < 1e-9 and "01003" not in m
+
+
+def test_city_votes_ignore_lgd_rows_that_put_wards_in_a_far_constituency():
+    from delimitation.ingest_results import city_ac_parts
+    nodes = pd.DataFrame({"node_id": ["W1", "W2"], "district_code": [5, 5], "mandal_2011_code": ["01001", "01001"],
+                          "population_18plus_2011_est": [100.0, 100.0], "x": [83.3, 83.3], "y": [17.7, 17.7]})
+    ward = pd.DataFrame({"ward_id": [1, 2], "parent_unit_id": ["t1", "t1"], "node_id": ["W1", "W2"]})
+    un = pd.DataFrame({"unit_id": ["t1"], "ulb_code": ["77"]})
+    lw = pd.DataFrame({"state_code": [28] * 4, "local_body_code": [77] * 4,
+                       "assembly_constituency_eci_code": [140, 140, 140, 199]})       # 199 -> AC 80, 350 km away
+    ac_xy = {21: (83.3, 17.72), 80: (80.62, 16.51)}
+    p = city_ac_parts(nodes, ward, un, lw, ac_xy, 40)
+    assert set(p["ac_no"]) == {21} and abs(p["adults"].sum() - 200) < 1e-9
+    assert set(city_ac_parts(nodes, ward, un, lw)["ac_no"]) == {21, 80}               # without the check: both

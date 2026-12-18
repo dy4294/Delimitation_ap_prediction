@@ -1124,7 +1124,7 @@ with tab_odds:
                    f"at least 10% of its people are in the seat, '(part)' when it is split).")
         with st.expander("How the chances follow the Delimitation Commission's guidelines (SOP)", expanded=False):
             st.markdown(f"""
-| Guideline (Delimitation Act 2002 s.9; 2008 Guidelines and Methodology) | In this model |
+| Guideline (Delimitation Act 2026 s.9(1)(a); 2008 Guidelines and Methodology) | In this model |
 |---|---|
 | Seats inside one district, as far as practicable | every simulated map |
 | Contiguous, no enclaves | every simulated map |

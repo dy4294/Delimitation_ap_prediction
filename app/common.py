@@ -65,12 +65,29 @@ def scenario_basis(cfg, scenario: str) -> str:
 
 
 SCENARIO_LABELS = {"base": "base: ±10% of the state average seat", "alt_dtol": "alt_dtol: ±10% of each district's average seat",
-                   "alt_263": "alt_263: 263 Assembly seats", "alt_13d": "alt_13d: old 13 districts"}
+                   "alt_263": "alt_263: 263 Assembly seats (s.10 alone; not a multiple of 38)", "alt_13d": "alt_13d: old 13 districts",
+                   "alt_37": "alt_37: 37 Lok Sabha / 259 Assembly seats (rounded down)",
+                   "alt_urban": "alt_urban: base + towns kept whole",
+                   "alt_urban_now": "alt_urban_now: towns kept whole, today's towns, corrected map data"}
+
+
+def scenario_conf(cfg, scenario: str) -> dict:
+    """The scenario's config entry ({} if none)."""
+    for sc in (cfg.model.get("mvp_ensemble_scenarios") or []) + (cfg.raw.get("scenarios") or []):
+        if isinstance(sc, dict) and sc.get("id") == scenario:
+            return sc
+    return {}
+
+
+def page_of(cfg, scenario: str) -> str | None:
+    """A scenario that belongs to one page only (config `page:`, e.g. alt_urban_now -> districts_now)."""
+    return scenario_conf(cfg, scenario).get("page")
 
 
 def scenario_sidebar(D: DashboardData, cfg) -> str:
-    """Scenario picker (remembered across pages) + config summary. Stops the page if there is nothing to show."""
-    scenarios = D.scenarios()
+    """Scenario picker (remembered across pages) + config summary. Stops the page if there is nothing to show.
+    Scenarios that belong to one page only (config `page:`) are not offered here."""
+    scenarios = [s for s in D.scenarios() if not page_of(cfg, s)]
     if not scenarios:
         st.warning("The database has no successful runs yet. Run `delim --stage allocation --scenario base`.")
         st.stop()
@@ -121,10 +138,15 @@ def scenario_picker(cfg) -> None:
                  on_change=lambda: ss.__setitem__("_scenario", ss["scenario"]),
                  help="Rule sets in config/config.yaml. base: every Assembly seat within ±10% of the state "
                       "average seat. alt_dtol: within ±10% of its district's average seat, as the 2008 "
-                      "Commission Guidelines word it. Only scenarios that have been run are listed.")
+                      "Commission Guidelines word it. alt_263: 263 Assembly seats (+50% kept; not a multiple of 38). "
+                      "alt_37: 37 Lok Sabha and 259 Assembly seats (both rounded down). "
+                      "alt_urban: base rules, plus the map simulator keeps towns whole where population allows, "
+                      "as the 2008 Commission did. "
+                      "Only scenarios that have been run are listed.")
 
 
-def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str = "", compact: bool = False) -> None:
+def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str = "", compact: bool = False,
+                fixed: bool = False) -> None:
     """Standard page header (one block): eyebrow, title, subtitle, status badges; scenario + 'Data notes' on the right.
     compact=True (pages whose embedded view has its own title): one line with the badges only, no title."""
     import theme
@@ -132,13 +154,18 @@ def page_header(D: DashboardData, scenario: str, cfg, title: str, subtitle: str 
     left, mid, right = st.columns([5, 2.2, 1], vertical_alignment="bottom")
     with left:
         if compact:
-            st.markdown(f'<div class="ta-compact"><span class="ta-eyebrow">AP delimitation · {escape(title)} · scenario '
-                        f'{escape(scenario)}</span>{html}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="ta-compact"><span class="ta-eyebrow">AP delimitation · {escape(title)}'
+                        + ("" if fixed else f' · scenario {escape(scenario)}') + f'</span>{html}</div>',
+                        unsafe_allow_html=True)
         else:
             theme.header(title, subtitle, eyebrow=f"AP delimitation · scenario {scenario}")
             st.markdown(f'<div class="ta-badges">{html}</div>', unsafe_allow_html=True)
     with mid:
-        scenario_picker(cfg)
+        if fixed:                       # a page tied to one scenario: say which, no picker
+            st.markdown(f'<div class="ta-fixed-scenario"><small>Scenario</small><br><b>'
+                        f'{escape(SCENARIO_LABELS.get(scenario, scenario))}</b></div>', unsafe_allow_html=True)
+        else:
+            scenario_picker(cfg)
     with right:
         with st.popover("Data notes", width="content"):
             for n in notes:

@@ -9,7 +9,7 @@ Plain words (docs/FORMULAS.md "Seat combinations"):
   in how many different sets, and the combination's people (mean, min, max over those maps).
 - Past votes of a combination: the seat votes of each map (mandals.seat_votes: each mandal's votes shared over its
   pieces by adults), summarised over the maps with that combination: mean, 5th and 95th percentile per party, who
-  came first on the mean shares and by how much. Estimates, not results: no election was ever held on these lines.
+  came first on the mean shares and by how much ('Others', all other candidates lumped, is never ranked). Estimates, not results: no election was ever held on these lines.
 - Overlap with present constituencies (2008 delimitation): share of the combination's people in each, averaged over
   its seats. City wards with no constituency number are counted as 'city wards'.
 Only combinations on at least `min_share` of a district's maps are kept (summaries, not raw draws: golden rule 3)."""
@@ -63,8 +63,11 @@ def mandal_combos(groups: pd.DataFrame, weights: pd.DataFrame | None = None, min
     w_tot = (groups.assign(w=_weights(groups, weights)).drop_duplicates(["district_code", "map_no"])
              .groupby("district_code")["w"].sum())
     agg = g.groupby(["district_code", "codes"]).agg(
-        maps=("map_no", "nunique"), w=("w", "sum"), n_sets=("set_key", "nunique"), population=("population", "mean"),
+        maps=("map_no", "nunique"), n_sets=("set_key", "nunique"), population=("population", "mean"),
         pop_min=("population", "min"), pop_max=("population", "max")).reset_index()
+    # a map's weight counts once per combination, even when a split mandal gives the same code to several seats
+    w_one = g.drop_duplicates(["district_code", "codes", "map_no"]).groupby(["district_code", "codes"])["w"].sum()
+    agg = agg.merge(w_one.rename("w").reset_index(), on=["district_code", "codes"], how="left")
     agg["p"] = agg["maps"] / agg["district_code"].map(n_maps)
     agg["p_sop"] = (agg["w"] / agg["district_code"].map(w_tot).where(lambda s: s > 0)).fillna(agg["p"])
     rows = []
@@ -117,7 +120,8 @@ def combo_votes(groups: pd.DataFrame, sv: pd.DataFrame, parties: list[str], keep
     members = present.assign(m=present["party"].map(bl)).explode("m").dropna(subset=["m"])[key + ["m"]]
     members = members.rename(columns={"m": "party"}).assign(_member=True)
     out = out.merge(members, on=key + ["party"], how="left")
-    contest = (~out["party"].isin(list(bl)) & out["_member"].isna()) | \
+    # OTHER_PARTIES lumps every other candidate together: shown, never ranked as one contestant
+    contest = (~out["party"].isin(list(bl) + ["OTHER_PARTIES"]) & out["_member"].isna()) | \
               (out["party"].isin(list(bl)) & out["share"].notna() & out["party"].map(lambda b: bool(bl.get(b))))
     out = out.drop(columns="_member")
     out["rank"] = np.nan

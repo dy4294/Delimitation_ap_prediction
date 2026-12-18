@@ -196,6 +196,8 @@ div.st-key-card_panel::after { content: ""; position: sticky; bottom: -1px; disp
 .ta-summary { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: .9rem; color: #344054; padding-bottom: 6px; }
 .ta-summary b { color: #0a1a40; font-weight: 600; }
 .ta-summary small { color: #667085; font-size: .8rem; }
+.ta-fixed-scenario { font-size: .85rem; color: #344054; line-height: 1.25; padding-bottom: 6px; }
+.ta-fixed-scenario small { color: #667085; font-size: .78rem; }
 /* visible keyboard focus in the brand colour (3:1 against white) */
 button:focus-visible, a:focus-visible, [role="tab"]:focus-visible, input:focus-visible {
   outline: 3px solid #1d4ed8 !important; outline-offset: 2px; }

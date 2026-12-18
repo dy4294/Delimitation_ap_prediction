@@ -143,11 +143,13 @@ def seat_keys(am: pd.DataFrame, ms: pd.DataFrame) -> pd.DataFrame:
 
 
 def prepare_votes(mv: pd.DataFrame, parties: list[str], blocs: dict | None = None, together: dict | None = None,
-                  mandal_adults: pd.Series | None = None, min_coverage: float = 0.0) -> pd.DataFrame:
+                  mandal_adults: pd.Series | None = None, min_coverage: float = 0.0,
+                  max_coverage: float | None = None) -> pd.DataFrame:
     """Make mandal votes safe to show (display/aggregation guards, see docs/FORMULAS.md "Past votes: guards"):
     1. A party with 0 votes in a mandal-year was not on the ballot there (alliance seat-sharing): NaN, not 0%.
     2. coverage = valid votes / estimated adults of the mandal; mandal-years below min_coverage are dropped
-       (too few votes counted to describe the mandal).
+       (too few votes counted to describe the mandal). With max_coverage, mandal-years above it are dropped too
+       (votes placed into the mandal by mistake); used by the combinations stage.
     3. Bloc columns (e.g. NDA = TDP + JSP + BJP): the members' sum, only in years the bloc fought together
        (`together[year]`), else NaN."""
     v = mv.copy()
@@ -157,6 +159,8 @@ def prepare_votes(mv: pd.DataFrame, parties: list[str], blocs: dict | None = Non
     if mandal_adults is not None:
         v["coverage"] = v["valid_votes"] / v["mandal_code"].map(mandal_adults)
         v = v[~(v["coverage"] < min_coverage)].copy()
+        if max_coverage is not None:
+            v = v[~(v["coverage"] > max_coverage)].copy()
     for b, members in (blocs or {}).items():
         mem = [m for m in members if m in v.columns]
         if not mem or b in v.columns:
@@ -355,7 +359,7 @@ def pc_mandal_odds(pred: pd.DataFrame, track: pd.DataFrame, am: pd.DataFrame, ca
 def sop_map_weights(assign: pd.DataFrame, nodes: pd.DataFrame, edges: pd.DataFrame, seats: pd.DataFrame,
                     tolerance: float, halve: dict) -> pd.DataFrame:
     """How closely each simulated map follows the Delimitation Commission's guidelines (2008 Guidelines and
-    Methodology; Delimitation Act 2002 s.9), turned into a weight per district and map:
+    Methodology; Delimitation Act 2026 s.9(1)(a), same wording as the repealed 2002 Act), turned into a weight per district and map:
       - administrative units kept whole: AVOIDABLE mandal splits (pieces beyond what population forces);
       - geographically compact: links between neighbouring villages cut by seat lines, vs the district's most
         compact map;

@@ -1,24 +1,24 @@
 # Every rule has a value and a status:
 #   CONFIRMED = in force / settled
-#   PENDING   = passed but not yet in force (e.g. awaiting ratification)
+#   PENDING   = enacted but not yet in force (e.g. awaiting the commencement notification or a Commission order)
 #   ASSUMED   = our working assumption until the Act / Commission says otherwise
 # Bump `version` whenever any value changes. Every stored result carries this version.
 
-version: "0.24.0"
+version: "0.27.0"
 state: "Andhra Pradesh"
 
 rules:
   seats_ls_current:   {value: 25,   status: CONFIRMED, source: "Current allocation (1971-census freeze)"}
   seats_ac_current:   {value: 175,  status: CONFIRMED, source: "AP Legislative Assembly"}
-  expansion_factor:   {value: 1.5,  status: PENDING,   source: "Delimitation (Second) Bill 2026 s.10 (+50% Lok Sabha and Assembly seats); the Constitution (132nd Amendment) Bill 2026 raises the caps (850 Lok Sabha, 650 Assembly). Passed Lok Sabha 1 Dec and Rajya Sabha 3 Dec 2026; the amendment reached the 14-state ratification threshold on 10 Dec 2026 (AP ratified 7 Dec); presidential assent, Act notification and Commission constitution pending"}
-  ac_total_rule:      {value: nearest_multiple_of_ls, status: ASSUMED, source: "Delimitation (Second) Bill 2026 s.8 first proviso: a state's Assembly seats must be an integral multiple of its Lok Sabha seats (PRS bill summary). AP: 175 x 1.5 = 262.5 -> nearest multiple of 38 = 266 (7 per Lok Sabha seat). 'as_is' = 263 (scenario alt_263)"}
-  rounding:           {value: half_up, status: ASSUMED, source: "The Bill is silent on fractions; half-up is assumed for both Lok Sabha (37.5 -> 38) and Assembly totals. 37 Lok Sabha seats is also arguable"}
-  census_base:        {value: 2011, status: ASSUMED,   source: "Delimitation (Second) Bill s.2(e): latest census published as on the Act's commencement; Census 2027 (reference date 1 Mar 2027) cannot be published before then, so 2011 is near-certain; Parliament may specify otherwise"}
-  district_map:       {value: 28,   status: ASSUMED,   source: "28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025; Census 2027 froze administrative boundaries on 31 Dec 2025). The Commission may use another base; 2011 figures re-tabulated onto today's districts"}
-  tolerance:          {value: 0.10, status: ASSUMED,   source: "2008 Commission Guidelines: +/-10% of the DISTRICT average; base applies it to the STATE average (stricter for most districts; open item). See tolerance_basis"}
+  expansion_factor:   {value: 1.5,  status: PENDING,   source: "Delimitation Act 2026 (Act No. 23 of 2026; assent 12 Dec 2026) s.10: 'Notwithstanding anything contained in this Act', +50% in each State's Lok Sabha seats and in its total Assembly seats over those existing immediately before commencement. In force only from a date the Central Government notifies (s.1(2)); becomes CONFIRMED then. The Constitution (132nd Amendment) raises the caps (850 Lok Sabha, 650 Assembly; reached the 14-state ratification threshold 10 Dec 2026, AP ratified 7 Dec; not named in the Act)"}
+  ac_total_rule:      {value: nearest_multiple_of_ls, status: ASSUMED, source: "DA 2026 s.8 first proviso: a State's Assembly total must be an integral multiple of its Lok Sabha seats. s.10 (non-obstante) requires +50% = 262.5 for AP; no whole number meets both exactly. The model reads s.10 as a floor together with the proviso: the multiple of the Lok Sabha seats that is at least 262.5 and nearest to it = 266 (7 x 38, +52%, the ratio of 38 / 25). Our reading, not the Act's text; the Commission fixes the number by its s.8(b) order. If the non-obstante clause sets the proviso aside: 263 ('as_is', scenario alt_263). 262 (s.10 rounded down with 38 Lok Sabha seats) is not modelled"}
+  rounding:           {value: half_up, status: ASSUMED, source: "DA 2026 is silent on fractions (s.10 gives 25 x 1.5 = 37.5 Lok Sabha and 175 x 1.5 = 262.5 Assembly seats). Half-up gives 38, the smallest count that is at least +50%; rounding down would leave the 1-seat States and UTs with no increase, against s.10's 'there shall be an increase'. 37 (+48%) is the alternative: scenario alt_37 (rounding: floor) -> 259 Assembly seats (7 x 37)"}
+  census_base:        {value: 2011, status: ASSUMED,   source: "DA 2026 s.2(e) (with s.4(b), s.9(1)): the latest census figures published as on the date of commencement. 2011 applies if commencement is notified before any Census 2027 figures (reference date 1 Mar 2027) are published; that timing is the Central Government's choice and the Commission is constituted only after commencement (s.3(1)). Projections are not census figures under the Act"}
+  district_map:       {value: 28,   status: ASSUMED,   source: "28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025; Census 2027 froze administrative boundaries on 31 Dec 2025). The Commission may use another base; 2011 figures re-tabulated onto today's districts. DA 2026 s.9(1)(a): regard to existing boundaries of administrative units; later district changes are applied by the Election Commission under s.12(1)(b) without changing any constituency"}
+  tolerance:          {value: 0.10, status: ASSUMED,   source: "Not in DA 2026, which sets no numeric limit. 2008 Commission Guidelines (practice under the identically worded s.9(1)(a)): +/-10% of the DISTRICT average; base applies it to the STATE average (stricter for most districts; open item). See tolerance_basis"}
   tolerance_basis:    {value: state, status: ASSUMED,  source: "What the +/-10% is measured against. 'state' = state average seat (base; stricter). 'district' = the district's own average seat, as the 2008 Delimitation Commission Guidelines word it (scenario alt_dtol). Districts well above or below the state average (e.g. Alluri S.R., +8%) can keep mandals whole only under 'district'"}
   ac_per_pc_allowed:  {value: [6, 7], status: ASSUMED, source: "Sizes allowed when the Assembly total is not a multiple (263 / 38 = 6.92); with 266 every Lok Sabha seat has 7"}
-  mandal_surcharge:   {value: 1.0, status: ASSUMED, source: "Mandal integrity: 2008 Delimitation Commission formed ACs from whole mandals where practicable. Map simulator adds this to the random weight of every link crossing a 2011 mandal line (region-aware ReCom, as GerryChain region_surcharge), so seats split mandals only when population limits force it. 0 = ignore mandals"}
+  mandal_surcharge:   {value: 1.0, status: ASSUMED, source: "Mandal integrity: 2008 Delimitation Commission formed ACs from whole mandals where practicable. Map simulator adds this to the random weight of every link crossing a 2011 mandal line (region-aware ReCom, as GerryChain region_surcharge), so seats split mandals only when population limits force it. 0 = ignore mandals. Uses 2011 mandal lines; DA 2026 s.9(1)(a) refers to existing (today's LGD) mandals: 21 urban mandals split after 2011 are not separated"}
   booth_to_mandal:    {value: [village, lgd_mandal, lgd_villages, printed_name, ac_spread], status: ASSUMED, source: "Past votes by 2011 mandal: each Form-20 booth placed by the first rule that works (mandal_votes.py); unplaceable booths reported, never guessed"}
   results_qa_max_share_diff: {value: 0.10, status: ASSUMED, source: "Poll results workbook: a constituency's booths are used only if every party's booth-sum share is within 10 points of the official constituency total (catches swapped party columns; partial booth coverage and postal votes stay well inside it). Otherwise official totals are spread by adults"}
   results_qa_contested_share: {value: 0.95, status: ASSUMED, source: "A party with votes in at least 95% of a year's constituencies 'contested nearly everywhere': 0 votes for it in an official total is treated as a data error"}
@@ -36,18 +36,22 @@ rules:
   combo_min_share:    {value: 0.01, status: ASSUMED, source: "Seat combinations (mandal_combos, combo_votes): keep a mandal group only if it forms a seat on at least 1% of the district's maps. Display summary only; rarer groups are dropped (summaries, not raw draws)"}
   urban_rural_cut:    {value: 0.25, status: ASSUMED, source: "F20 seat type: a seat with under 25% of its people in Census 2011 towns (statutory + census towns) is Rural. Analysts' convention, not a legal rule; display only"}
   urban_urban_cut:    {value: 0.50, status: ASSUMED, source: "F20 seat type: a seat with at least half its people in Census 2011 towns is Urban; between the two cuts it is Semi-urban (towns combined with villages). Display only"}
+  town_surcharge:     {value: 0.0, status: ASSUMED, source: "F21 town integrity (option): added to the random weight of every link between blocks of different Census 2011 towns (town-village, city ward-outside, town-town) so the map simulator cuts inside a town only when population limits leave no other choice (as mandal_surcharge does for mandals). DA 2026 s.9(1)(a) 'existing boundaries of administrative units'; 2008 Guidelines Annexure IV list AP's urban units as Municipal Corporation / Municipality / Ward; 2008 AP order kept every town smaller than a seat whole and formed big-city seats from ward blocks (AP Reorganisation Act 2014 Sch. II). No law asks for urban / rural seats or an urban quota, and 2008 mixed towns with villages routinely, so the rule keeps towns whole and does not separate urban from rural. 0 in base (current behaviour, unchanged draw for draw); 1.0 in scenario alt_urban (same weight as mandal_surcharge)"}
+  town_node_share:    {value: 0.5, status: ASSUMED, source: "F21: a building block belongs to a town if at least half its people live in that Census 2011 town (statutory or census town); a city ward block always belongs to its town"}
+  city_seat_share:    {value: 0.9, status: ASSUMED, source: "F21 display: a 'city seat' has at least 90% of its people in one town (2008 city seats such as Guntur East / West or Kurnool were 99%+ urban). Display only"}
   set_member_share:   {value: 0.10, status: ASSUMED, source: "A mandal is part of a seat's mandal set if >= 10% of its people are in the seat or it gives >= 10% of the seat's people (same rule as the Seat explorer sets; used by the F16 benchmark)"}
   mandal_name_aliases: {value: {"Polavaram/Nellipaka": "Bhadrachalam"}, status: ASSUMED, source: "F16 benchmark: mandals created after 2011 named in a reference plan -> the 2011 mandal holding their villages (Nellipaka = Bhadrachalam rural villages transferred in 2014)"}
   min_seats_per_district: {value: 1, status: ASSUMED, source: "Model safeguard (each district gets at least one AC); not in the Act or the 2008 Guidelines; no effect for AP"}
   district_allocation: {value: largest_remainder, status: ASSUMED, source: "Model shares Assembly seats among districts by largest remainder (Hamilton). The 2008 Guidelines (V(ii)) rounded each district half-up and then adjusted; results can differ for districts with leftovers near 0.5"}
-  ac_within_district: {value: true, status: ASSUMED, source: "2008 Guidelines V(i): an AC is not ordinarily to cross a district boundary; the simulator never lets it"}
-  lowest_unit:        {value: revenue_village, status: ASSUMED, source: "2008 Guidelines: villages (and urban wards) are never split; the simulator moves whole villages / wards only"}
-  reservation_order:  {value: ST_first, status: ASSUMED, source: "2008 Guidelines VII(iii)-(iv): ST seats first (highest ST share), then SC seats by district (highest SC share)"}
-  sc_district_spread: {value: true, status: ASSUMED, source: "2002 Act practice: SC seats spread across the state"}
-  women_share:        {value: 0.3333, status: PENDING, source: "Art 334A as amended by the 132nd Amendment; Delimitation (Second) Bill s.8(c), s.9(1)(e), s.10: one-third of seats incl. SC/ST seats, with immediate effect, named and rotated as the Commission deems fit. Selection method unknown, so no seat is named; counts rounded half-up within each category (assumption)"}
+  ac_within_district: {value: true, status: ASSUMED, source: "2008 Guidelines V(i) (practice under the identically worded DA 2026 s.9(1)(a); the Act itself has no district rule): an AC is not ordinarily to cross a district boundary; the simulator never lets it"}
+  lowest_unit:        {value: revenue_village, status: ASSUMED, source: "2008 Guidelines (practice under DA 2026 s.9(1)(a); not in the Act): villages (and urban wards) are never split; the simulator moves whole villages / wards only"}
+  reservation_order:  {value: ST_first, status: ASSUMED, source: "DA 2026 s.9(1)(d) (ST seats where the ST share is the largest) and s.9(1)(c); 2008 Guidelines VII(iii)-(iv): ST seats first (highest ST share), then SC seats by district (highest SC share)"}
+  sc_district_spread: {value: true, status: ASSUMED, source: "DA 2026 s.9(1)(c): SC constituencies distributed in different parts of the State, where their share is comparatively large; districts used as the 'parts' (2008 practice): each district's SC seats are capped at its share of the State's SC population"}
+  women_share:        {value: 0.3333, status: PENDING, source: "DA 2026 s.8(c): 'as nearly as may be, one-third' of the total seats, including SC/ST women; s.8 second proviso: allotted by rotation as the Commission deems fit; third proviso: SC/ST women's seats rotate within SC/ST seats; s.9(1)(e), s.10, Art 334A. Selection method unknown, so no seat is named. Counts: see women_rounding"}
+  women_rounding:     {value: total_then_categories, status: ASSUMED, source: "Women's seats = one-third of the TOTAL rounded half-up (s.8(c) 'as nearly as may be'); SC and ST women = one-third of the SC and ST seats (half-up; Arts 330A(2), 332A(2)); general = the rest. Same counts as rounding within each category at 266, 263 and 38 seats (89, 88, 13); differs at 259 (86 not 87) and 37 (12 not 13)"}
   pc_reservation_order: {value: ST_first, status: ASSUMED, source: "T3.5: same order as ACs; PCs reserved on the PC's own SC / ST share"}
-  pc_sc_district_spread: {value: false, status: ASSUMED, source: "T3.5: SC PCs are the highest-SC-share PCs statewide with no spread. Departs from s.9(1)(c) (SC constituencies distributed in different parts of the State): treat PC SC results as indicative"}
-  reservation_population_base: {value: census_graph_nodes, status: ASSUMED, source: "T3.5: SC / ST shares from the same 2011 census units as the map (present-day AP incl. the 2014 Khammam transfer): SC 17.08%, ST 5.53% -> 45 SC, 15 ST ACs"}
+  pc_sc_district_spread: {value: true, status: ASSUMED, source: "DA 2026 s.9(1)(c) (SC constituencies distributed in different parts of the State, where their share is comparatively large) applies to Lok Sabha seats too: each PC is based in its main district (the one holding most of its people); a district's SC PCs are capped at the SC population of the PCs based in it as a share of the State's (at least 1; a district that is no PC's main district gets none), the highest-SC-share PCs fill the places, then any left are topped up statewide. Same rule as for ACs. Until 0.25.0 the PC SC seats were the top 6 statewide with no spread"}
+  reservation_population_base: {value: census_graph_nodes, status: ASSUMED, source: "T3.5: SC / ST shares from the same 2011 census units as the map (present-day AP incl. the 2014 Khammam transfer): SC 17.08%, ST 5.53% -> 45 SC, 15 ST ACs, 6 SC, 2 ST PCs. Exact (2026-12-14): 4,95,77,103 people, SC 84,69,278 = 17.0830%, ST 27,40,133 = 5.5270%. Knife-edge: 38 x SC share = 6.49 SC PCs and 266 x SC share = 45.43 SC ACs; an SC share of 17.1053% or more (6.5 / 38; also 45.5 / 266), i.e. about 11,016 more SC people at the same total, would give 7 SC PCs and 46 SC ACs. The official 13-district 2011 share is 17.100% (84,45,398 / 4,93,86,799); the 7 Khammam mandals (1,90,304 people, 23,880 SC = 12.5%) pull ours below it"}
   # T1.1 village census: which parts of 2011 Khammam district are in today's AP (census codes, 2011)
   khammam_transfer_2014:
     value:
@@ -98,6 +102,40 @@ rules:
                                           # 1.1% of AP) get a MANDAL_LINK to the nearest block of the mandal's main body
     status: ASSUMED
     source: "Census villages with no polygon of their own are pooled per 2011 mandal into one REMAINDER node (with the mandal's unnamed/forest polygons); islands and detached pieces are bridged so every district graph is connected"
+  boundary_corrections:          # geography versions: silver tables rebuilt into data/silver/<version>/ (originals untouched)
+    value:
+      geo2:                      # red-team review 2026-12-18; used by scenario alt_urban_now (Districts: today's towns)
+        recode:                  # polygon found by its source code + source mandal (sdtcode11) -> correct census code
+          - {code: "802975", sdt: "05058", to: "802977", name: "Sattenapalle (M)", summary: "Sattenapalle town now has its own outline; Tadepalle town is placed back in Mangalagiri's constituency", why: "the Sattenapalle (M) town outline (inside Sattenapalle mandal 05058) carries Tadepalle (M + OG)'s code 802975; Sattenapalle (M) 802977 (56,721 people) had no outline and Tadepalle got a second outline 50 km away (2008 AC 98 instead of 87)"}
+        uncode:                  # polygon carries the code of a village in another mandal far away: code cleared
+          - {code: "588030", sdt: "04986", summary: "a wrongly coded outline 101 km away was removed; the village stays in its own mandal", why: "Ramannapalem (Jeelugumilli 04947, 382 people) outline 101 km away in Mogalthur; linked Jeelugumilli to the coast"}
+          - {code: "585067", sdt: "04844", summary: "a wrongly coded outline 69 km away was removed (no people live here)", why: "Mettapadu (G.Madugula 04848, uninhabited) outline 69 km away in Araku Valley"}
+          - {code: "585784", sdt: "04866", summary: "a wrongly coded outline 75 km away was removed (no people live here)", why: "Gopalapatnam (Golugonda 04853, uninhabited) outline 75 km away in Visakhapatnam Rural"}
+          - {code: "593665", sdt: "05210", summary: "a wrongly coded outline 65 km away was removed (no people live here)", why: "Anantharajupuram (Rajampet 05246, uninhabited) outline 65 km away in Badvel, which has its own Anantharajupuram (593056)"}
+        name_match_towns: true   # a town outline with no code is matched by its bare name in its mandal (Mandapeta (M + OG) 802956, 56,063 people)
+        ac_override:             # node -> 2008 AC from the official LGD mapping where the outline's point gives another
+          C596011: 167           # Tirupati (NMA) (CT), 37,968 people: outline point in Renigunta mandal (AC 168 Srikalahasti); LGD: Tirupati (167)
+        ac_name_fix:
+          71: GANNAVARAM         # 2008 layer spells AC 71 'GANGAVARAM'
+        not_changed: "Chowtapalem (Vinukonda, 408 km2) and Chinta Koyya (Y.Ramavaram, 898 km2) outlines are large but real land (forest), kept; Chirala (CT) outline inside Vetapalem mandal with Vetapalem (CT) / Kothapeta having none: not confirmable from the files, kept (all in AC Chirala)"
+    status: ASSUMED
+    source: "Red-team review 2026-12-18 of the Survey of India village layer (datta07) against Census 2011 / LGD codes; bronze files unchanged. Original silver tables and scenarios base / alt_dtol / alt_37 / alt_urban stay on the uncorrected version"
+  urban_now_rules:
+    value:
+      both_counts_urban: true    # LGD village_category 'Both' (part inside an urban body) counts urban
+      ct_without_body: rural     # a Census 2011 census town that never became an urban body is governed as a village today
+      max_km_outside_mandal: 5   # a village / census town LGD lists as urban, with no urban body covering its mandal: joins the nearest body of its district within this distance, else stays rural (5 km, review 2026-12-18: at 10-20 km LGD 'Unmapped' villages were flooded / acquired land, e.g. Pulichintala, Rambilli navy area)
+      min_namesake_people: 5000  # a new body with no LGD ward list joins its namesake only if exactly one place of at least this many people has that name in AP (Pamidi)
+      city_votes_by_ward_share: true  # past votes (geo2): a city constituency's share of the city's adults = its share of the city body's LGD wards (wards assumed equal-sized)
+      city_ac_max_km: 40         # LGD ward-to-constituency rows are used for a city's votes only if the constituency lies within this distance of the city (LGD lists 8 GVMC wards under Vijayawada Central)
+      overrides:                 # census code -> LGD urban body code: statutory mergers LGD has not recorded (sources in `why`)
+        "590244": {ulb: "251757", why: "Ankireddipalem (R): merged into Guntur Municipal Corporation 2012 (Wikipedia: Guntur mandal)"}
+        "590239": {ulb: "251757", why: "Peda Palakaluru (Part): merged into Guntur Municipal Corporation 2012"}
+        "590242": {ulb: "251757", why: "Nallapadu (R): merged into Guntur Municipal Corporation 2012"}
+        "590245": {ulb: "251757", why: "Pothur: merged into Guntur Municipal Corporation 2012"}
+        "591915": {ulb: "296328", why: "Vavveru: holds Buchireddypalem town (nagar panchayat 2020, municipality 2025; Wikipedia: Buchireddypalem), which has no Census 2011 unit of its own"}
+    status: ASSUMED
+    source: "F22 (scenario urban_basis: ulb): urban = inside one of AP's urban local bodies today (LGD urban_local_bodies + ward-to-subdistrict mapping + village_category Unmapped / Urban / Both, mirror 2026-12-05). Population figures stay Census 2011. Not a legal rule: the Act has no urban / rural seats"
 
 model:
   amber_margin: 0.02           # district feasibility: amber if within 2 pts of tolerance
@@ -133,6 +171,9 @@ model:
     - {id: alt_13d,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 13}
     - {id: alt_263,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, ac_total_rule: as_is}
     - {id: alt_dtol, census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, tolerance_basis: district}
+    - {id: alt_37,   census_base: 2011, rounding: floor,   tolerance: 0.10, district_map: 28}   # 37 Lok Sabha / 259 Assembly (7 x 37)
+    - {id: alt_urban, census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, town_surcharge: 1.0}   # base + towns kept whole (F21)
+    - {id: alt_urban_now, census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, town_surcharge: 1.0, geo: geo2, urban_basis: ulb, page: districts_now}   # alt_urban on corrected geography (geo2) with today's towns (F22); shown only on the Districts (today's towns) page
 
 regions:   # for regional swing; map each district to one region in silver data
   - Uttarandhra
@@ -202,13 +243,13 @@ alliance_contested_together:  # did the NDA parties fight as one alliance that y
 
 # First config version whose results are still current, per stage (default for the rest). Raise a stage's entry
 # only when a setting that stage uses changes; display-only changes (dashboard:) never make results stale.
-results_valid_from:            # (0.23.0 adds tolerance_basis + alt_dtol; 0.24.0 adds the F20 urban cut-offs, read only by the new urban stage: earlier results stay current)
+results_valid_from:            # (0.23.0 adds tolerance_basis + alt_dtol; 0.24.0 adds the F20 urban cut-offs, read only by the new urban stage; 0.25.0 = Delimitation Act 2026 wording, alt_37, women_rounding (same counts at 266 / 263 / 38), PC SC spread by main district; 0.26.0 = F21 town rule (off outside alt_urban, so earlier results stay current) and urban_cities tables; 0.27.0 = geo2 corrections + F22, used only by the new scenario alt_urban_now: earlier results stay current)
   default: "0.21.0"           # 266 Assembly seats (integral multiple of 38): every stage must be re-run
   mandals: "0.21.0"
   pc_grouping: "0.21.0"
-  reservation: "0.21.0"
+  reservation: "0.25.0"        # SC Lok Sabha seats now spread by main district (DA 2026 s.9(1)(c)): re-run reservation
 
-# Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation (Second) Bill 2026 s.9(1)(a), carrying over Delimitation Act 2002 s.9;
+# Chances of mandal sets per seat, weighted by the Delimitation Commission's guidelines (Delimitation Act 2026 s.9(1)(a), same wording as the repealed Delimitation Act 2002 s.9(1)(a);
 # 2008 Guidelines and Methodology). Every simulated map already meets: district lines, contiguity, villages never
 # split, +/-10% population. These weights favour maps that also keep mandals whole, are compact and are balanced.
 # status: ASSUMED (team review 2026-12-11). Each amount below HALVES a map's weight:

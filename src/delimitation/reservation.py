@@ -75,9 +75,23 @@ def assign_reservation(
 
 
 # F8 ------------------------------------------------------------------------
-def women_seat_counts(counts_by_category: dict[str, int], share: float = 1 / 3) -> dict[str, int]:
-    """F8: women's seats inside each category (SC, ST, GEN separately)."""
-    return {cat: round_half_up(n * share) for cat, n in counts_by_category.items()}
+def women_seat_counts(counts_by_category: dict[str, int], share: float = 1 / 3,
+                      method: str = "total_then_categories") -> dict[str, int]:
+    """F8: women's seats by category (SC, ST, GEN).
+
+    total_then_categories (DA 2026 s.8(c): 'as nearly as may be, one-third' of the TOTAL, including SC/ST women):
+      total = round_half_up(all seats x share); SC and ST women = round_half_up(category x share) (Arts 330A(2),
+      332A(2); s.8 third proviso: they rotate within SC / ST seats); GEN = total - SC women - ST women.  266 -> 89, 259 -> 86, 37 -> 12.
+    per_category: round each category on its own and add up (the rule before 0.25.0; 259 -> 87, 37 -> 13)."""
+    if method == "per_category":
+        return {cat: round_half_up(n * share) for cat, n in counts_by_category.items()}
+    if method != "total_then_categories":
+        raise ValueError("method must be total_then_categories or per_category")
+    total = round_half_up(sum(counts_by_category.values()) * share)
+    out = {cat: round_half_up(n * share) for cat, n in counts_by_category.items() if cat != "GEN"}
+    if "GEN" in counts_by_category:
+        out["GEN"] = max(0, min(counts_by_category["GEN"], total - sum(out.values())))
+    return {cat: out[cat] for cat in counts_by_category}
 
 
 def women_seat_probability(share: float = 1 / 3) -> float:
@@ -101,11 +115,12 @@ def reserve_table(seats_df, n_sc: int, n_st: int, order: str, district_spread: b
     return out
 
 
-def reservation_plan(population: float, sc: float, st: float, n_seats: int, women_share: float) -> dict:
+def reservation_plan(population: float, sc: float, st: float, n_seats: int, women_share: float,
+                     women_method: str = "total_then_categories") -> dict:
     """F7 + F8 counts for one level (ACs or PCs): reserved seats from the state's SC / ST shares, women's seats
     inside each category, and each category's chance that a seat is a women's seat (method not yet known)."""
     n_sc, n_st = reserved_count(n_seats, sc / population), reserved_count(n_seats, st / population)
     counts = {"SC": n_sc, "ST": n_st, "GEN": n_seats - n_sc - n_st}
-    women = women_seat_counts(counts, women_share)
+    women = women_seat_counts(counts, women_share, women_method)
     return {"sc_share": sc / population, "st_share": st / population, "counts": counts, "women": women,
             "women_probability": {c: (women[c] / n if n else 0.0) for c, n in counts.items()}}

@@ -290,3 +290,28 @@ def test_mandal_vote_shares_keeps_missing_years_as_none():
     years, sh = mandal_vote_shares(rec)
     assert years == [2014, 2019, 2024]
     assert sh == {"05053": {"YSRCP": [0.4215, None, 0.3823]}}     # all-missing rows dropped; codes padded to 5 digits
+
+
+def test_for_geo_reads_the_corrected_copy_and_leaves_the_original_alone():
+    seen = []
+    D = DashboardData(lambda sql, p=(): (seen.append(sql), pd.DataFrame())[1],
+                      {"gold.runs", "silver.graph_nodes", "silver.census2011_village_pca", "silver_geo2.graph_nodes",
+                       "silver_geo2.urban_now_unit"})
+    G = D.for_geo("geo2")
+    G._q("SELECT * FROM silver.graph_nodes n JOIN silver.census2011_village_pca v ON 1=1")
+    assert seen[-1] == "SELECT * FROM silver_geo2.graph_nodes n JOIN silver.census2011_village_pca v ON 1=1"
+    assert "silver.urban_now_unit" in G.tables and "silver.urban_now_unit" not in D.tables and G.geo == "geo2"
+    D._q("SELECT * FROM silver.graph_nodes")
+    assert seen[-1] == "SELECT * FROM silver.graph_nodes"                 # the original object is unchanged
+    assert D.for_geo(None) is D and D.for_geo("geo9") is D                # no such version: the originals
+
+
+def test_page_scenarios_are_kept_off_the_other_pages():
+    pytest.importorskip("streamlit")
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+    from common import page_of, scenario_conf
+    cfg = load_config()
+    assert page_of(cfg, "alt_urban_now") == "districts_now" and page_of(cfg, "base") is None
+    assert scenario_conf(cfg, "alt_urban_now")["geo"] == "geo2" and scenario_conf(cfg, "nope") == {}

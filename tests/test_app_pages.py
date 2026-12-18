@@ -12,7 +12,8 @@ pytest.importorskip("duckdb")
 testing = pytest.importorskip("streamlit.testing.v1")
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ["views/overview.py", "views/seat_explorer.py", "views/districts.py", "views/map.py", "views/rules.py"]
+PAGES = ["views/overview.py", "views/seat_explorer.py", "views/districts.py", "views/districts_now.py", "views/map.py",
+         "views/rules.py"]
 
 
 @pytest.fixture(scope="module")

@@ -191,14 +191,14 @@ body.present details.notes{display:none}
 </section>
 
 <section class="section hidden" id="secst">
-  <div class="hd"><div><h3>State plans: how AP's 28 districts can form 38 Lok Sabha seats</h3>
+  <div class="hd"><div><h3>State plans: how AP's 28 districts can form <span class="npc">38</span> Lok Sabha seats</h3>
     <p id="stintro"></p></div></div>
   <div class="insight" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px 18px">
     <div><span class="chipc" style="background:#0e7490"></span><b>Exact district plans</b>: like a hand-drawn plan, every way to pair districts into Lok Sabha seats (7 Assembly seats from at most 2 neighbouring districts) with the fewest two-district seats, counted at district level with district-average seat sizes.</div>
     <div><span class="chipc" style="background:#1d4ed8"></span><b>Simulated maps</b>: actual seat lines from village-level maps that also keep 2008 Lok Sabha cores and may take a seat across 3 districts, so their counts follow different rules. The <b>shown map</b> is the most typical one.</div></div>
   <div class="grid3" id="ststats"></div>
   <div class="lists wide" id="stlists"></div>
-  <div class="section"><div class="hd"><div><h3 style="font-size:16px">All 38 Lok Sabha seats of the shown map</h3><p>Click a row to see the seat on the map. Flags mark seats that cross the Krishna or take Assembly seats from 3+ districts.</p></div></div>
+  <div class="section"><div class="hd"><div><h3 style="font-size:16px">All <span class="npc">38</span> Lok Sabha seats of the shown map</h3><p>Click a row to see the seat on the map. Flags mark seats that cross the Krishna or take Assembly seats from 3+ districts.</p></div></div>
     <div class="card tw"><table class="rt" id="pctbl"></table></div></div>
   <div class="section"><div class="hd"><div><h3 style="font-size:16px">The best-balanced exact plan</h3><p>Among the district-level plans with the fewest two-district seats, the one whose largest Lok Sabha seat is closest to the average (district-average Assembly seats). Click a row to light up its districts on the map. Which Assembly seats go where is decided by the simulated maps.</p></div></div>
     <div class="card tw"><table class="rt" id="besttbl"></table></div></div>
@@ -231,6 +231,7 @@ function setResTag(x){if(x.sc==null&&x.st==null)return"";const sc=x.sc||0,st=x.s
 const codesOf=s=>s.codes.split(";").filter(Boolean).map(x=>({c:x.replace("*",""),part:x.endsWith("*")}));
 const mname=c=>(M[c]||{}).n||c;
 const PCSIZE=D.nac%D.npc===0?D.nac/D.npc:Math.min(...(U.acper||[7]));
+document.querySelectorAll(".npc").forEach(e=>e.textContent=D.npc);
 const sizeTxt=D.nac%D.npc===0?`${PCSIZE}`:`${Math.min(...U.acper)} or ${Math.max(...U.acper)}`;
 const shownOpt=a=>{const s=A[a];return s.sets.find(x=>x.codes===s.set)};
 const resTag=r=>`<span class="tag ${r}">${r==="GEN"?"General":r}</span>`;
@@ -347,7 +348,7 @@ function deep(hex){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,b=
 /* ---------- header */
 function head(){if(S.view==="st"){stateHead();return}const d=DI[S.dist];const pcs=new Set(d.acs.map(a=>A[a].pc));
   const wholeTop=(d.cw||[]).slice().sort((a,b)=>b[1]-a[1])[0];
-  $("eyebrow").textContent=`Seat options & Lok Sabha · ${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
+  $("eyebrow").textContent=`Seat options & Lok Sabha · ${U.tag?U.tag+" · ":""}${D.dists.length} districts · ${fmt(D.nmaps)} simulated maps per district`;
   $("title").textContent=`${d.n}: ${d.seats} Assembly seats — `+(d.seats<PCSIZE?`${d.seats} of the ${PCSIZE} a Lok Sabha seat needs`:`room for at most ${Math.floor(d.seats/PCSIZE)} whole Lok Sabha seat${Math.floor(d.seats/PCSIZE)===1?"":"s"}${d.seats%PCSIZE?` plus ${d.seats%PCSIZE} Assembly seat${d.seats%PCSIZE===1?"":"s"}`:""}`);
   const kk=Math.floor(d.seats/PCSIZE),whole=Math.floor(d.wac),frac=d.wac-whole;
   const why=d.seats>whole?`the leftover ${frac.toFixed(2)} ranked high enough statewide to win one more seat`:(d.seats===whole&&frac>=.5?`the leftover ${frac.toFixed(2)} was not high enough statewide to win one more (seats are shared by largest remainder, not by rounding)`:`the leftover ${frac.toFixed(2)} is too small for another seat`);

@@ -71,3 +71,47 @@ def test_urban_mix_counts_add_up_and_track_reservation():
     assert st.loc["Rural", "seats_shown"] == 1 and st.loc["Rural", "sc_mean"] == .5
     assert st.loc["Rural", "urban_share"] == pytest.approx(.6)   # 240 urban of 400 people, any map
     assert set(m.scope) == {"state", "LGD-1"}
+
+
+# F21 town integrity and city seats -------------------------------------------------------------
+def test_node_town_wards_and_town_blocks():
+    from delimitation.urban import node_town
+    nodes = pd.DataFrame({"node_id": ["W1", "W2", "T", "V", "M"], "total_population": [50, 50, 80, 40, 100]})
+    units = pd.DataFrame({"unit_id": ["c", "t", "v", "m1", "m2"], "unit_type": ["Town", "Town", "Village", "Town", "Village"],
+                          "census_code": ["900", "901", "1", "902", "2"], "total_population": [100, 80, 40, 40, 60]})
+    unit_node = pd.DataFrame({"unit_id": ["c", "t", "v", "m1", "m2"], "node_id": [None, "T", "V", "M", "M"],
+                              "method": ["SPLIT_TO_WARDS", "CODE", "CODE", "CODE", "CODE"]})
+    ward_node = pd.DataFrame({"ward_id": ["w1", "w2"], "parent_unit_id": ["c", "c"], "node_id": ["W1", "W2"]})
+    t = node_town(nodes, unit_node, units, ward_node, 0.5)
+    assert t["W1"] == t["W2"] == "900" and t["T"] == "901" and t["V"] is None
+    assert t["M"] is None                       # town holds 40% of the block, under town_node_share 0.5
+
+
+def test_city_metrics_count_pieces_and_city_seats():
+    from delimitation.urban import map_city_metrics, summarise_city
+    # one city of 4 wards (400 people) in a district of quota 200: two maps
+    assign = pd.DataFrame({"map_no": [0] * 6 + [1] * 6, "district_code": "D",
+                           "node_id": ["w1", "w2", "w3", "w4", "v1", "v2"] * 2,
+                           "seat": [1, 1, 2, 2, 3, 3] + [1, 2, 2, 3, 1, 3]})
+    pop = pd.Series({"w1": 100, "w2": 100, "w3": 100, "w4": 100, "v1": 100, "v2": 100}, dtype=float)
+    town = pd.Series({"w1": "C", "w2": "C", "w3": "C", "w4": "C", "v1": None, "v2": None}, dtype=object)
+    state, city = map_city_metrics(assign, pop, town, {"C"}, {"D": 200.0}, 0.1, 0.9)
+    s = state.set_index("map_no")
+    assert s.loc[0, "city_seats"] == 2 and s.loc[0, "excess_pieces"] == 0 and s.loc[0, "mixed_city_seats"] == 0
+    assert s.loc[1, "city_seats"] == 1 and s.loc[1, "excess_pieces"] == 1 and s.loc[1, "mixed_city_seats"] == 2
+    assert (state["city_seats_possible"] == 2).all()
+    st, per = summarise_city(state, city, {"C": "Citytown"})
+    assert per.loc[0, "name"] == "Citytown" and per.loc[0, "min_pieces"] == 2 and per.loc[0, "pieces"] == 2.5
+    assert per.loc[0, "split_beyond_min"] == 0.5 and set(st["metric"]) >= {"city_seats", "excess_pieces"}
+
+
+def test_city_seats_possible_by_smallest_seat_only_when_asked():
+    from delimitation.urban import map_city_metrics
+    # a city of 390 people (1.95 average seats of 200): 2 seats of 195 are legal (+/-10%)
+    assign = pd.DataFrame({"map_no": 0, "district_code": "D", "node_id": ["a", "b", "c"], "seat": [1, 2, 2]})
+    pop = pd.Series({"a": 195.0, "b": 100.0, "c": 95.0})
+    town = pd.Series({"a": "C", "b": "C", "c": "C"}, dtype=object)
+    s_avg, _ = map_city_metrics(assign, pop, town, {"C"}, {"D": 200.0}, 0.1, 0.9)
+    s_new, _ = map_city_metrics(assign, pop, town, {"C"}, {"D": 200.0}, 0.1, 0.9, possible_by="smallest_seat")
+    assert int(s_avg["city_seats_possible"].iat[0]) == 1 and int(s_new["city_seats_possible"].iat[0]) == 2
+    assert int(s_new["city_seats"].iat[0]) == 2 <= int(s_new["city_seats_possible"].iat[0])
