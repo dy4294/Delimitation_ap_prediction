@@ -65,7 +65,7 @@ def scenario_basis(cfg, scenario: str) -> str:
 
 
 SCENARIO_LABELS = {"base": "base: ±10% of the state average seat", "alt_dtol": "alt_dtol: ±10% of each district's average seat",
-                   "alt_263": "alt_263: 263 Assembly seats (s.10 alone; not a multiple of 38)", "alt_13d": "alt_13d: old 13 districts",
+                   "alt_263": "alt_263: 263 Assembly seats (s.10 alone; not a multiple of 38)", "alt_13d": "alt_13d: the 13 districts before 2022 (base rules)",
                    "alt_37": "alt_37: 37 Lok Sabha / 259 Assembly seats (rounded down)",
                    "alt_urban": "alt_urban: base + towns kept whole",
                    "alt_urban_now": "alt_urban_now: towns kept whole, today's towns, corrected map data"}

@@ -24,7 +24,7 @@ import streamlit as st
 
 import theme  # noqa: E402
 from common import (config, data_or_stop, indian, label_odds, page_header, pct_table, remember_district,  # noqa: E402
-                    scenario_sidebar, shared_district)
+                    scenario_conf, scenario_sidebar, shared_district)
 from delimitation.dashboard import (FREQ_WORDS, class_colour, class_labels, class_of, class_style,  # noqa: E402
                                     count_colour_pal, freq_class, party_label, reserved_odds, seat_colour_graph,
                                     RES_SCALE, res_shade,
@@ -40,6 +40,7 @@ RES_TONE = {"SC": "info", "ST": "success", "GEN": "light"}
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
+D = D.for_geo(scenario_conf(cfg, scenario).get("geo"))   # a scenario on another geography version (alt_13d: old districts)
 dash = cfg.raw.get("dashboard", {})
 BREAKS = dash.get("share_breaks", [0.30, 0.40, 0.45, 0.50, 0.55, 0.60])
 PAL = dash.get("share_palette", ["#ffffcc", "#d9f0a3", "#addd8e", "#78c679", "#41b6c4", "#2c7fb8", "#253494"])

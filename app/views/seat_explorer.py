@@ -21,7 +21,7 @@ import streamlit as st
 
 
 import theme  # noqa: E402
-from common import config, data_or_stop, html_frame, page_header, scenario_basis, scenario_sidebar  # noqa: E402
+from common import config, data_or_stop, html_frame, page_header, scenario_basis, scenario_conf, scenario_sidebar  # noqa: E402
 from delimitation.dashboard import (party_label, pc_place_names, reserved_odds, seat_colour_graph,  # noqa: E402
                                     seat_labels, seat_place_names, RES_SCALE)
 
@@ -29,6 +29,7 @@ theme.inject()
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
+D = D.for_geo(scenario_conf(cfg, scenario).get("geo"))   # a scenario on another geography version (alt_13d: old districts)
 dash = cfg.raw.get("dashboard", {})
 SHORT = dash.get("short_names", {})
 PLAB = dash.get("party_labels", {})

@@ -168,7 +168,7 @@ model:
   # Allocation (F1-F4) runs for every scenario; ensemble + Monte Carlo only for these:
   mvp_ensemble_scenarios:
     - {id: base,     census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28}
-    - {id: alt_13d,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 13}
+    - {id: alt_13d,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 13, geo: geo13}   # base rules (same SOP) on the 13 districts before 2022; corrected map data (geo2) with 2011 districts: `delim --old-districts --geo geo13`
     - {id: alt_263,  census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, ac_total_rule: as_is}
     - {id: alt_dtol, census_base: 2011, rounding: half_up, tolerance: 0.10, district_map: 28, tolerance_basis: district}
     - {id: alt_37,   census_base: 2011, rounding: floor,   tolerance: 0.10, district_map: 28}   # 37 Lok Sabha / 259 Assembly (7 x 37)

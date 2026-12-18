@@ -63,6 +63,7 @@ src/delimitation/
   urban.py                F20–F21 urban / rural mix of the seats (Census 2011 towns), towns kept whole and city seats, ranges across maps
   urban_now.py            F22    urban / rural by today's urban local bodies (LGD), scenario alt_urban_now only
   geoversion.py                  corrected geography versions (data/silver/<version>/, config boundary_corrections), e.g. geo2
+  old_districts.py               the 13 districts before 2022 as geography version geo13 (scenario alt_13d)
   combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
@@ -100,6 +101,7 @@ delim --stage urban --scenario base                    # F20 urban / rural mix o
 delim --stage combos --scenario base                   # seat combinations per mandal, their estimated votes + present constituencies (needs mandals; seconds)
 delim --ingest-boundaries --geo geo2                   # corrected map data -> data/silver/geo2/ (originals untouched); then --map-shapes --geo geo2,
 delim --urban-now --geo geo2                           #   F22 today's urban bodies, and --ingest-results --geo geo2 (city votes by ward share)
+delim --old-districts --geo geo13                      # geo2 regrouped into the 13 pre-2022 districts -> data/silver/geo13/ (scenario alt_13d)
 delim --stage ensemble --scenario base --quick         # short ensemble to try everything in minutes (labelled QUICK)
 delim --ingest-plan path/to/mapdata.json --plan-name "Name"   # a reference plan drawn elsewhere -> bronze + silver (F16)
 delim --stage benchmark --scenario base                # compare every ingested plan with the latest run (Benchmark page)
@@ -122,7 +124,7 @@ Adding a new stage: write `stage_<name>(cfg, scenario, run, df)` in `pipeline.py
 - Seat size limit: ±10% of the **state** average seat in `base`; the 2008 Guidelines word it as ±10% of the **district** average, kept as scenario `alt_dtol` (rule `tolerance_basis`). The Act sets no number: the ±10%, seats inside districts, whole villages and mandal integrity are 2008 Guideline practice under the identically worded s.9(1)(a).
 - Census base: the latest census figures published as on the date of commencement (s.2(e)). 2011 unless commencement is notified after Census 2027 figures are published; the timing is the Central Government's choice.
 - Orders apply only from the first general election after the existing Assembly / Lok Sabha is dissolved (s.11(4)–(5)); by-elections use the old map. Published orders cannot be questioned in any court (s.11(2)).
-- AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025).
+- AP has 28 districts (Polavaram and Markapuram notified 30 Dec 2025, effective 31 Dec 2025). Scenario `alt_13d` keeps base rules but shares seats among the 13 districts before April 2022 (data version geo13), as a sensitivity case.
 - Section 26 of the AP Reorganisation Act 2014 (175 → 225) is subject to Art 170(3): Supreme Court, K. Purushottam Reddy v. UoI, 2025 INSC 894 (25 Jul 2025). The Act does not mention it; the model treats the +50% / multiple-of-38 rule as governing.
 - The Delimitation Act 2026 repeals the Delimitation Act 2002 (s.14). Its s.9(1)(a)–(d) keep the 2002 criteria; s.9(1)(e) adds women's seats and their rotation.
 

@@ -19,7 +19,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:     # the tab modules l
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import theme  # noqa: E402
-from common import config, data_or_stop, inr, page_header, remember_district, scenario_sidebar, shared_district  # noqa: E402
+from common import config, data_or_stop, inr, page_header, remember_district, scenario_conf, scenario_sidebar, shared_district  # noqa: E402
 from delimitation.allocation import round_half_up  # noqa: E402
 
 import _district_probs  # noqa: E402
@@ -30,6 +30,7 @@ theme.inject()
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
+D = D.for_geo(scenario_conf(cfg, scenario).get("geo"))   # a scenario on another geography version (alt_13d: old districts)
 SHORT = cfg.raw.get("dashboard", {}).get("short_names", {})
 page_header(D, scenario, cfg, "Districts", compact=True)
 

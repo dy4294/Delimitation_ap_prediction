@@ -355,6 +355,25 @@ Limits: LGD keeps no list of which 2011 villages each body absorbed; Unmapped / 
 the listed overrides. Census towns that are gram panchayats today count rural (about 10 lakh people). The results
 for alt_urban_now are a quick run (50 maps per district), as for the other scenarios.
 
+## The 13 districts before 2022 (alt_13d, 2026-12-18) in plain words
+
+Scenario **alt_13d** uses the same rules (same SOP) as base: 266 Assembly and 38 Lok Sabha seats, seats shared
+among districts by F3 (largest remainder), ±10% of the state average seat, whole villages, seats inside a district. The
+one difference: the districts are the **13 districts AP had before April 2022** (Srikakulam ... Chittoor), not
+today's 28. It answers "what would the seats look like if the Commission drew them inside the old districts?".
+
+How the 13 districts are built (`old_districts.py`, `delim --old-districts --geo geo13`): every 2011 mandal goes back
+to its Census 2011 district (the old district), with the seven mandals moved from Khammam in 2014 placed in East or
+West Godavari (config `khammam_transfer_old_districts`). The corrected map data (geo2) is copied into
+`data/silver/geo13/` with only the district columns changed; the raw files and geo2 are not edited. Checks: each old
+district's people equal its Census 2011 total after the Khammam transfer, no mandal sits in two districts, every
+district is one connected piece, and the state stays 4,95,77,103.
+
+Seats by old district (F3, checked independently): Srikakulam 15, Vizianagaram 13, Visakhapatnam 23, East Godavari 28, West Godavari 21,
+Krishna 24, Guntur 26, Prakasam 18, Nellore 16, Y.S.R. 16, Kurnool 22, Anantapur 22, Chittoor 22 (266). Bigger
+districts leave more freedom inside each one, so district rounding moves fewer people across seats than with 28
+districts. First run (2026-12-18, quick): the largest district gap from its exact share is 3.3% (base, 28 districts: 8.0%), and 500 of 671 mandals are whole on every map (base: 452). SC 45 and ST 15 seats, as in base. Limits: urban/rural uses the Census 2011 towns (as base); a quick run (50 maps per district).
+
 ## Seat combinations (2026-12-13) in plain words
 
 A **combination** is the set of mandals that makes up one Assembly seat on a simulated map, written like

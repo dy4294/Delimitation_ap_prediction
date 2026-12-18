@@ -7,13 +7,14 @@ from __future__ import annotations
 import streamlit as st
 
 import theme
-from common import config, data_or_stop, inr, page_header, scenario_basis, scenario_sidebar
+from common import config, data_or_stop, inr, page_header, scenario_basis, scenario_conf, scenario_sidebar
 from delimitation.dashboard import rule_status_table
 
 theme.inject()
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
+D = D.for_geo(scenario_conf(cfg, scenario).get("geo"))   # a scenario on another geography version (alt_13d: old districts)
 page_header(D, scenario, cfg, "Rules & runs",
             "What has been run for this scenario, and every legal or modelling rule with its status.")
 
@@ -26,7 +27,8 @@ with st.container(border=True, key="card_scen"):
                 else "state average seat"),
              "Towns and map data": ("towns kept whole · today's urban bodies · corrected map data (only on "
                                     "Districts (today's towns))" if s.get("urban_basis") == "ulb" else
-                                    "towns kept whole" if float(s.get("town_surcharge", 0) or 0) > 0 else "—"),
+                                    "towns kept whole" if float(s.get("town_surcharge", 0) or 0) > 0 else
+                                    "the 13 districts before 2022 · corrected map data" if s.get("geo") == "geo13" else "—"),
              "Run": "yes" if s["id"] in D.scenarios() else "not yet"}
             for s in cfg.model.get("mvp_ensemble_scenarios", [])]
     st.dataframe(rows, hide_index=True, width="stretch")
@@ -35,7 +37,8 @@ with st.container(border=True, key="card_scen"):
                "rounds 37.5 Lok Sabha seats down to 37, giving 259 = 7 × 37 Assembly seats. alt_urban uses the base "
                "rules and keeps towns whole where population allows (town_surcharge). alt_urban_now is alt_urban on "
                "corrected map data, with urban and rural by today's municipalities (shown only on Districts "
-               "(today's towns)). Pick a scenario at the top right of any page.")
+               "(today's towns)). alt_13d uses the base rules on the 13 districts AP had before 2022 (corrected map "
+               "data, 2014 Khammam mandals in East / West Godavari). Pick a scenario at the top right of any page.")
 
 with st.container(border=True, key="card_runs"):
     st.markdown("**What has been run**")

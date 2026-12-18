@@ -35,13 +35,14 @@ def get_scenario(cfg: Config, scenario_id: str) -> dict:
     raise ValueError(f"Unknown scenario '{scenario_id}'. Known: {known}")
 
 
-def load_district_population(data_dir: Path, sample: bool) -> tuple[pd.DataFrame, Path, str]:
-    """Returns (dataframe, source path, data_kind)."""
+def load_district_population(data_dir: Path, sample: bool, scenario: dict | None = None) -> tuple[pd.DataFrame, Path, str]:
+    """Returns (dataframe, source path, data_kind). A scenario with a geography version (`geo:`) reads that
+    version's copy when it has one (alt_13d: the 13 old districts under their geo13 codes)."""
     if sample:
         path, kind = SAMPLE_FILE, "SAMPLE"
         df = pd.read_csv(path)
     else:
-        path, kind = data_dir / "silver" / REAL_FILE_NAME, "REAL"
+        path, kind = silver_dir(data_dir, scenario) / REAL_FILE_NAME, "REAL"
         if not path.exists():
             raise FileNotFoundError(f"{path} not found. Run task T1.3 first, or use --sample.")
         df = pd.read_parquet(path)
@@ -134,8 +135,9 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     """Shared by seed_maps / ensemble: graph, seats per district, quota, tolerance (28-district map only)."""
     import networkx as nx
 
-    if scenario["district_map"] != 28:
-        raise NotImplementedError("Maps need the 28-district graph; the 13-district graph is not built yet")
+    if scenario["district_map"] != 28 and not scenario.get("geo"):
+        raise NotImplementedError("Maps for another district map need a geography version with those districts "
+                                  "(alt_13d: `delim --old-districts --geo geo13`)")
     silver = silver_dir(run.data_dir, scenario)
     paths = [silver / "graph_nodes.parquet", silver / "graph_edges.parquet"]
     if not all(p.exists() for p in paths):
@@ -144,7 +146,7 @@ def district_graphs(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
         run.add_input(p)
     nodes, edges = pd.read_parquet(paths[0]), pd.read_parquet(paths[1])
     seats_ac, _ = seat_totals(cfg, scenario)
-    d = df[(df["district_map"] == 28) & (df["census_base"] == scenario["census_base"])]
+    d = df[(df["district_map"] == scenario["district_map"]) & (df["census_base"] == scenario["census_base"])]
     pops = dict(zip(d["district_code"], d["population"]))
     seats = allocate_seats(pops, seats_ac, cfg.rule("min_seats_per_district"))
     graph_pop = nodes.groupby("district_code")["total_population"].sum()
@@ -949,7 +951,7 @@ def run_stage(stage: str, scenario_id: str, sample: bool = False,
     if quick:
         cfg.model.setdefault("ensemble", {}).update(cfg.model.get("ensemble", {}).get("quick", {}))
         scenario = {**scenario, "quick": True}
-    df, src, kind = load_district_population(data_dir, sample)
+    df, src, kind = load_district_population(data_dir, sample, None if sample else scenario)
 
     run = Run(data_dir=data_dir, run_id=new_run_id(cfg.version, stage, scenario_id), stage=stage,
               scenario=scenario_id, config_version=cfg.version, config_path=Path(config_path),
@@ -1006,6 +1008,9 @@ def main(argv: list[str] | None = None) -> int:
                          "mandal for 2014/2019 Assembly + Lok Sabha and 2024 Lok Sabha")
     ap.add_argument("--mandal-votes", action="store_true",
                     help="2014/2019/2024 booth votes -> 2011 mandals (silver mandal_votes); needs --booth-places")
+    ap.add_argument("--old-districts", metavar="FROM", nargs="?", const="geo2",
+                    help="the 13 districts before 2022 as geography version --geo (default geo13), from version FROM "
+                         "(default geo2, the corrected map data) - for scenario alt_13d")
     ap.add_argument("--urban-now", action="store_true",
                     help="F22: every 2011 village / town -> today's urban local body (LGD) or rural (silver "
                          "urban_now_unit; with --geo for that geography version)")
@@ -1064,6 +1069,15 @@ def main(argv: list[str] | None = None) -> int:
                   f"acceptance {r['acceptance']:.2f}")
         print(f"Full run ({e.get('chains', 4)} chains x {e.get('steps', 10000)} steps): ~{full / 3600:.2f} h "
               f"on one core; divide by the number of worker processes")
+        return 0
+    if a.old_districts is not None:
+        from .old_districts import build_old_districts
+        cfg = load_config(a.config)
+        c = build_old_districts(a.data_dir, cfg.rule("khammam_transfer_old_districts"), src=a.old_districts or None,
+                                out=a.geo or "geo13")
+        print(f"Old districts: {c['districts']} districts, population {c['population']:,} (from {c['source_version']})")
+        if not a.no_refresh:
+            refresh_duckdb(a.data_dir)
         return 0
     if a.urban_now:
         from .urban_now import build_urban_now

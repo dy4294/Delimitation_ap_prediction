@@ -65,7 +65,8 @@ chk("graph edges point to real blocks", edges[ec[0]].isin(nodes.node_id).all() a
 # 2 allocation
 al = rd("allocation", "allocation"); al = al[al.scenario_id == SCEN] if "scenario_id" in al else al
 chk(f"allocation: {n_ac} Assembly seats", int(al.seats_ac.sum()) == n_ac, str(int(al.seats_ac.sum())))
-chk("allocation: 28 districts", len(al) == 28)
+_nd = int(scen.get("district_map", 28))
+chk(f"allocation: {_nd} districts", len(al) == _nd)
 chk("allocation: population = graph", int(al.population.sum()) == TOT, f"{int(al.population.sum()):,} vs {TOT:,}")
 q = TOT / n_ac
 chk("allocation: deviation = pop/(seats*quota)-1", np.allclose(al.district_deviation, al.population / (al.seats_ac * q) - 1, atol=1e-6))

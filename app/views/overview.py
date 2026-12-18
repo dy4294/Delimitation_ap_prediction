@@ -9,13 +9,14 @@ import pandas as pd
 import streamlit as st
 
 import theme  # noqa: E402
-from common import BADGE, config, data_or_stop, fmt, indian, inr, page_header, scenario_sidebar  # noqa: E402
+from common import BADGE, config, data_or_stop, fmt, indian, inr, page_header, scenario_conf, scenario_sidebar  # noqa: E402
 from delimitation.allocation import round_half_up  # noqa: E402
 
 theme.inject()
 cfg = config()
 D = data_or_stop()
 scenario = scenario_sidebar(D, cfg)
+D = D.for_geo(scenario_conf(cfg, scenario).get("geo"))   # a scenario on another geography version (alt_13d: old districts)
 latest = D.latest(scenario)
 src = latest.get("allocation")
 page_header(D, scenario, cfg, "Andhra Pradesh after delimitation",
