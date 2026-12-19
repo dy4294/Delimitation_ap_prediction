@@ -329,7 +329,7 @@ function voteTable(c){const sh=(VO.shares||{})[c],ys=VO.years||[];if(!sh||!ys.le
 const voteTxt=c=>{const r=(VK[S.party]||{})[c],nm=(VO.names||{})[S.party]||S.party;return r==null?`${esc(nm)}: too few usable results here`:`${esc(nm)}: majority (over half the valid votes) in <b>${r[1]} of ${r[2]}</b> Assembly elections with usable results`};
 const splits=set=>!!set&&set.seats.some(x=>x.codes.includes("*"));
 const villageView=()=>!!S.focus||S.lev==="v"||(S.lev==="auto"&&splits(curSet())&&Object.keys(V).length>0);
-const L="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const L=(A=>[...A,...[...A].map(x=>"A"+x)])("ABCDEFGHIJKLMNOPQRSTUVWXYZ");   // seat letters: A–Z, then AA–AZ (an old district can have more than 26 seats)
 const codesOf=t=>t.split(";").filter(Boolean).map(x=>({c:x.replace("*",""),part:x.endsWith("*")}));
 const dcodes=()=>Object.keys(M).sort((a,b)=>M[a].no-M[b].no);
 function bbox(list,store){let b=[1e9,1e9,-1e9,-1e9];for(const c of list){const m=store[c];if(m&&m.bb)b=[Math.min(b[0],m.bb[0]),Math.min(b[1],m.bb[1]),Math.max(b[2],m.bb[2]),Math.max(b[3],m.bb[3])]}return b[0]>1e8?[0,0,D.W,D.H]:b}
@@ -384,6 +384,11 @@ let PW=null;function pastWins(codes){if(!PW){PW={};const N=VO.count||{};
         if(a>b)e.won.add(y)})}
     for(const k of Object.keys(PW))PW[k]=PW[k].any?[...PW[k].won]:null}
   return PW[ckey(codes)]||null}
+/* Seat (new): a mandal's dot = in how many of the elections YSRCP got more votes than TDP (than TDP + JSP + BJP in the years
+   they fought together) in that whole mandal; same colours as the seats */
+function mandalWins(c){const N=(VO.count||{})[c];if(!N||!N.YSRCP)return null;let any=false;const won=[];
+  (VO.years||[]).forEach((y,j)=>{const v=p=>(N[p]||[])[j];if(v("YSRCP")==null)return;any=true;const opp=(VO.ally||[]).includes(y)?["TDP","JSP","BJP"]:["TDP"];
+    if(v("YSRCP")>opp.reduce((a,p)=>a+(v(p)||0),0))won.push(y)});return any?won:null}
 const PAST=()=>S.col==="seat2"&&!S.cmp&&AFTER&&(VO.years||[]).length===3;
 const pastCol=(set,i)=>{const t=ordered(set)[i];if(t&&t.yw)return PASTC[t.yw.filter(v=>v>=.5).length];const w=pastWins(t.codes);return w?PASTC[w.length]:PNONE};   // stage set_votes (every vote) first
 /* a split mandal drawn whole: stripes when its seats have different colours (w = stripe width in map units) */
@@ -485,7 +490,8 @@ function labels(){gT.innerHTML="";const k=VB[2]/Math.max(svg.clientWidth,1),z=D.
       const miss=townSeats(set,id).map(x=>x[0]).filter(i=>i!=null&&!has.has(String(i)));
       for(const i of miss){for(const [a,b] of ring)if(put(T.cx+a*k,T.cy+b*k,L[i],"slab",20,4)){gT.lastChild.dataset.seat=i;has.add(String(i));break}}}}
   if(AFTER)for(const c of dcodes()){const m=M[c];if(m.cx==null)continue;const d=document.createElementNS(NS,"circle");
-    d.setAttribute("cx",m.cx);d.setAttribute("cy",m.cy);d.setAttribute("r",4*k);d.setAttribute("class","mdot");if(S.focus&&S.focus!==c)d.style.opacity=".3";gT.appendChild(d)}
+    d.setAttribute("cx",m.cx);d.setAttribute("cy",m.cy);d.setAttribute("r",4*k);d.setAttribute("class","mdot");
+    if(PAST()){const w=mandalWins(c);d.style.fill=w?PASTC[w.length]:PNONE;d.style.stroke="#0a1a40";d.style.strokeWidth="1.6px";d.setAttribute("r",5.5*k)}if(S.focus&&S.focus!==c)d.style.opacity=".3";gT.appendChild(d)}
   const VL=S.col==="votes"&&S.party&&(VO.years||[]).length;
   // a name goes just below its dot; if taken, above or beside it; if nothing is free, the mandal's number (full name on zoom)
   const px=m=>[(m.cx-VB[0])/VB[2]*cw,(m.cy-VB[1])/VB[3]*ch],all=dcodes().filter(c=>M[c].cx!=null),dots=AFTER?all.map(c=>[...px(M[c]),c]):[];
@@ -526,7 +532,7 @@ function legend(){const set=curSet();
   if(none){$("legend").innerHTML=none;return}
   if(set&&PAST()){const os=ordered(set),by={};os.forEach((s,i)=>{const w=pastWins(s.codes),k=w?w.length:-1;(by[k]=by[k]||[]).push(i)});
     $("legend").innerHTML=`<span><b>Elections YSRCP won in each seat:</b></span>`+[3,2,1,0,-1].filter(k=>k>=0||by[k]).map(k=>`<span><i style="background:${k<0?PNONE:PASTC[k]}"></i><b>${k<0?"No results":PASTW[k]}</b>${by[k]?` (${by[k].map(i=>`<span data-seat="${i}">${L[i]}</span>`).join(", ")})`:""}</span>`).join("")
-      +`<span class="muted">Estimated from the votes of the mandals in each seat, 2014, 2019 and 2024: YSRCP against TDP, or against TDP + JSP + BJP in the years they contested together (${(VO.ally||[]).join(", ")}). ${YS.length?"Every vote counts, a split mandal's shared by its adults in each seat; a seat counts as won in a year when YSRCP wins it on at least half of the set's maps.":"The same group of mandals has the same colour in every set; if a seat with a split mandal is so close that the lead changes between sets, it counts as a YSRCP win."} Thick lines = seat borders.</span>${som_split(set)}${noOutline()}`;return}
+      +`<span class="muted">Estimated from the votes of the mandals in each seat, 2014, 2019 and 2024: YSRCP against TDP, or against TDP + JSP + BJP in the years they contested together (${(VO.ally||[]).join(", ")}). ${YS.length?"Every vote counts, a split mandal's shared by its adults in each seat; a seat counts as won in a year when YSRCP wins it on at least half of the set's maps.":"The same group of mandals has the same colour in every set; if a seat with a split mandal is so close that the lead changes between sets, it counts as a YSRCP win."} Thick lines = seat borders. Dots: the same count for each mandal on its own (dot colour), e.g. a blue dot = YSRCP won that mandal in all three.</span>${som_split(set)}${noOutline()}`;return}
   $("legend").innerHTML=set?ordered(set).map((s,i)=>`<span data-seat="${i}"><i style="background:${fillOf(set,i)}"></i>Seat ${L[i]}</span>`).join("")+`<span class="muted">${AFTER?`<span class="lk"><i class="hatchsw"></i>Split mandal (shared by seats)</span><span class="lk"><i class="dotsw"></i>Mandal centre</span><span class="muted"> · </span>`:""}${villageView()?"Villages coloured by their seat on a map with this set (thick lines = mandals)":(AFTER?"Touching seats never share a colour":"Lighter = mandal only partly in that seat")}${S.focus?` · showing ${esc(M[S.focus].n)} mandal`:""}</span>${noOutline()}`:""}
 (function interact(){let drag=null,moved=false;const pts=new Map();
   const toSvg=(x,y)=>{const r=svg.getBoundingClientRect();return[VB[0]+(x-r.left)/r.width*VB[2],VB[1]+(y-r.top)/r.height*VB[3]]};
