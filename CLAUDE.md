@@ -64,6 +64,8 @@ src/delimitation/
   urban_now.py            F22    urban / rural by today's urban local bodies (LGD), scenario alt_urban_now only
   geoversion.py                  corrected geography versions (data/silver/<version>/, config boundary_corrections), e.g. geo2
   old_districts.py               the 13 districts before 2022 as geography version geo13 (scenario alt_13d)
+  urban_sets.py                  TEST: district sets with chosen mandals as urban + rural pieces (rule urban_rural_split_mandals)
+  set_votes.py                   past results (2014/2019/2024) on every district set; the Divisions tab's YSRCP view (stage set_votes)
   combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
@@ -98,7 +100,9 @@ delim --map-shapes                                     # simplified village / ma
 delim --mandal-votes                                   # or from Form-20 files: booth votes -> 2011 mandals (needs --booth-places)
 delim --stage mandals --scenario base                  # mandals per seat + predicted seats (+ past votes on them) (needs reservation)
 delim --stage urban --scenario base                    # F20 urban / rural mix of the seats (needs mandals; minutes)
+delim --stage ur_sets --scenario alt_urban_now         # TEST: urban / rural sets for the mandals in urban_rural_split_mandals (needs mandals; seconds)
 delim --stage combos --scenario base                   # seat combinations per mandal, their estimated votes + present constituencies (needs mandals; seconds)
+delim --stage set_votes --scenario base                # past results on every district set + YSRCP rank (Divisions tab, YSRCP view; needs mandals + reservation; seconds)
 delim --ingest-boundaries --geo geo2                   # corrected map data -> data/silver/geo2/ (originals untouched); then --map-shapes --geo geo2,
 delim --urban-now --geo geo2                           #   F22 today's urban bodies, and --ingest-results --geo geo2 (city votes by ward share)
 delim --old-districts --geo geo13                      # geo2 regrouped into the 13 pre-2022 districts -> data/silver/geo13/ (scenario alt_13d)

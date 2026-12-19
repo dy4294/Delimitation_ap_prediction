@@ -41,6 +41,77 @@ def _f(x, nd=4):
     return None if math.isnan(x) else round(x, nd)
 
 
+def _ur_block(D, scenario: str, path, mname: dict) -> dict | None:
+    """TEST (urban / rural pieces, rule urban_rural_split_mandals): for the split mandals, the outlines of their urban
+    part (dotted on the map) and rural part, and per Assembly seat of the shown map the urban / rural people they give.
+    Urban = Census 2011 towns, or today's urban local bodies where the urban / rural sets were built that way."""
+    if not D.has("district_sets_ur"):
+        return None
+    t = D.table("district_sets_ur", scenario)
+    if not len(t) or "silver.census2011_village_pca" not in D.tables:
+        return None
+    from delimitation.urban_sets import node_urban
+    split = [c for c in str(t["split_mandals"].iloc[0]).split(";") if c]
+    basis = str(t["urban_basis"].iloc[0])
+    ph = ",".join("?" * len(split))
+    lp = "LPAD(CAST(v.mandal_2011_code AS VARCHAR), 5, '0')"
+    now = basis == "today" and "silver.urban_now_unit" in D.tables
+    units = D._q("SELECT v.unit_id, CAST(v.census_code AS VARCHAR) AS cc, v.rural_urban, v.unit_type, "
+                 f"v.total_population, {lp} AS m" + (", u.urban_now" if now else "")
+                 + " FROM silver.census2011_village_pca v" + (" LEFT JOIN silver.urban_now_unit u USING (unit_id)" if now else "")
+                 + f" WHERE {lp} IN ({ph})", tuple(split))
+    if not len(units):
+        return None
+    units["cc"] = units["cc"].str.split(".").str[0]
+    units["urban"] = units["urban_now"].fillna(False).astype(bool) if now else units["rural_urban"].eq("Urban")
+    parts = {m: {"n": mname.get(m, m), "u": int(g.loc[g["urban"], "total_population"].sum()),
+                 "r": int(g.loc[~g["urban"], "total_population"].sum())} for m, g in units.groupby("m")}
+    uv = {f"C{c}" for c in units.loc[units["urban"], "cc"]}          # villages and census towns with their own outline
+    ut = set(units.loc[units["urban"] & units["unit_type"].eq("Town"), "cc"])
+    nseat = {}
+    seat = {}
+    if D.has("predicted_node_seat") and "silver.graph_nodes" in D.tables and "silver.census_unit_node" in D.tables:
+        nodes = D._q(f"SELECT node_id, total_population, mandal_2011_code FROM silver.graph_nodes v WHERE {lp} IN ({ph})",
+                     tuple(split))
+        un = D._q("SELECT unit_id, node_id, method FROM silver.census_unit_node WHERE unit_id IN (SELECT unit_id FROM "
+                  f"silver.census2011_village_pca v WHERE {lp} IN ({ph}))", tuple(split))
+        up = node_urban(nodes, units, un, "urban")
+        ns = D.table("predicted_node_seat", scenario)
+        ns = ns[ns["node_id"].astype(str).isin(set(nodes["node_id"].astype(str)))]
+        nseat = dict(zip(ns["node_id"].astype(str), ns["predicted_seat"].astype(str)))
+        x = ns.assign(node_id=ns["node_id"].astype(str)).merge(nodes.assign(node_id=nodes["node_id"].astype(str)), on="node_id")
+        x["m"] = x["mandal_2011_code"].astype(str).str.split(".").str[0].str.zfill(5)
+        x["u"] = x["node_id"].map(up).fillna(0.0)
+        x["r"] = x["total_population"] - x["u"]
+        for (ac, m), g in x.groupby(["predicted_seat", "m"]):
+            if g["total_population"].sum() > 0:
+                seat.setdefault(str(ac), {})[m] = [int(round(g["u"].sum())), int(round(g["r"].sum()))]
+        nm = nodes.assign(m=nodes["mandal_2011_code"].astype(str).str.split(".").str[0].str.zfill(5),
+                          u=nodes["node_id"].astype(str).map(up).fillna(0.0))
+        for m, g in nm.groupby("m"):            # totals as the maps count them, so the seats add up to them
+            if m in parts:
+                parts[m]["u"] = int(round(g["u"].sum()))
+                parts[m]["r"] = int(round(g["total_population"].sum() - g["u"].sum()))
+    shapes = []                    # [d, mandal, "u" | "r", bb, seat of the block on the shown map (None for a town outline)]
+    vil = D._q(f"SELECT node_id, name, ring, mandal_2011_code FROM silver.map_villages v WHERE {lp} IN ({ph})", tuple(split))
+    for r in vil.itertuples():
+        d, bb = path(json.loads(r.ring))
+        if d:
+            og = "(og)" in str(r.name or "").lower()          # outgrowth outline: no people (the town's ward blocks carry them)
+            urb = str(r.node_id) in uv or og
+            shapes.append([d, str(r.mandal_2011_code).zfill(5), "u" if urb else "r", bb,
+                           None if og else nseat.get(str(r.node_id))])
+    if ut:
+        town = units.loc[units["unit_type"].eq("Town")].set_index("cc")["m"].to_dict()
+        for r in D.silver_rows("map_villages", "district_code IS NULL").itertuples():
+            cc = next((p for p in str(r.node_id).replace("C", "").replace(";", "_").split("_") if p in ut), None)
+            if cc:
+                d, bb = path(json.loads(r.ring))
+                if d:
+                    shapes.append([d, town[cc], "u", bb, None])
+    return {"basis": basis, "split": parts, "shapes": shapes, "seat": seat}
+
+
 @st.cache_data(show_spinner="Preparing district probabilities…", max_entries=4)
 def build(_D, _cfg, scenario: str, token: str) -> dict:  # noqa: C901
     D, cfg = _D, _cfg
@@ -236,7 +307,49 @@ def build(_D, _cfg, scenario: str, token: str) -> dict:  # noqa: C901
                               _f(x.population, 0), _f(x.deviation, 4)] for x in bp_.itertuples()]
     return {"W": W, "H": H, "mandals": mandals, "acb": acb, "pcb": pcb, "db": db, "acs": acs, "pcs": pcs,
             "dists": dists, "dn": dshort, "idealac": int(ideal_ac), "idealpc": int(ideal_pc), "nac": len(seats_),
-            "npc": n_pc, "nmaps": n_maps, "plans": plans}
+            "npc": n_pc, "nmaps": n_maps, "plans": plans, "ur": _ur_block(D, scenario, path, mname),
+            "past": _past_block(D, cfg, scenario)}
+
+
+def _past_block(D, cfg, scenario: str) -> dict:
+    """Assembly elections 2014, 2019 and 2024 won in each seat of the shown map, votes moved onto the seat (F9; table
+    predicted_seat_votes). The same rule as the Divisions tab's past-results colours (team decision, 17 Dec 2026): YSRCP
+    against TDP, counting TDP with its allies (NDA) in the years they fought together (config
+    alliance_contested_together: 2014, 2024), so a seat the alliance gave to JSP or BJP is not read as a YSRCP win.
+    Colours: all three blue, two green, one orange, none red. A seat without votes for one of the years gets none.
+    Display only."""
+    if not D.has("predicted_seat_votes"):
+        return {}
+    v = D.table("predicted_seat_votes", scenario)
+    v = v[(v["election"] == "Assembly") & v["party"].isin(["YSRCP", "TDP", "NDA"])] if "election" in v else v.iloc[0:0]
+    years = [2014, 2019, 2024]
+    if v.empty:
+        return {}
+    ally = {int(y) for y, t in (cfg.raw.get("alliance_contested_together", {}) or {}).items() if t}
+    w = v.pivot_table(index=["ac_id", "year"], columns="party", values="share", aggfunc="first")
+    seat: dict = {"YSRCP": {}, "TDP": {}}
+    for ac in w.index.get_level_values(0).unique():
+        won = {"YSRCP": [], "TDP": []}
+        ok = True
+        for y in years:
+            r = w.loc[(ac, y)] if (ac, y) in w.index else None
+            a = r.get("YSRCP") if r is not None else None
+            b = (r.get("NDA") if y in ally else None) if r is not None else None
+            if b is None or b != b:
+                b = r.get("TDP") if r is not None else None
+            if a is None or b is None or a != a or b != b:
+                ok = False
+                break
+            won["YSRCP" if a > b else "TDP"].append(str(y))
+        if ok:
+            for p_ in won:
+                seat[p_][ac] = [len(won[p_]), ", ".join(won[p_])]
+    dash = cfg.raw.get("dashboard", {})
+    four = list(dash.get("four_colours", ["#8fb3d9", "#9fd0a8", "#f2b47e"]))[:3]
+    together = " and ".join(str(y) for y in years if y in ally)
+    return {"years": years, "parties": ["YSRCP", "TDP"], "seat": seat,
+            "names": {"YSRCP": "YSRCP", "TDP": f"TDP (with its allies in {together})" if together else "TDP"},
+            "col": {3: four[0], 2: four[1], 1: four[2], 0: "#dc6a66"}, "none": "#d0d5dd"}
 
 
 def render(D, cfg, scenario: str, district_name: str) -> None:

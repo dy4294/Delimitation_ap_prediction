@@ -652,7 +652,7 @@ def located_by_year(mv: pd.DataFrame) -> pd.DataFrame:
 
 
 def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_share: float = 0.10,
-                  top: int = 20, cat: pd.DataFrame | None = None) -> pd.DataFrame:
+                  top: int = 20, cat: pd.DataFrame | None = None, with_maps: bool = False) -> pd.DataFrame:
     """Whole-district SETS (F19): on each simulated map a district's mandals are divided among its Assembly seats; the
     same division on several maps is one set. Seats are not named: a set lists its seats as mandal groups.
 
@@ -662,7 +662,9 @@ def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_sha
     of {"codes": "a;b*;c", "pop": mean people, "ac": seat id on example_map}, ordered by first code), maps, p, p_sop,
     n_sets (all sets seen), example_map (the highest-weighted map with this set: its villages show the split mandals).
     With cat (map_no, ac_id, category) each seat also carries "sc" / "st": the guideline-weighted share of the maps
-    with this set on which that seat is reserved SC / ST (reservation is decided per statewide map, so it varies)."""
+    with this set on which that seat is reserved SC / ST (reservation is decided per statewide map, so it varies).
+    with_maps=True adds map_list (JSON list of the set's maps) and map_acs (per map, its seat ids in the set's seat
+    order), for tables built on the sets (urban_sets)."""
     import json
 
     x = am[am["population"] > 0].copy()
@@ -687,7 +689,9 @@ def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_sha
     part = part.sort_values(["district_code", "weight", "map_no"], ascending=[True, False, True])
     g = part.groupby(["district_code", "key"], sort=False).agg(
         maps=("map_no", "nunique"), w=("weight", "sum"), example_map=("map_no", "first"), acs=("acs", "first"),
-        pops=("pops", lambda p: list(np.mean(np.array(list(p)), axis=0))))
+        pops=("pops", lambda p: list(np.mean(np.array(list(p)), axis=0))),
+        map_list=("map_no", lambda m: json.dumps([int(v) for v in m])),
+        map_acs=("acs", lambda a: json.dumps([list(v) for v in a])))
     g = g.reset_index()
     g["p"] = g["maps"] / g["district_code"].map(n_maps)
     g["p_sop"] = (g["w"] / g["district_code"].map(wsum)).fillna(g["p"])
@@ -717,5 +721,5 @@ def district_sets(am: pd.DataFrame, weights: pd.DataFrame | None = None, min_sha
             out.append(d)
         return json.dumps(out)
     g["seats"] = [seat_json(dc, k, ps, ac) for dc, k, ps, ac in zip(g["district_code"], g["key"], g["pops"], g["acs"])]
-    return g[g["option"] <= top][["district_code", "option", "seats", "maps", "p", "p_sop", "n_sets",
-                                  "example_map"]].reset_index(drop=True)
+    cols = ["district_code", "option", "seats", "maps", "p", "p_sop", "n_sets", "example_map"]
+    return g[g["option"] <= top][cols + (["map_list", "map_acs"] if with_maps else [])].reset_index(drop=True)

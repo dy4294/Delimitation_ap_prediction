@@ -374,6 +374,43 @@ Krishna 24, Guntur 26, Prakasam 18, Nellore 16, Y.S.R. 16, Kurnool 22, Anantapur
 districts leave more freedom inside each one, so district rounding moves fewer people across seats than with 28
 districts. First run (2026-12-18, quick): the largest district gap from its exact share is 3.3% (base, 28 districts: 8.0%), and 500 of 671 mandals are whole on every map (base: 452). SC 45 and ST 15 seats, as in base. Limits: urban/rural uses the Census 2011 towns (as base); a quick run (50 maps per district).
 
+## Urban / rural sets (TEST, 2026-12-18) in plain words
+
+Asked for Mangalagiri: the district sets again, with a chosen mandal's **urban part and rural part** named (rule
+`urban_rural_split_mandals`, ASSUMED, test; today `05055` Mangalagiri). Urban follows the scenario: Census 2011 towns
+(base and the other Census-town scenarios), or today's urban local bodies in alt_urban_now (F22). Nothing else
+changes: the same simulated maps, the same guideline weights (`sop_weighting`) and the same 10% rule. Which mandals a
+seat lists is decided exactly as for the mandal sets; where a seat lists the chosen mandal it also says which pieces
+it holds (urban, rural or both; a piece counts with 10% of its own people). So the urban / rural sets are a
+**refinement**: each lies inside one mandal set, and they add up to that mandal set's percentage (checked in tests
+and on the run). Each seat also shows how many of the mandal's urban and rural people it gets, averaged over the
+set's maps (all people, also pieces too small to list).
+
+Example (quick run, Guntur): base 12 mandal sets -> 16 urban / rural sets; alt_urban_now 4 -> 4, because
+Mangalagiri's rural part today (Kuragallu, Krishnayapalem: 5,900 people) always goes with the Thullur seat.
+
+Review (data-science agent, 2026-12-18): the arithmetic reproduces exactly; a first version that listed a small
+piece in a seat where the mandal itself is not listed broke the refinement and was fixed. Caveats shown on the page:
+finer sets rest on fewer maps (10 of 16 base sets on 3 maps or fewer); in this quick run the two simulation chains
+find largely different sets (Guntur Set 1: 86% in one chain, 9% in the other), so all set percentages are rough
+until a full run (at least 4 chains, longer burn-in, a set-level convergence check). Recommended before relying on
+the finer view: a parent set on at least 10 maps, and a run of at least 200 maps per district from at least 4
+converged chains. Code: `urban_sets.py`, stage `ur_sets`, table `district_sets_ur`; Divisions tab toggle
+"Urban / rural sets (test)", urban part dotted on the map (also the town's outgrowths, which have no people of
+their own: the town's ward blocks carry them).
+
+**Extended 2026-12-19 to every mandal where it is possible.** Rule `urban_rural_split_mandals: auto` = every mandal with
+both urban and rural people whose two parts some simulated map places differently (a seat holds 10%+ of one part but
+under 10% of the other; `urban_sets.splittable`). Counts (quick runs): base 75, alt_dtol 60, alt_37 63, alt_urban 82,
+alt_urban_now 84, alt_13d 55 mandals. Mixed mandals whose parts always share the same seats stay whole.
+With many mandals split at once the combined urban / rural sets (district_sets_ur) become almost one set per map, so the
+page follows **one mandal at a time** (`urban_sets.piece_variants`, table district_sets_urv): per mandal set and split
+mandal, the placements of U and R (the seats holding 10%+ of each part, stored with each placement), their weighted
+share of the district's maps (they add up to the set's percentage) and the average U / R people per seat. A seat can
+show a small part of a mandal (under 10% of the mandal) that the set does not list there; the page marks it. U / R
+totals on the page are counted from the map units, the same source as the seat figures. Data review 2026-12-19: shares
+add up (1,426 / 1,309 set-mandal rows), U / R people match the Census totals, Mangalagiri as before.
+
 ## Seat combinations (2026-12-13) in plain words
 
 A **combination** is the set of mandals that makes up one Assembly seat on a simulated map, written like
@@ -401,3 +438,21 @@ The `combos` stage (after `mandals`; no new simulation) writes three tables, kee
 Example: Thullur + Tadepalle + part of Mangalagiri is a seat on 56% of Guntur's maps (51% weighted), in 6 sets,
 about 1,85,000 people; estimated 2024 votes NDA (TDP + JSP + BJP) 62.4%, YSRCP 35.5% (NDA first by 26.9 points);
 no 2019 estimate, because too few 2019 booth results were placed in Thullur. Numbers are from the 50-map quick run.
+
+
+## Past results on every district set, YSRCP view (2026-12-19) in plain words
+
+Stage `set_votes` (`set_votes.py`, table `district_sets_votes`). For every simulated map, each new Assembly seat gets
+the 2014, 2019 and 2024 Assembly votes of its mandals; a split mandal shares its votes by its adults (18+) in each
+seat, so every vote is counted (the older Past results colours left out a split mandal's sliver under 10%). A seat is
+won by the side with more votes: YSRCP against TDP, with JSP and BJP added in the years they fought together
+(config `alliance_contested_together`); an exact tie counts for neither; close = within `vote_quality.close_margin`.
+Per district SET (every set, not only the stored 20): each side's seats per year (mean, min, max over the set's maps),
+close seats, seats YSRCP won in all three, seats it won in 2019 and lost in 2024, per seat the share of the set's maps
+YSRCP wins (seat colours: a year counts as won at half or more), and the set's rank by YSRCP's seats over the three
+years (ties: 2024 seats, then the set's chance). The Divisions tab's **YSRCP view** lists the 20 best sets for YSRCP;
+each card keeps its chance under the rules, flags sets under 5% as rare, and shows the band of sets tied at the top.
+Checks: votes preserved on every map; statewide on the most likely sets 97.6 / 232.7 / 18.0 seats against the real
+results scaled to 266 seats 101.8 / 229.5 / 16.7. Review 2026-12-19: most "best" sets are tie-breaks inside the
+margin of close seats, often rare under the rules; quick runs. Votes are not a criterion in the Act (s.9); this view
+is a reading of past results, not a forecast or a rule.

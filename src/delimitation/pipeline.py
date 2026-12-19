@@ -931,9 +931,109 @@ def stage_combos(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> Non
         run.write_table("combo_votes", C.combo_votes(groups, sv, cols, keep, blocs).assign(scenario_id=sid))
 
 
+def stage_ur_sets(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """TEST (2026-12-18): urban / rural sets (urban_sets.py) for the districts holding a mandal listed in rule
+    urban_rural_split_mandals: the district sets again, with each listed mandal as an urban and a rural piece.
+    Reads the latest mandals run (map_sop_weights, its ensemble assignment), the reservation run (SC / ST per map) and
+    silver graph_nodes, census_unit_node, census2011_village_pca (+ urban_now_unit for urban_basis: ulb).
+    Writes district_sets_ur and district_sets_urv (placements of each split mandal's parts per mandal set). No new
+    simulation. Rule value 'auto': every mixed mandal that some map places differently (urban_sets.splittable)."""
+    from . import urban_sets as UR
+    from .store import latest_successful_run
+
+    rule = cfg.rule("urban_rural_split_mandals") if "urban_rural_split_mandals" in cfg.rules else []
+    auto = isinstance(rule, str) and rule.strip().lower() == "auto"
+    split = [] if auto else [str(c).zfill(5) for c in rule]
+    if not auto and not split:
+        raise ValueError("Rule urban_rural_split_mandals is empty: nothing to split")
+    silver = silver_dir(run.data_dir, scenario)
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    if mrun is None or res is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    gold = run.data_dir / "gold" / "runs"
+    mdir = gold / mrun["run_id"]
+    ens = [_local_run_file(run.data_dir, i["path"]) for i in mrun["inputs"]
+           if i["path"].endswith("ensemble_assignment.parquet")]
+    need = [silver / "graph_nodes.parquet", silver / "census_unit_node.parquet",
+            silver / "census2011_village_pca.parquet", mdir / "map_sop_weights.parquet",
+            gold / res["run_id"] / "ensemble_maps.parquet"]
+    ulb = scenario.get("urban_basis") == "ulb"
+    if ulb:
+        need.append(silver / "urban_now_unit.parquet")
+    missing = [str(p_) for p_ in need if not p_.exists()] + ([] if ens else ["ensemble_assignment (mandals run inputs)"])
+    if missing:
+        raise FileNotFoundError(f"Missing: {missing}")
+    for p_ in need + [ens[0]]:
+        run.add_input(p_)
+    nodes = pd.read_parquet(need[0])
+    units = pd.read_parquet(need[2], columns=["unit_id", "rural_urban", "total_population"])
+    if ulb:
+        un = pd.read_parquet(need[-1], columns=["unit_id", "urban_now"])
+        units = units.merge(un, on="unit_id", how="left")
+        units["urban"] = units["urban_now"].fillna(False).astype(bool)
+    else:
+        units["urban"] = units["rural_urban"].eq("Urban")
+    upop = UR.node_urban(nodes, units, pd.read_parquet(need[1]), "urban")
+    assign = pd.read_parquet(ens[0], columns=["map_no", "district_code", "node_id", "seat"])
+    weights = pd.read_parquet(need[3])
+    cat = pd.read_parquet(need[4])[["map_no", "ac_id", "category"]]
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    if auto:                            # every mixed mandal whose urban and rural parts are placed differently on a map
+        split = UR.splittable(assign, nodes, upop, share)
+    out = UR.urban_rural_sets(assign, nodes, upop, split, weights, share, cat=cat)
+    out["split_mandals"] = ";".join(split)
+    out["urban_basis"] = "today" if ulb else "census2011"
+    run.write_table("district_sets_ur", out.assign(scenario_id=scenario["id"]))
+    var = UR.piece_variants(assign, nodes, upop, split, weights, share)
+    run.write_table("district_sets_urv", var.assign(scenario_id=scenario["id"], urban_basis=out["urban_basis"].iloc[0]
+                                                     if len(out) else ("today" if ulb else "census2011")))
+
+
+def stage_set_votes(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """Past Assembly results (2014, 2019, 2024) on EVERY district set of the latest mandals run (set_votes.py):
+    mandal votes moved onto each map's seats (a split mandal by its adults), a seat won by YSRCP or by TDP with its
+    allies in the years they fought together (config alliance_contested_together); per set the seats each side would
+    have won (mean, min, max over the set's maps), close seats (vote_quality.close_margin), per seat the share of the
+    set's maps YSRCP wins, and the set's rank in its district by YSRCP's seats (the Divisions tab's YSRCP view).
+    Reads the mandals run (its ensemble assignment, map_sop_weights), the reservation run (ensemble_maps), silver
+    graph_nodes and mandal_votes. Writes district_sets_votes. No new simulation; display only."""
+    from . import set_votes as SV
+    from .store import latest_successful_run
+    from .urban_sets import piece_table
+
+    silver = silver_dir(run.data_dir, scenario)
+    mrun = latest_successful_run(run.data_dir, stage="mandals", scenario=scenario["id"])
+    res = latest_successful_run(run.data_dir, stage="reservation", scenario=scenario["id"])
+    if mrun is None or res is None:
+        raise FileNotFoundError(f"Needs successful reservation and mandals runs for '{scenario['id']}'.")
+    gold = run.data_dir / "gold" / "runs"
+    ens = [_local_run_file(run.data_dir, i["path"]) for i in mrun["inputs"]
+           if i["path"].endswith("ensemble_assignment.parquet")]
+    need = [silver / "graph_nodes.parquet", silver / "mandal_votes.parquet",
+            gold / mrun["run_id"] / "map_sop_weights.parquet", gold / res["run_id"] / "ensemble_maps.parquet"]
+    missing = [str(p_) for p_ in need if not p_.exists()] + ([] if ens else ["ensemble_assignment (mandals run inputs)"])
+    if missing:
+        raise FileNotFoundError(f"Missing: {missing}")
+    for p_ in need + [ens[0]]:
+        run.add_input(p_)
+    nodes = pd.read_parquet(need[0])
+    assign = pd.read_parquet(ens[0], columns=["map_no", "district_code", "node_id", "seat"])
+    ally = [int(y) for y, v in (cfg.raw.get("alliance_contested_together", {}) or {}).items() if v]
+    close = float((cfg.raw.get("vote_quality", {}) or {}).get("close_margin", 0.01))
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    win = SV.seat_winners(SV.seat_votes(assign, nodes, pd.read_parquet(need[1])), ally)
+    am = piece_table(assign, nodes, pd.Series(dtype=float), [])
+    cat = pd.read_parquet(need[3])[["map_no", "ac_id", "category"]]
+    out = SV.rank_sets(am, win, pd.read_parquet(need[2]), cat, share, close)
+    out = out.rename(columns={"seats": "n_seats", "seats_json": "seats"})
+    run.write_table("district_sets_votes", out.assign(scenario_id=scenario["id"], side_a="YSRCP",
+                                                      side_b="TDP (+ JSP, BJP in " + ", ".join(map(str, ally)) + ")"))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
           "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
-          "urban": stage_urban, "combos": stage_combos, "benchmark": stage_benchmark}
+          "urban": stage_urban, "combos": stage_combos, "ur_sets": stage_ur_sets, "set_votes": stage_set_votes, "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner

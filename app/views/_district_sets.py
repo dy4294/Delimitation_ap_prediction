@@ -67,6 +67,106 @@ def _towns(D, dc: str, code_int: int, here: set, path, add) -> tuple[dict, dict]
     return towns, wards
 
 
+def _link_variants(sets: list, ur: dict) -> None:
+    """Mandal sets <- urban / rural sets (a refinement: each urban / rural set lies inside one mandal set).
+    Adds to every mandal set "urv": its urban / rural variants (o, p, maps, ur per seat of the mandal set) and to its
+    seats "ur": the urban / rural people of the split mandals, averaged over the variants by weight. Adds to `ur`
+    "sum": share of the maps on which each split mandal's urban / rural part reaches 1, 2, ... seats."""
+    key = lambda seats: "|".join(sorted(str(x["codes"]) for x in seats))          # noqa: E731
+    kids: dict = {}
+    for u in ur["sets"]:
+        kids.setdefault(key(u["seats"]), []).append(u)
+    summ: dict = {}
+    for s_ in sets:
+        vs = []
+        for u in kids.get(key(s_["seats"]), []):
+            free = list(range(len(s_["seats"])))
+            pos = []
+            for us in u["seats"]:                       # parent seat with the same mandal list (first free one)
+                j = next((j for j in free if s_["seats"][j]["codes"] == us["codes"]), None)
+                if j is not None:
+                    free.remove(j)
+                pos.append(j)
+            row = [None] * len(s_["seats"])
+            for j, us in zip(pos, u["seats"]):
+                if j is not None and us.get("ur"):
+                    row[j] = us["ur"]
+            vs.append({"o": u["o"], "p": u["p"], "maps": u["maps"], "ur": row})
+            for m in ur["split"]:
+                nu = sum(1 for x in row if x and x.get(m, [0, 0])[0] > 0)
+                nr = sum(1 for x in row if x and x.get(m, [0, 0])[1] > 0)
+                d = summ.setdefault(m, {"u": {}, "r": {}})
+                d["u"][nu] = d["u"].get(nu, 0) + (u["p"] or 0)
+                d["r"][nr] = d["r"].get(nr, 0) + (u["p"] or 0)
+        vs.sort(key=lambda v: -(v["p"] or 0))
+        if vs:
+            s_["urv"] = vs
+            tot = sum(v["p"] or 0 for v in vs) or 1.0
+            for j, seat in enumerate(s_["seats"]):
+                acc: dict = {}
+                for v in vs:
+                    for m, (u_, r_) in (v["ur"][j] or {}).items():
+                        a = acc.setdefault(m, [0.0, 0.0])
+                        a[0] += (v["p"] or 0) * u_
+                        a[1] += (v["p"] or 0) * r_
+                if acc:
+                    seat["ur"] = {m: [round(a[0] / tot), round(a[1] / tot)] for m, a in acc.items()}
+    ur["sum"] = {m: {k: {str(n): round(w, 4) for n, w in sorted(d[k].items())} for k in ("u", "r")}
+                 for m, d in summ.items()}
+
+
+def _link_pieces(sets: list, ur: dict, urv: pd.DataFrame) -> None:
+    """Mandal sets <- placements of each split mandal's urban (U) and rural (R) parts (table district_sets_urv,
+    urban_sets.piece_variants): one mandal at a time, so they do not multiply. Adds to every mandal set "urv":
+    {mandal: [{p, maps, ur: per seat [u, r] or None}]}, to its seats "ur": {mandal: [u, r]} (weighted average) and
+    to `ur` "sum": {mandal: {u: {seats: share}, r: {...}}}."""
+    by_key = {}
+    for r in urv.itertuples(index=False):
+        if r.key:
+            by_key.setdefault(r.key, {})[str(r.mandal_code)] = (json.loads(r.variants), json.loads(r.seat_ur))
+        elif r.sum and str(r.mandal_code) in ur["split"]:
+            ur.setdefault("sum", {})[str(r.mandal_code)] = json.loads(r.sum)
+    tot: dict = {}                      # U / R totals as the maps count them (map units), so seats add up to them
+    for got in by_key.values():
+        for m, (_, su) in got.items():
+            if m in ur["split"] and m not in tot:
+                tot[m] = [sum(x[0] for x in su if x), sum(x[1] for x in su if x)]
+    for m, (u_, r_) in tot.items():
+        ur["split"][m]["u"], ur["split"][m]["r"] = int(u_), int(r_)
+    for s_ in sets:
+        got = by_key.get("|".join(x["codes"] for x in s_["seats"]))
+        if not got:
+            continue
+        s_["urv"] = {}
+        for m, (vl, su) in got.items():
+            if m not in ur["split"]:
+                continue
+            s_["urv"][m] = vl
+            for seat, x in zip(s_["seats"], su):
+                if x:
+                    seat.setdefault("ur", {})[m] = x
+
+
+def _variants_by_mandal(sets: list, ur: dict) -> None:
+    """Older runs (no district_sets_urv): regroup the combined variants of _link_variants per mandal."""
+    for s_ in sets:
+        vs = s_.get("urv")
+        if not isinstance(vs, list):
+            continue
+        per: dict = {}
+        for m in ur["split"]:
+            acc: dict = {}
+            for v in vs:
+                row = [(x or {}).get(m) for x in v["ur"]]
+                k = (tuple(i for i, x in enumerate(row) if x and x[0] > 0), tuple(i for i, x in enumerate(row) if x and x[1] > 0))
+                a = acc.setdefault(k, {"p": 0.0, "maps": 0, "ur": row})
+                a["p"] += v["p"] or 0
+                a["maps"] += v["maps"]
+            if acc:
+                per[m] = sorted(acc.values(), key=lambda a: -a["p"])
+        s_["urv"] = per
+
+
 @st.cache_data(show_spinner="Preparing the district…", max_entries=8)
 def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: tuple = ()) -> dict:  # noqa: C901
     D, SHORT = _D, dict(short)
@@ -142,8 +242,15 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
     for i, c in enumerate(order, start=1):
         mandals[c]["no"] = i
 
+    ur_ds = D.table("district_sets_ur", scenario) if D.has("district_sets_ur") else pd.DataFrame()
+    ur_ds = ur_ds[ur_ds["district_code"] == dc] if len(ur_ds) else ur_ds
+    sv_ = D.table("district_sets_votes", scenario) if D.has("district_sets_votes") else pd.DataFrame()
+    sv_ = sv_[sv_["district_code"] == dc] if len(sv_) else sv_
+    y_top = sv_.sort_values("rank_a").head(20) if len(sv_) else sv_          # YSRCP view: the 20 best sets for YSRCP
     sets = []
-    maps_needed = sorted({int(x) for x in ds.get("example_map", pd.Series(dtype=int)).dropna()})
+    maps_needed = sorted({int(x) for x in pd.concat([ds.get("example_map", pd.Series(dtype=int)),
+                                                     ur_ds.get("example_map", pd.Series(dtype=int)),
+                                                     y_top.get("example_map", pd.Series(dtype=int))]).dropna()})
     asg = pd.DataFrame()
     if maps_needed and D.has("ensemble_assignment"):
         ph = ",".join("?" * len(maps_needed))
@@ -167,7 +274,13 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
     row = dist_[dist_["district_code"] == dc].iloc[0]
     dideal = float(row.population) / max(int(row.seats), 1)
     limit = dideal if basis == "district" else ideal          # what the +/-tolerance is measured against
-    for r in ds.sort_values("option").itertuples():
+    def make_sets(frame: pd.DataFrame) -> list:
+        out_ = []
+        for r in frame.sort_values("option").itertuples():
+            out_.append(one_set(r))
+        return out_
+
+    def one_set(r) -> dict:
         seats = json.loads(r.seats)
         for s_ in seats:
             s_["dev"] = _f(s_["pop"] / limit - 1)
@@ -198,9 +311,75 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
                 i_, j_ = node_ix.get(na), node_ix.get(nb_)
                 if i_ is not None and j_ is not None and i_ != j_:
                     adj.add((min(i_, j_), max(i_, j_)))
-        sets.append({"o": int(r.option), "seats": seats, "p": _f(r.p_sop), "pr": _f(r.p), "maps": int(r.maps),
-                     "n": int(r.n_sets), "v": vseat, "adj": [list(p) for p in sorted(adj)],
-                     "t": {t_: sorted(([i_, w_] for i_, w_ in x.items()), key=lambda q: -q[1]) for t_, x in tseat.items()}})
+        return {"o": int(r.option), "seats": seats, "p": _f(r.p_sop), "pr": _f(r.p), "maps": int(r.maps),
+                "n": int(r.n_sets), "v": vseat, "adj": [list(p) for p in sorted(adj)],
+                "t": {t_: sorted(([i_, w_] for i_, w_ in x.items()), key=lambda q: -q[1]) for t_, x in tseat.items()}}
+    sets = make_sets(ds)
+    ysets = []
+    if len(sv_):                         # past results per set (stage set_votes): on every set card, and the YSRCP view
+        yv = {int(r.option): r for r in sv_.itertuples(index=False)}
+        best = float(sv_["a_total"].max())
+
+        def yblock(r) -> dict:
+            return {"r": int(r.rank_a), "n": len(sv_), "tie": int(r.tie_band), "tiep": _f(r.tie_band_p_sop),
+                    "best": bool(abs(float(r.a_total) - best) < 1e-6),
+                    "a": [_f(getattr(r, f"a_{y}"), 2) for y in (2014, 2019, 2024)],
+                    "b": [_f(getattr(r, f"b_{y}"), 2) for y in (2014, 2019, 2024)],
+                    "rg": [[int(getattr(r, f"a_{y}_min")), int(getattr(r, f"a_{y}_max"))] for y in (2014, 2019, 2024)],
+                    "close": [_f(getattr(r, f"close_{y}"), 1) for y in (2014, 2019, 2024)],
+                    "safe": _f(r.a_safe, 1), "back": _f(r.a_won_prev_lost_last, 1), "split": int(r.split_mandals)}
+
+        def add_votes(lst: list) -> None:
+            for s_ in lst:
+                r = yv.get(s_["o"])
+                if r is None:
+                    continue
+                s_["y"] = yblock(r)
+                for seat, vs in zip(s_["seats"], json.loads(r.seats)):
+                    if seat["codes"] == vs["codes"]:
+                        seat["yw"] = vs.get("yw")
+        add_votes(sets)
+        ysets = make_sets(y_top)
+        ysets.sort(key=lambda x: yv[x["o"]].rank_a)
+        add_votes(ysets)
+    ur = None
+    if len(ur_ds):                      # TEST: urban / rural sets (urban_sets.py) for the mandals in urban_rural_split_mandals
+        split = [c for c in str(ur_ds["split_mandals"].iloc[0]).split(";") if c in here]
+        basis_ur = str(ur_ds["urban_basis"].iloc[0])
+        uv, ut, parts_ = [], [], {}
+        if split and "silver.census2011_village_pca" in D.tables:
+            ph = ",".join("?" * len(split))
+            join_now = "silver.urban_now_unit" in D.tables and basis_ur == "today"
+            q = ("SELECT CAST(v.census_code AS VARCHAR) AS cc, v.rural_urban, v.unit_type, v.total_population AS pop, "
+                 "LPAD(CAST(v.mandal_2011_code AS VARCHAR), 5, '0') AS m"
+                 + (", u.urban_now" if join_now else "") + " FROM silver.census2011_village_pca v"
+                 + (" LEFT JOIN silver.urban_now_unit u USING (unit_id)" if join_now else "")
+                 + f" WHERE LPAD(CAST(v.mandal_2011_code AS VARCHAR), 5, '0') IN ({ph})")
+            uu = D._q(q, tuple(split))
+            uu["cc"] = uu["cc"].str.split(".").str[0]
+            uu["urb"] = uu["urban_now"].fillna(False).astype(bool) if join_now else uu["rural_urban"].eq("Urban")
+            for x in uu.itertuples():
+                if x.urb:
+                    uv.append(f"C{x.cc}")        # village or census town drawn as its own outline
+                    if x.unit_type == "Town":
+                        ut.append(x.cc)              # statutory town outline
+                pp = parts_.setdefault(x.m, [0, 0])
+                pp[0 if x.urb else 1] += int(x.pop or 0)
+        for vid, v_ in villages.items():         # outgrowth outlines ("(Og)", no people of their own: the town's ward
+            if v_.get("m") in split and "(og)" in str(v_.get("n", "")).lower():   # blocks carry them) are urban parts
+                uv.append(vid)
+        ur = {"sets": make_sets(ur_ds), "basis": basis_ur, "uv": sorted(set(uv) & set(villages)),
+              "ut": sorted(set(ut) & set(towns)),
+              "split": {m: {"n": mname.get(m, m), "u": parts_.get(m, [0, 0])[0], "r": parts_.get(m, [0, 0])[1]}
+                        for m in split}}
+        urv = D.table("district_sets_urv", scenario) if D.has("district_sets_urv") else pd.DataFrame()
+        urv = urv[urv["district_code"] == dc] if len(urv) else urv
+        if len(urv):
+            _link_pieces(sets, ur, urv)
+            _link_pieces(ysets, ur, urv)          # YSRCP view: the same placements where the set is a stored one
+        else:
+            _link_variants(sets, ur)
+            _variants_by_mandal(sets, ur)
     madj = []                                      # mandals that touch (for colouring touching seats differently)
     if "silver.graph_edges" in D.tables and "silver.graph_nodes" in D.tables:
         e_ = D._q("SELECT DISTINCT CAST(na.mandal_2011_code AS VARCHAR) AS a, CAST(nb.mandal_2011_code AS VARCHAR) AS b "
@@ -215,8 +394,9 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
     cmb = combos_for(D, scenario, dc)
-    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "towns": towns, "sets": sets, "dist": dist, "ideal": int(ideal),
-            "madj": [list(p) for p in madj], "cmb": cmb,
+    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "towns": towns, "sets": sets, "ysets": ysets,
+            "dist": dist, "ideal": int(ideal),
+            "madj": [list(p) for p in madj], "cmb": cmb, "ur": ur,
             "dideal": int(round(dideal)), "basis": basis}
 
 
