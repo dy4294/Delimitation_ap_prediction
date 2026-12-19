@@ -67,6 +67,7 @@ src/delimitation/
   urban_sets.py                  TEST: district sets with chosen mandals as urban + rural pieces (rule urban_rural_split_mandals)
   set_votes.py                   past results (2014/2019/2024) on every district set; the Divisions tab's YSRCP view (stage set_votes)
   combos.py                      seat combinations per mandal, estimated votes, present-constituency overlap
+  deep.py                        full run of one district (stages deep, deep_report; scripts/deep_district.sh): coverage, families, R-hat, chain-bootstrap ranges
   ensemble.py             ReCom map simulator wrapper (needs gerrychain)
   store.py                run folders, manifests, DuckDB read layer (single writer)
   pipeline.py             stage runner CLI (`delim`)

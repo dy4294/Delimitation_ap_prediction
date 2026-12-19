@@ -490,14 +490,40 @@ def centre(pts) -> list:
 # no font_family on TextLayers: any custom font makes Streamlit 1.68's deck.gl draw empty label boxes
 # requirement #5: map layers the reader can switch on and off (state read here, the switches sit above the map)
 LAYER_OPTS = ["New seat borders", "Today's constituencies", "Mandal borders", "Mandal names", "Mandal dots",
-              "District borders"]
+              "District borders", "Satellite", "Road & place names"]
 LAYER_DEFAULT = ["New seat borders", "Mandal borders", "Mandal names", "Mandal dots", "District borders"]
 LAY = set(st.session_state.get("map_layers", LAYER_DEFAULT) or [])
+# Satellite: Esri World Imagery as the map's background tiles (sharp, like a map app's satellite view; the 10 m
+# Sentinel-2 picture tried first was too coarse to see villages or rivers); the colours become see-through.
+# "Road & place names": Esri's road and border/place-name overlays on top of the background.
+SAT, NAMES = "Satellite" in LAY, "Road & place names" in LAY
+_AG = "https://server.arcgisonline.com/ArcGIS/rest/services/"
+SAT_TILES = _AG + "World_Imagery/MapServer/tile/{z}/{y}/{x}"
+NAME_TILES = [_AG + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+              _AG + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]
+SAT_CREDIT = ("Seat lines are the model's predictions, not lines on the ground. Satellite picture: Esri World Imagery "
+              "(Esri, Maxar, Earthstar Geographics and the GIS User Community); pictures are of different dates. "
+              "If the picture stays blank, the picture service is not answering right now.")
+NAME_CREDIT = "Road and place names: Esri."
+# colours at 60% over the picture (35% when the road / place names are on: those tiles sit in the base map, under the
+# colours); dimmed areas never fainter than alpha 60
+SAT_ALPHA, SAT_DIM = (0.35 if NAMES else 0.6), 60
+LINE = [255, 255, 255] if SAT else [16, 24, 40]          # borders: white over the picture, near-black otherwise
+
+
+def _sat_fill(f_):
+    return list(f_[:3]) + [max(SAT_DIM, int(f_[3] * SAT_ALPHA)) if f_[3] else 0]
+
+
+if SAT or NAMES:
+    areas["fill"] = [_sat_fill(f_) for f_ in areas["fill"]]
 layers = []
 if code and len(ms):                    # mandal fill underneath: covers places without a village outline
     base = ms.copy()
     base["fill"] = [fill(r) + [ALPHA if (selected is None or show_odds or r.seat_id == seat_pick) else DIM]
                     for r in base.itertuples()]
+    if SAT or NAMES:
+        base["fill"] = [_sat_fill(f_) for f_ in base["fill"]]
     layers.append(pdk.Layer("PolygonLayer", id="mandal_base", data=base[["polygon", "fill"]], get_polygon="polygon",
                             get_fill_color="fill", stroked=False, filled=True, pickable=False))
 layers.append(pdk.Layer("PolygonLayer", id="areas",
@@ -514,13 +540,13 @@ if est and any(est.values()) and mode not in SEAT_MODES:
 if code:
     if len(ms) and "Mandal borders" in LAY:
         layers.append(pdk.Layer("PathLayer", id="mandals", data=ms[["polygon"]], get_path="polygon",
-                                get_color=[102, 112, 133, 150], width_min_pixels=0.7))
+                                get_color=[255, 255, 255, 170] if SAT else [102, 112, 133, 150], width_min_pixels=0.7))
     lines = all_lines[((all_lines["district_code"] == code) | (all_lines["district_b"] == code)) &
                       (all_lines["seat_b"] != "")] if len(all_lines) else all_lines    # black lines: between seats
     if len(lines) and "New seat borders" in LAY:
         lines = lines.assign(p=lines["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="seat_lines", data=lines[["p"]], get_path="p",
-                                get_color=[16, 24, 40, 210], width_min_pixels=2))
+                                get_color=LINE + [230 if SAT else 210], width_min_pixels=2.4 if SAT else 2))
 
     def seat_tag(s):
         if s not in seat_by_id.index:
@@ -624,7 +650,7 @@ else:
         borders = all_lines[all_lines["district_code"] != all_lines["district_b"]]
         borders = borders.assign(p=borders["path"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="district_lines", data=borders[["p"]], get_path="p",
-                                get_color=[16, 24, 40, 230], width_min_pixels=1.8))
+                                get_color=LINE + [230], width_min_pixels=1.8))
     if len(ms):
         dl = ms[ms["district"] != ""].groupby("district")["polygon"].apply(lambda s: centre([p for r in s for p in r]))
         # declutter: bigger districts first; drop a name that would sit on top of one already placed
@@ -663,7 +689,8 @@ if "Today's constituencies" in LAY:                 # all 2008 constituencies in
     if len(_acs):
         _acs = _acs.assign(path=_acs["ring"].map(json.loads))
         layers.append(pdk.Layer("PathLayer", id="ac2008_all", data=_acs[["path"]], get_path="path",
-                                get_color=[105, 65, 198, 200], width_min_pixels=1.6))
+                                get_color=[189, 180, 254, 230] if SAT else [105, 65, 198, 200],
+                                width_min_pixels=2.2 if SAT else 1.6))
         if "ac_name" in _acs and code:            # names only in a district (175 names statewide would pile up)
             _lab = _acs.groupby("ac_2008_no").agg(path=("path", lambda s: [p for r in s for p in r]),
                                                   n=("ac_name", "first")).reset_index()
@@ -674,7 +701,7 @@ if "Today's constituencies" in LAY:                 # all 2008 constituencies in
 if combo_set and len(ms):                          # another possible set: thin dark outline of its mandals
     cs = ms[ms["mandal_code"].isin(combo_set)]
     layers.append(pdk.Layer("PathLayer", id="combo_outline", data=cs[["polygon"]], get_path="polygon",
-                            get_color=[16, 24, 40, 255], width_min_pixels=2.2))
+                            get_color=[253, 176, 34, 255] if SAT else LINE + [255], width_min_pixels=2.2))
 if seat_pick != "—" and len(all_lines):               # the selected seat: blue with a white casing, drawn last
     own = all_lines[(all_lines["seat_a"] == seat_pick) | (all_lines["seat_b"] == seat_pick)]
     own = own.assign(p=own["path"].map(json.loads))
@@ -702,9 +729,18 @@ tooltip = {"html": "<b>{title}</b><br/>{sub}<br/>New seat: <b>{seat}</b><br/>{li
                      "padding": "8px 10px", "maxWidth": "280px"}}
 # No street map: Andhra Pradesh only, on a plain light-blue background (an empty map style; Streamlit would otherwise
 # draw its default street map of all of India). Zooming out stops a little past the whole state.
-basemap = "data:application/json;charset=utf-8," + quote(json.dumps(
-    {"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef4fb"}}]},
-    separators=(",", ":")))
+_style = {"version": 8, "sources": {},
+          "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eef4fb"}}]}
+if SAT:                               # same Web-Mercator tiles as the map itself, so they line up exactly
+    _style["sources"]["sat"] = {"type": "raster", "tiles": [SAT_TILES], "tileSize": 256, "maxzoom": 19,
+                                "attribution": "Esri, Maxar, Earthstar Geographics, GIS User Community"}
+    _style["layers"].append({"id": "sat", "type": "raster", "source": "sat"})
+if NAMES:
+    for i_, u_ in enumerate(NAME_TILES):
+        _style["sources"][f"names{i_}"] = {"type": "raster", "tiles": [u_], "tileSize": 256, "maxzoom": 19,
+                                            "attribution": "Esri"}
+        _style["layers"].append({"id": f"names{i_}", "type": "raster", "source": f"names{i_}"})
+basemap = "data:application/json;charset=utf-8," + quote(json.dumps(_style, separators=(",", ":")))
 view.min_zoom = max(0.0, float(view.zoom) - 1.0)
 # mouse wheel scrolls the page (it used to zoom the map away); zoom with the +/− buttons, double-click or pinch
 deck = pdk.Deck(layers=layers, initial_view_state=view, tooltip=tooltip, map_style=basemap,
@@ -877,6 +913,8 @@ def story_line() -> str:
 
 
 foot = " ".join(t_ for t_, _ in notices)
+if SAT or NAMES:
+    foot = (foot + " " if foot else "") + " ".join(t_ for t_, on_ in ((SAT_CREDIT, SAT), (NAME_CREDIT, NAMES)) if on_)
 st.markdown(f"<div class='ta-story'>{story_line()}</div>", unsafe_allow_html=True)
 
 if st.session_state.get("_last_sel") != (seat_pick, sel_ac, code):
@@ -902,7 +940,7 @@ left, right = main.columns([3.2, 1.1], gap="small")
 with left:
     with st.container(border=True, key="card_map"):
         st.pills("Layers", LAYER_OPTS, selection_mode="multi", default=LAYER_DEFAULT, key="map_layers",
-                 help="Switch map layers on or off. Rivers and hills need a map file not loaded yet.")
+                 help="Switch map layers on or off. Satellite = a satellite picture (Esri World Imagery); Road & place names = Esri's labels on top under the map. Rivers and hills need a map file not loaded yet.")
         st.markdown(f"<div class='ta-legend'>{legend}</div>", unsafe_allow_html=True)
         if foot:
             st.markdown(f"<div class='ta-note' style='margin:2px 0 4px'>{foot}</div>", unsafe_allow_html=True)

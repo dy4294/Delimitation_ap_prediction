@@ -167,6 +167,74 @@ def _variants_by_mandal(sets: list, ur: dict) -> None:
         s_["urv"] = per
 
 
+DEEP_OFFSET = 10_000_000                 # deep-run map numbers, kept apart from the quick run's
+
+
+def _deep_block(D, scenario: str, dc: str, make_sets, asg_add) -> dict:
+    """The full (deep) run of this district, when there is one (`scripts/deep_district.sh`; stages deep,
+    deep_report): its 20 most likely sets as cards, with how many of the chains found each set, the spread of its
+    share across chains, its near-duplicate family, whether the quick run saw it, past results, and coverage."""
+    if not (D.has("deep_sets") and D.has("deep_coverage")):
+        return {}
+    dsx = D.table("deep_sets", scenario)
+    dsx = dsx[dsx["district_code"] == dc] if len(dsx) else dsx
+    cv = D.table("deep_coverage", scenario)
+    cv = cv[cv["district_code"] == dc] if len(cv) else cv
+    if not len(dsx) or not len(cv):
+        return {}
+    top = dsx.nsmallest(20, "option").copy()          # 20 = store.DEEP_EXAMPLE_SETS: the export keeps these maps
+    if D.has("deep_assignment"):
+        ems = sorted({int(x) for x in top["example_map"].dropna()})
+        ph = ",".join("?" * len(ems))
+        more = D._q(f"SELECT CAST(node_id AS VARCHAR) AS node_id, seat, map_no + {DEEP_OFFSET} AS map_no "
+                    f"FROM gold.deep_assignment WHERE CAST(district_code AS VARCHAR) = ? AND scenario_id = ? "
+                    f"AND map_no IN ({ph})", (dc, scenario, *ems))
+        asg_add(more)
+    top["example_map"] = top["example_map"] + DEEP_OFFSET
+    sets = make_sets(top)
+    by = {int(r.option): r for r in top.itertuples(index=False)}
+    sv = D.table("deep_set_votes", scenario) if D.has("deep_set_votes") else pd.DataFrame()
+    sv = sv[sv["district_code"] == dc] if len(sv) else sv
+    yv = {int(r.option): r for r in sv.itertuples(index=False)} if len(sv) else {}
+    best = float(sv["a_total"].max()) if len(sv) else 0.0
+    for s_ in sets:
+        r = by[s_["o"]]
+        g_ = lambda k_: _f(getattr(r, k_), 4) if hasattr(r, k_) and pd.notna(getattr(r, k_)) else None  # noqa: E731
+        s_["dp"] = {"fam": int(r.family), "famp": _f(r.family_p_sop, 3), "fams": int(r.family_size),
+                    "ch": int(r.chains_seen), "lo": _f(r.chain_share_min, 4), "hi": _f(r.chain_share_max, 4),
+                    "plo": g_("p_lo"), "phi": g_("p_hi"), "top": g_("top_share"),
+                    "flo": g_("family_p_lo"), "fhi": g_("family_p_hi"),
+                    "quick": (bool(r.in_quick_run) if "in_quick_run" in top.columns and pd.notna(r.in_quick_run)
+                              else None)}
+        v = yv.get(s_["o"])
+        if v is not None:
+            s_["y"] = {"r": int(v.rank_a), "n": len(sv), "tie": int(v.tie_band), "tiep": _f(v.tie_band_p_sop),
+                       "best": bool(abs(float(v.a_total) - best) < 1e-6),
+                       "a": [_f(getattr(v, f"a_{y}"), 2) for y in (2014, 2019, 2024)],
+                       "b": [_f(getattr(v, f"b_{y}"), 2) for y in (2014, 2019, 2024)],
+                       "rg": [[int(getattr(v, f"a_{y}_min")), int(getattr(v, f"a_{y}_max"))] for y in (2014, 2019, 2024)],
+                       "close": [_f(getattr(v, f"close_{y}"), 1) for y in (2014, 2019, 2024)],
+                       "safe": _f(v.a_safe, 1), "back": _f(v.a_won_prev_lost_last, 1), "split": int(v.split_mandals)}
+    c = cv.iloc[0]
+    rh = json.loads(c["rhat"]) if isinstance(c.get("rhat"), str) else {}
+    return {"sets": sets, "cov": {"maps": int(c["maps"]), "sets": int(c["sets"]), "f1": int(c["f1"]),
+                                  "cov": _f(c["coverage"], 3), "chao1": int(round(float(c["chao1"]))),
+                                  "chains": int(c["chains"]), "tv": _f(c["tv_max"], 3), "tvm": _f(c["tv_mean"], 3),
+                                  "common": int(c["sets_in_every_chain"]), "need": _f(c["maps_needed_for_95"], 0),
+                                  "fams": int(c["families"]), "quick": _f(c["quick_run_sets_cover_p_sop"], 3),
+                                  "rhat": {k: _f(v, 3) for k, v in rh.items()}, "rmax": _f(c["rhat_max"], 3),
+                                  "edge": _f(c["seats_within_1pt_of_limit"], 3), "dvs": _f(c["district_avg_vs_state"], 3),
+                                  "shownp": _f(top["p_sop"].sum(), 3),
+                                  **{k_: (_f(c[col], 3) if col in c and pd.notna(c[col]) else None) for k_, col in (
+                                      ("covr", "coverage_runs"), ("fcov", "family_coverage"),
+                                      ("fcovr", "family_coverage_runs"), ("tvn", "tv_null"),
+                                      ("ftv", "family_tv_max"), ("ftvn", "family_tv_null"),
+                                      ("rfam", "rhat_family_max"), ("rstat", "rhat_stats_max"),
+                                      ("needr", "needed_runs_for_95"), ("fneedr", "family_needed_runs_for_95"),
+                                      ("chao1r", "chao1_runs"))},
+                                  "qrun": (str(c["quick_run"]) if "quick_run" in c and pd.notna(c["quick_run"]) else None)}}
+
+
 @st.cache_data(show_spinner="Preparing the district…", max_entries=8)
 def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: tuple = ()) -> dict:  # noqa: C901
     D, SHORT = _D, dict(short)
@@ -274,6 +342,10 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
     row = dist_[dist_["district_code"] == dc].iloc[0]
     dideal = float(row.population) / max(int(row.seats), 1)
     limit = dideal if basis == "district" else ideal          # what the +/-tolerance is measured against
+    def asg_add(more: pd.DataFrame) -> None:      # example maps of another run family (deep) for one_set
+        nonlocal asg
+        asg = pd.concat([asg, more], ignore_index=True)
+
     def make_sets(frame: pd.DataFrame) -> list:
         out_ = []
         for r in frame.sort_values("option").itertuples():
@@ -342,6 +414,7 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
         ysets = make_sets(y_top)
         ysets.sort(key=lambda x: yv[x["o"]].rank_a)
         add_votes(ysets)
+    deep = _deep_block(D, scenario, dc, make_sets, lambda more: asg_add(more))
     ur = None
     if len(ur_ds):                      # TEST: urban / rural sets (urban_sets.py) for the mandals in urban_rural_split_mandals
         split = [c for c in str(ur_ds["split_mandals"].iloc[0]).split(";") if c in here]
@@ -394,7 +467,18 @@ def build(_D, scenario: str, token: str, dc: str, basis: str = "state", short: t
             "seats": int(row.seats), "pop": int(row.population), "mandals": int(row.mandals),
             "maps": int(row.maps) if "maps" in dist_ else 0}
     cmb = combos_for(D, scenario, dc)
-    return {"W": W, "H": H, "mandals": mandals, "villages": villages, "towns": towns, "sets": sets, "ysets": ysets,
+    cov = {}                            # how well the maps cover the district's sets (stage set_votes; red team 2026-12-19)
+    if D.has("district_sets_coverage"):
+        cv = D.table("district_sets_coverage", scenario)
+        cv = cv[cv["district_code"] == dc] if len(cv) else cv
+        if len(cv):
+            r = cv.iloc[0]
+            cov = {"maps": int(r["maps"]), "sets": int(r["sets"]), "f1": int(r["f1"]), "cov": _f(r["coverage"], 3),
+                   "chao1": int(round(float(r["chao1"]))), "chains": int(r["chains"]), "tv": _f(r["tv_max"], 3),
+                   "common": int(r["sets_in_every_chain"]), "need": _f(r["maps_needed_for_95"], 0),
+                   "shownp": _f(r["stored_sets_p_sop"], 3)}
+    return {"W": W, "H": H, "geo": {"lo0": lo0, "la1": la1, "kx": kx, "k": k}, "mandals": mandals, "villages": villages, "towns": towns, "sets": sets, "ysets": ysets,
+            "cov": cov, "deep": deep,
             "dist": dist, "ideal": int(ideal),
             "madj": [list(p) for p in madj], "cmb": cmb, "ur": ur,
             "dideal": int(round(dideal)), "basis": basis}

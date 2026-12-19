@@ -78,3 +78,26 @@ def test_compressed_hosted_copy_is_written_and_unpacked_once(tmp_path):
     t0 = got.stat().st_mtime_ns
     assert hosted_db(tmp_path / "deploy", tmp_path / "cache") == got and got.stat().st_mtime_ns == t0   # not again
     assert hosted_db(tmp_path / "nothing", tmp_path / "cache") is None
+
+
+def test_full_run_maps_are_cut_to_the_example_maps_the_dashboard_draws(tmp_path):
+    from delimitation.store import DB_FILENAME, DEEP_EXAMPLE_SETS, export_dashboard_db
+    data = tmp_path / "data"
+    data.mkdir()
+    con = duckdb.connect(str(data / DB_FILENAME))
+    con.execute("CREATE SCHEMA gold; CREATE SCHEMA silver")
+    n_sets = DEEP_EXAMPLE_SETS + 5
+    con.execute("CREATE TABLE gold.deep_sets AS SELECT 'base' AS scenario_id, 'LGD-1' AS district_code, "
+                "range::INT + 1 AS option, (range * 10)::BIGINT AS example_map FROM range(?)", [n_sets])
+    con.execute("CREATE TABLE gold.deep_assignment AS SELECT 'base' AS scenario_id, 'LGD-1' AS district_code, "
+                "(m.range)::BIGINT AS map_no, 'N' || n.range AS node_id, (n.range % 3)::INT AS seat "
+                "FROM range(?) m, range(4) n", [n_sets * 10])
+    con.execute("CREATE TABLE gold.deep_coverage AS SELECT 'base' AS scenario_id, 0.8 AS coverage")
+    con.close()
+    out = export_dashboard_db(data, tmp_path / "deploy" / DB_FILENAME)
+    c = duckdb.connect(str(out), read_only=True)
+    kept = sorted(r[0] for r in c.execute("SELECT DISTINCT map_no FROM gold.deep_assignment").fetchall())
+    assert kept == [10 * i for i in range(DEEP_EXAMPLE_SETS)]           # example maps of the top sets only
+    assert c.execute("SELECT count(*) FROM gold.deep_assignment").fetchone()[0] == 4 * DEEP_EXAMPLE_SETS
+    assert c.execute("SELECT count(*) FROM gold.deep_sets").fetchone()[0] == n_sets      # other tables in full
+    assert c.execute("SELECT count(*) FROM gold.deep_coverage").fetchone()[0] == 1

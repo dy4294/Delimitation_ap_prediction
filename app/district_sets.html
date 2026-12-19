@@ -41,6 +41,15 @@ button:focus-visible,select:focus-visible,.setcard:focus-visible,tr.r:focus-visi
 .mapcard{padding:8px;position:relative}
 #map{width:100%;height:min(64vh,620px);display:block;background:#fbfcfe;border-radius:8px;cursor:grab;touch-action:none}
 #map.drag{cursor:grabbing}
+#mapfs{position:absolute;top:16px;right:16px;z-index:5;display:flex;gap:6px;align-items:center}
+#mapfs button{font:600 12.5px system-ui,sans-serif;background:rgba(255,255,255,.94);color:#101828;border:1px solid #d0d5dd;border-radius:8px;padding:6px 10px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.15)}
+#mapfs .zbtns{display:inline-flex}#mapfs .zbtns button{width:34px;padding:4px 0;font:700 17px system-ui,sans-serif;line-height:1.2}#mapfs .zbtns button:first-child{border-radius:8px 0 0 8px}#mapfs .zbtns button:last-child{border-radius:0 8px 8px 0;border-left:0}
+#mapfs button[aria-pressed=true]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}#mapfs .fsonly{display:none}
+body.mapfs{overflow:hidden}body.mapfs .mapcard{position:fixed!important;inset:0;z-index:50;margin:0;border-radius:0;padding:0;background:#101828}
+body.mapfs #map,body.present.mapfs #map,body.present.fs.mapfs #map{height:100vh!important;border-radius:0}body.mapfs #mapfs .fsonly{display:inline-block}
+body.mapfs #legend,body.mapfs #seatv{display:none}body.mapfs #satattr{position:absolute;left:10px;bottom:8px;z-index:5;background:rgba(255,255,255,.9);padding:4px 8px;border-radius:6px;max-width:70vw}
+#map.sat{background:#1f2a1f}#map.sat.satfail{background:#eef4fb}#map.sat g.fl{opacity:var(--satop,.6)}#map.sat .slab{opacity:1;stroke-width:6px}#satattr .satwarn{color:#b42318;font-weight:600}#map.sat path.mb{stroke:#fff;stroke-width:1.8}#map.sat path{stroke:rgba(255,255,255,.9)}
+#satattr{font-size:11px;color:var(--mut);margin:4px 2px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#satattr[hidden]{display:none}#satattr input{width:110px;vertical-align:middle}
 #map path.v{stroke:#fff;stroke-width:.35;vector-effect:non-scaling-stroke}
 #map path.mb{fill:none;stroke:#101828;stroke-width:1.4;vector-effect:non-scaling-stroke;pointer-events:none}
 .ctab td,.ctab th{vertical-align:top;font-size:12px}.ctab tr.crow{cursor:pointer}.ctab tr.crow:hover td{background:#eef4fc}.ctab tr.crow.open td{background:#e3edf9}.ctab .car{display:inline-block;transition:transform .15s;color:var(--mut)}.ctab tr.open .car{transform:rotate(90deg)}.ctab tr.cdet td{background:#f7f9fc;padding:6px 8px 10px}.pl{font-size:12px;margin-top:3px;color:var(--ink)}.cmbs h3{font-size:13px;margin:12px 0 6px}
@@ -60,9 +69,11 @@ table.vt td.top{font-weight:800}table.vt tr.me td:first-child{font-weight:700;bo
 .urt.muted{color:#667085;background:#f2f4f7}
 .urv{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:#fdf6f0;border:1px solid #f4dccb;font-size:12.5px;text-align:left}.urv b{color:#7a2e0e}.urv .r{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}.urv .r .s{font-weight:700;min-width:38px}
 .urmore{margin:6px 0 2px;font-size:12.5px}
+.covwarn{display:inline;color:#7a2e0e;background:#fdf6f0;border-radius:4px;padding:0 3px}.covok{color:#475467}
 .yline{font-size:12.5px;margin:4px 0 2px;padding:6px 8px;border-radius:8px;background:#f5f8ff;border:1px solid #dbe5ff;text-align:left}.yline .ya{color:#1d4ed8}.yline .yb{color:#9a3412}
 .ybest{display:inline-block;font-size:11.5px;font-weight:700;color:#065f46;background:#d1fae5;border-radius:5px;padding:0 6px;margin:0 6px 3px 0}.yrare{display:inline-block;font-size:11.5px;font-weight:600;color:#7a2e0e;background:#fdf6f0;border-radius:5px;padding:0 6px;margin-bottom:3px}
-.yrank{color:#1d4ed8}.yexp{font-size:12.5px;color:#344054;background:#f5f8ff;border:1px solid #dbe5ff;border-radius:8px;padding:8px 10px;margin:0 0 10px;max-width:900px}.urmore>summary{cursor:pointer;color:#7a2e0e;font-weight:600}
+.yrank{color:#1d4ed8}.dline{font-size:12px;color:#344054;margin:3px 0}.dok{color:#065f46;font-weight:600}.dweak{color:#b54708;font-weight:600}.dnew{display:inline-block;font-size:11.5px;font-weight:700;color:#1d4ed8;background:#eef4ff;border-radius:5px;padding:0 6px;margin-right:6px}
+.dexp{font-size:12.5px;color:#344054;background:#ecfdf3;border:1px solid #a6f4c5;border-radius:8px;padding:8px 10px;margin:0 0 10px;max-width:900px}.yexp{font-size:12.5px;color:#344054;background:#f5f8ff;border:1px solid #dbe5ff;border-radius:8px;padding:8px 10px;margin:0 0 10px;max-width:900px}.urmore>summary{cursor:pointer;color:#7a2e0e;font-weight:600}
 .urchip{display:inline-block;margin-left:5px;padding:0 6px;border-radius:5px;font-size:11.5px;font-weight:700;color:#7a2e0e;background:#fdf1e8;border:1px dashed #e7a77d;cursor:grab;user-select:none}.urchip:focus-visible{outline:2px solid #1d4ed8}
 #dpad{position:absolute;left:50%;transform:translateX(-50%);z-index:60;width:min(520px,92%);padding:18px 16px;border:2px dashed #b54708;border-radius:12px;background:#fffaf5;box-shadow:0 6px 24px rgba(16,24,40,.18);text-align:center;font-size:14px;color:#7a2e0e}#dpad.over{background:#fdebd8;border-style:solid}#dpad b{font-size:15px}
 #dtoast{position:absolute;left:50%;transform:translateX(-50%);z-index:61;padding:9px 14px;border-radius:9px;background:#0a1a40;color:#fff;font-size:13px;box-shadow:0 6px 20px rgba(16,24,40,.25)}#dtoast button{margin-left:10px;background:#fff;color:#0a1a40;border:0;border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer}
@@ -72,7 +83,7 @@ table.vt td.top{font-weight:800}table.vt tr.me td:first-child{font-weight:700;bo
 #map .mlab{font:700 12px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 #map .slab{font:800 24px "Source Sans 3","Source Sans Pro",system-ui,sans-serif;fill:#0a1a40;paint-order:stroke;stroke:#fff;stroke-width:5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none;opacity:.9}
 #map .vlab{font:500 10px system-ui,sans-serif;fill:#344054;paint-order:stroke;stroke:#fff;stroke-width:2.5px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
-#map path{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke}
+#map path{stroke:#fff;stroke-width:.7;vector-effect:non-scaling-stroke}#map path.cm,#map.sat path.cm{stroke:#f79009;stroke-width:3}#map path.cmh,#map.sat path.cmh{stroke:#fff;stroke-width:5.5}#map path.urb,#map.sat path.urb{stroke:#7a2e0e;stroke-width:1.4}
 #map path.hov{stroke:#101828;stroke-width:2}
 #map .num{font:800 12px system-ui,sans-serif;fill:#101828;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 aside{padding:14px 16px;max-height:calc(min(60vh,560px) + 16px);overflow:auto;background:linear-gradient(#fff 30%,#fff0) top/100% 24px no-repeat local,linear-gradient(#fff0,#fff 70%) bottom/100% 24px no-repeat local,radial-gradient(farthest-side at 50% 0,rgba(10,26,64,.16),#0000) top/100% 10px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,rgba(10,26,64,.16),#0000) bottom/100% 10px no-repeat scroll,#fff;}
@@ -234,7 +245,7 @@ body.present .addc,body.present .dg{display:none!important}
   <div class="fld"><label>Sets to show</label><div class="seg" id="topn" role="group" aria-label="Sets to show">
     <button data-v="6" aria-pressed="true">Top 6</button><button data-v="12" aria-pressed="false">Top 12</button><button data-v="99" aria-pressed="false">All</button><button data-v="cmp" id="cmpbtn" aria-pressed="false" title="Show two sets side by side">Compare</button></div></div>
   <div class="fld" id="ordfld"><label>Order sets</label><div class="seg" id="ord" role="group" aria-label="Order sets">
-    <button data-v="p" aria-pressed="true" title="Most common first: the chance of the set under the rules (SOP)">By chance</button><button data-v="y" aria-pressed="false" title="Sets where YSRCP would have won the most seats with the 2014, 2019 and 2024 votes first">YSRCP view</button></div></div>
+    <button data-v="p" aria-pressed="true" title="Most common first: the chance of the set under the rules (SOP)">By chance</button><button data-v="y" aria-pressed="false" title="Sets where YSRCP would have won the most seats with the 2014, 2019 and 2024 votes first">YSRCP view</button><button data-v="d" aria-pressed="false" title="The full (deep) run of this district: many long, independent chains; the most likely sets and how solid each one is">Full run</button></div></div>
   <div class="fld" id="cmpfld"><label>Compare</label><div class="row"><select class="sel" id="cmpa" aria-label="First set"></select><span class="muted">with</span><select class="sel" id="cmpb" aria-label="Second set"></select><button class="sel" id="cmpsw" style="cursor:pointer" title="Swap the two sets">⇄ Swap</button></div></div>
   <div class="fld sec2"><label>Map shows</label><div class="seg" id="lev" role="group" aria-label="Map shows">
     <button data-v="auto" aria-pressed="true" title="Villages when the set splits a mandal, otherwise mandals">Auto</button><button data-v="m" aria-pressed="false">Mandals</button><button data-v="v" aria-pressed="false">Villages</button></div></div>
@@ -243,6 +254,8 @@ body.present .addc,body.present .dg{display:none!important}
   <div class="fld sec2" id="partyfld" style="display:none"><label for="party">Party</label><select class="sel" id="party"></select></div>
   <div class="fld sec2"><label>Highlight</label><div class="seg" id="resf" role="group" aria-label="Highlight reserved seats">
     <button data-v="all" aria-pressed="true">All</button><button data-v="SC" aria-pressed="false">SC</button><button data-v="ST" aria-pressed="false">ST</button></div></div>
+  <div class="fld" id="bgfld"><label>Background</label><div class="seg" id="bg" role="group" aria-label="Map background">
+    <button data-v="plain" aria-pressed="true">Plain</button><button data-v="sat" aria-pressed="false" title="Satellite picture under the map (Esri World Imagery), lined up with the boundaries; the seat colours become see-through">Satellite</button><button data-v="hyb" aria-pressed="false" title="Satellite picture with roads, borders and place names on top (Esri), like a map app's satellite view with labels">Satellite + names</button></div></div>
   <div class="fld sec2"><label>&nbsp;</label><button class="sel" id="back" style="cursor:pointer">⤢ Whole district</button></div>
   <button class="fbtn" id="fbtn" aria-expanded="false">More filters ▾</button>
   <span class="muted sec2" style="font-size:12.5px;align-self:center">Point at a seat letter (A, B, C…) to see its votes by mandal, click to keep it open · click a mandal to zoom in and see its villages · drag to pan · Ctrl/⌘ + scroll to zoom</span>
@@ -253,7 +266,7 @@ body.present .addc,body.present .dg{display:none!important}
 <div class="lay"><span class="ld">Layout:</span><div class="seg ld" id="layseg" role="group" aria-label="Layout"><button data-l="side" title="Map and panel side by side; drag the bar between them to resize">Side by side</button><button data-l="below" title="Panel under the map, full width">Panel below</button><button data-l="maponly" title="Hide the panel">Map only</button></div><button class="pbtn" id="layreset" title="Put every section back where it started" style="height:30px;padding:0 10px">Reset layout</button></div>
 <div class="main" id="main">
   <div class="card" id="wide" aria-live="polite"></div>
-  <div class="card mapcard"><svg id="map" role="img" aria-label="District map with numbered mandals"></svg><div id="seatv" role="dialog" aria-label="Votes by mandal" aria-live="polite"></div><div class="legend" id="legend"></div></div>
+  <div class="card mapcard"><div id="mapfs"><span class="fsonly" role="group" aria-label="Map background"><button data-bgv="plain">Plain</button> <button data-bgv="sat">Satellite</button> <button data-bgv="hyb">Satellite + names</button> <button id="fswhole">⤢ Whole district</button></span><span class="zbtns" role="group" aria-label="Zoom"><button id="zin" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="zout" aria-label="Zoom out" title="Zoom out (−)">−</button></span><button id="fsbtn" aria-pressed="false" title="Show the map on the whole screen (Esc to leave)">⛶ Full screen</button></div><svg id="map" role="img" aria-label="District map with numbered mandals"></svg><div id="satattr" hidden><label>Seat colours <input type="range" id="satop" min="0" max="90" value="60" aria-label="How solid the seat colours are over the satellite picture"></label><span id="satmsg" class="satwarn" hidden>Satellite picture not available right now (the picture service did not answer); showing the plain map.</span><span>Seat lines are the model's predictions, not lines on the ground. Satellite: Esri World Imagery (Esri, Maxar, Earthstar Geographics and the GIS User Community); names: Esri. Pictures are of different dates.</span></div><div id="seatv" role="dialog" aria-label="Votes by mandal" aria-live="polite"></div><div class="legend" id="legend"></div></div>
   <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
   <aside class="card" id="panel" aria-live="polite"></aside>
 </div>
@@ -277,7 +290,8 @@ const pct=x=>x==null?"–":(x>0&&x<.005?"<1%":Math.round(x*100)+"%");
 const sgn=x=>x==null?"—":(Math.abs(x*100)<.05?"0.0%":(x>0?"+":"−")+Math.abs(x*100).toFixed(1)+"%");
 const SEATCOL=(U.pal&&U.pal.length)?U.pal:["#6b8cf5","#f2a65a","#5cc7a8","#e98bb8","#a8c96b","#f2cf5b","#a58be0","#69c3e6","#e9a07a","#9db4c9","#d98e8e","#8fd1a3","#c9a3e6","#e6c38f"];
 const M=D.mandals,V=D.villages,TOWN=D.towns||{},GAP="#e9ecf1",TGREY="#c3c9d3",DS=D.dist,UR=D.ur||null;let SETS=D.sets;
-const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat",seat:null,ur:false,ord:"p"};const YS=D.ysets||[];
+const S={set:1,top:6,lev:"auto",focus:null,res:"all",col:"seat",seat:null,ur:false,ord:"p"};const YS=D.ysets||[];const DP=(D.deep&&D.deep.sets&&D.deep.sets.length)?D.deep:null;
+const curCov=()=>S.ord==="d"&&DP?DP.cov:(D.cov||{});
 const VO=U.votes||{},VK=VO.k||{},MAJ=VO.pal||{},MAJW={3:"All three",2:"Two",1:"One",0:"None"};
 S.party=(VO.parties||[]).includes(VO.default)?VO.default:(VO.parties||[])[0];
 const voteFill=c=>{const r=(VK[S.party]||{})[c];return r==null?(VO.nodata||"#d0d5dd"):MAJ[r[0]]};
@@ -404,14 +418,59 @@ function letterOf(set){const o=ordered(set),m={};o.forEach((s,i)=>m[s.k]=i);retu
 function seatOfMandal(set){const m={};ordered(set).forEach((s,i)=>codesOf(s.codes).forEach(x=>{const o=m[x.c];if(o&&x.part){if(!o.all.includes(i))o.all.push(i);return}m[x.c]={i,part:x.part,all:[i]}}));return m}
 /* ---------- map with pan / zoom */
 const svg=$("map");let VB=[0,0,D.W,D.H],anim=null;
-function setVB(v){if(!(v[2]>0&&v[3]>0)||v.some(x=>!isFinite(x)))return;VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels()}
+function setVB(v){if(!(v[2]>0&&v[3]>0)||v.some(x=>!isFinite(x)))return;VB=v;svg.setAttribute("viewBox",v.map(x=>x.toFixed(2)).join(" "));labels();satLater()}
+/* satellite background: Web-Mercator tiles placed by their corners in this map's own projection (x from longitude,
+   y from latitude), so they line up with the boundaries; inside one tile the two projections differ by far less than a pixel */
+const AG="https://server.arcgisonline.com/ArcGIS/rest/services/",SAT_URL=AG+"World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  SAT_NAMES=[AG+"Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",AG+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],SAT_MAXZ=19;let satT=null;
+const G=D.geo||null,xOf=lon=>(lon-G.lo0)*G.kx*G.k,yOf=lat=>(G.la1-lat)*G.k,lonOf=x=>G.lo0+x/(G.kx*G.k),latOf=y=>G.la1-y/G.k;
+const tX=(lon,n)=>Math.floor((lon+180)/360*n),tY=(lat,n)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)};
+const tLon=(x,n)=>x/n*360-180,tLat=(y,n)=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;
+function satZoom(dpr,v=VB){const degpp=v[2]/((svg.clientWidth||1000)*G.kx*G.k);return Math.max(6,Math.min(SAT_MAXZ,Math.round(Math.log2(360*(dpr==null?(window.devicePixelRatio||1):dpr)/(256*degpp)))))}
+function tileRange(z,v=VB){let n,x0,x1,y0,y1;for(;;){n=2**z;x0=tX(lonOf(v[0]),n);x1=tX(lonOf(v[0]+v[2]),n);y0=tY(latOf(v[1]),n);y1=tY(latOf(v[1]+v[3]),n);if((x1-x0+1)*(y1-y0+1)<=80||z<=6)break;z--}return[z,n,x0,x1,y0,y1]}
+/* v = the view to load for: the current one, or (from zoomTo) where a zoom is going, so the sharper tiles start
+   loading on the click rather than after the 0.4 s animation */
+function satTiles(v=VB){if(!S.sat||!G){gS.innerHTML="";gN.innerHTML="";satState(0,0);return}
+  tileLayer(gS,[SAT_URL],...tileRange(satZoom(null,v),v),true,v);
+  /* names at screen size: sharp-screen (2x) tiles would make the text half size; names of another zoom are removed
+     at once (stretched, they turn into huge blurred text) */
+  if(S.names)tileLayer(gN,SAT_NAMES,...tileRange(satZoom(1,v),v),false,v);else gN.innerHTML="";
+  satCount()}
+/* tiles keep their true size; neighbours overlap by about half a screen pixel so no hairline gap shows (a stretched tile
+   would drift away from the boundaries inside itself). Tiles already on screen are kept, so nothing flashes; the old
+   zoom's tiles stay underneath until the new ones have loaded. */
+function tileLayer(g,urls,z,n,x0,x1,y0,y1,count,v=VB){
+  const ov=v[2]/(svg.clientWidth||1000)*.6,want=new Set(),have=new Map([...g.children].map(e=>[e.dataset.t,e]));g._want=want;
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)urls.forEach((u,ui)=>{const t=`${z}/${x}/${y}/${ui}`;want.add(t);const a=xOf(tLon(x,n)),b=yOf(tLat(y,n)),c=xOf(tLon(x+1,n)),d=yOf(tLat(y+1,n));
+    let e=have.get(t);if(!e){e=document.createElementNS(NS,"image");e.dataset.t=t;e.setAttribute("preserveAspectRatio","none");
+      const url=u.replace("{z}",z).replace("{x}",x).replace("{y}",y);e.dataset.url=url;
+      e.addEventListener("load",()=>{e.dataset.ok="1";if(count)satCount()});
+      e.addEventListener("error",()=>{e.dataset.ok="0";if(count)satCount();retryTile(e)});
+      e.setAttribute("href",url);g.appendChild(e)}
+    else if(e.dataset.ok==="0")retryTile(e);
+    e.setAttribute("x",a.toFixed(3));e.setAttribute("y",b.toFixed(3));e.setAttribute("width",(c-a+ov).toFixed(3));e.setAttribute("height",(d-b+ov).toFixed(3))});
+  /* pictures of the old zoom stay underneath until the new ones have loaded (names: removed at once) */
+  const zs=String(z);for(const[t,e]of have)if(!want.has(t)){if(!count||t.split("/")[0]===zs)e.remove();else{g.prepend(e);sweep(g,t,e,0)}}}
+/* an old-zoom tile goes once the tiles now wanted have loaded (or failed), checked every 2.5 s for up to 15 s; a tile
+   wanted again in the meantime (zoomed back) is kept */
+function sweep(g,t,e,n){setTimeout(()=>{if(!e.isConnected||g._want.has(t))return;
+  const pend=[...g.children].some(x=>g._want.has(x.dataset.t)&&!x.dataset.ok);
+  if(pend&&n<5)sweep(g,t,e,n+1);else{e.remove();satCount()}},2500)}
+/* a tile that failed (e.g. a short rate limit) is asked again twice, after 1.5 s and 3 s */
+function retryTile(e){const r=(+e.dataset.r||0)+1;if(r>2)return;e.dataset.r=r;
+  setTimeout(()=>{if(!e.isConnected||e.dataset.ok==="1")return;delete e.dataset.ok;e.setAttribute("href",e.dataset.url+(e.dataset.url.includes("?")?"&":"?")+"r="+r)},1500*r)}
+/* if most tiles fail (the free EOX service rate-limits and has no guarantee), say so and go back to the plain background */
+function satCount(){const w=gS._want,t=[...gS.children].filter(e=>!w||w.has(e.dataset.t)),ok=t.filter(e=>e.dataset.ok==="1").length,bad=t.filter(e=>e.dataset.ok==="0").length;satState(ok,bad)}
+function satState(ok,bad){const fail=S.sat&&bad>=3&&bad>ok;svg.classList.toggle("satfail",fail);$("satmsg").hidden=!fail}
+function satLater(){if(!S.sat)return;clearTimeout(satT);satT=setTimeout(satTiles,120)}
+function setBg(v){if(!G)v="plain";S.sat=v!=="plain";S.names=v==="hyb";svg.classList.toggle("sat",S.sat);$("satattr").hidden=!S.sat;document.querySelectorAll("#bg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===v)));try{localStorage.setItem("dsets_bg",v)}catch(e){}satTiles()}
 function fitBox(b,pad=.05){const w=Math.max(b[2]-b[0],5),h=Math.max(b[3]-b[1],5),r=(svg.clientWidth>10&&svg.clientHeight>10)?svg.clientWidth/svg.clientHeight:1.4;let W=w*(1+2*pad),H=h*(1+2*pad);if(W/H<r)W=H*r;else H=W/r;return[(b[0]+b[2])/2-W/2,(b[1]+b[3])/2-H/2,W,H]}
-function zoomTo(t){cancelAnimationFrame(anim);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
+function zoomTo(t){cancelAnimationFrame(anim);if(S.sat&&G&&t.every(isFinite)&&t[2]>0)satTiles(t);const f=[...VB],t0=performance.now();const step=n=>{const k=Math.min(1,(n-t0)/400),e=1-Math.pow(1-k,3);setVB(f.map((x,i)=>x+(t[i]-x)*e));if(k<1)anim=requestAnimationFrame(step)};
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)setVB(t);else anim=requestAnimationFrame(step)}
 const gF=document.createElementNS(NS,"g"),gH=document.createElementNS(NS,"g"),gB=document.createElementNS(NS,"g"),gO=document.createElementNS(NS,"g"),gT=document.createElementNS(NS,"g");
 svg.insertAdjacentHTML("afterbegin",`<defs><pattern id="urbdot" patternUnits="userSpaceOnUse" width="6" height="6"><circle cx="3" cy="3" r="1.25" fill="#7a2e0e" fill-opacity=".85"/></pattern><pattern id="hatch" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="#344054" stroke-opacity=".55" stroke-width="2"/></pattern>
 <filter id="ring" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="2" result="a"/><feMorphology in="a" operator="erode" radius="2" result="c"/><feMorphology id="ringr" in="c" operator="dilate" radius="2" result="d"/><feComposite in="d" in2="c" operator="out" result="r"/><feFlood flood-color="#0a1a40"/><feComposite in2="r" operator="in"/></filter></defs>`);
-gH.style.pointerEvents="none";gO.style.pointerEvents="none";const gC=document.createElementNS(NS,"g");gC.style.pointerEvents="none";const gU=document.createElementNS(NS,"g");gU.style.pointerEvents="none";svg.append(gF,gH,gU,gB,gC,gO,gT);
+gH.style.pointerEvents="none";gO.style.pointerEvents="none";const gC=document.createElementNS(NS,"g");gC.style.pointerEvents="none";const gU=document.createElementNS(NS,"g");gU.style.pointerEvents="none";gF.setAttribute("class","fl");const gS=document.createElementNS(NS,"g"),gN=document.createElementNS(NS,"g");gS.style.pointerEvents=gN.style.pointerEvents="none";svg.append(gS,gF,gH,gU,gN,gB,gC,gO,gT);
 const ELM={},ELV={},ELT={};
 (function draw(){
   for(const [c,m] of Object.entries(M))for(const d of m.parts){const e=document.createElementNS(NS,"path");e.setAttribute("d",d);e.dataset.c=c;e.dataset.k="m";gF.appendChild(e);(ELM[c]=ELM[c]||[]).push(e)}
@@ -601,13 +660,28 @@ const urNames=()=>{const l=urList();if(!l.length)return"";const t=l.map(m=>UR.sp
 const urOne=()=>urList().length===1;
 const urAll=()=>urList().map(m=>`${esc(UR.split[m].n)} (${M[m].no}U ${fmt(UR.split[m].u)} · ${M[m].no}R ${fmt(UR.split[m].r)})`).join(", ");
 const urWhat=()=>UR&&UR.basis==="today"?"inside today's urban local body":"in a Census 2011 town";
+/* full (deep) run: how solid a set is */
+function dLine(x){const d=x.dp;if(!d)return"";const c=DP.cov,all=d.ch===c.chains,rg=d.plo!=null;
+  return`<div class="dline" title="${rg?`Likely range ${pct(d.plo)}–${pct(d.phi)}: 90% interval from re-drawing the ${c.chains} chains at random (the chains are the independent runs). `:""}Found by ${d.ch} of the ${c.chains} chains. Family = sets that differ from the family's most likely set in only two neighbouring seats.">${d.quick===false?`<span class="dnew">Not in the quick run</span>`:""}${rg?`likely ${pct(d.plo)}–${pct(d.phi)} · `:""}<span class="${all?"dok":"dweak"}">${d.ch}/${c.chains} chains</span>${!rg?` · share in one chain ${pct(d.lo)}–${pct(d.hi)}`:""}${d.fams>1?` · family of ${d.fams} sets, together ${pct(d.famp)}${d.flo!=null?` (${pct(d.flo)}–${pct(d.fhi)})`:""}`:""}</div>`}
+/* the full run's verdict: settled only when the families are well covered (counting repeats in a chain once), the chains
+   agree on them beyond what chance alone gives at this run size, and R-hat (incl. "this map has family X") is <= 1.05 */
+function deepVerdict(c){const cov=c.fcovr!=null?c.fcovr:c.cov,tv=c.ftv!=null?c.ftv-(c.ftvn||0):c.tv;
+  return{cov,tv,ok:cov>=.95&&(c.rmax||9)<=1.05&&tv<=.1}}
+function deepExp(){if(!DP)return"";const c=DP.cov,v=deepVerdict(c),fam=c.fcovr!=null;
+  const old=c.qrun&&c.quick!=null&&c.quick<.01;
+  return`<p class="dexp"><b>Full run:</b> ${c.chains} independent chains, ${fmt(c.maps)} maps; <b>${fmt(c.sets)} sets seen</b>${(c.chao1r||c.chao1)>c.sets?` (probably more than ${fmt(Math.max(c.chao1r||0,c.chao1||0))} exist; rough estimate)`:""}, grouped in ${fmt(c.fams)} families of near-identical sets. `
+   +(fam?`About <b>${pct(c.fcovr)}</b> of the chance falls in families already seen more than once (${pct(c.covr)} for single sets), counting a set repeated on consecutive maps of one chain once. `:`About ${pct(c.cov)} of the chance falls in sets already seen more than once. `)
+   +(c.ftv!=null?`The chains ${v.tv<=.1?"agree":"still disagree"} on the families (largest gap between two chains ${pct(c.ftv)}; chance alone gives about ${pct(c.ftvn)} with chains this long). `:`Largest gap between two chains ${pct(c.tv)}. `)
+   +`Largest R-hat ${fmt1(c.rmax)} (≤ 1.05 = settled${c.rfam!=null?`; checked on the seat statistics and on whether each map holds the top families and sets`:""}). `
+   +(v.ok?"<b>Passes the checks:</b> the percentages are stable.":"<b>Not yet settled:</b> the order of the top sets is reliable when their ranges do not overlap; smaller percentages are rough.")
+   +` ${old?`The quick run's sets are not among these maps: the quick run was made from an older map run (${esc(c.qrun)}) and should be rerun.`:`The quick run's sets hold ${pct(c.quick)} of the chance here.`} Seats within 1 point of the ±${Math.round(U.tol*100)}% limit: ${pct(c.edge)} (district average seat ${c.dvs>=0?"+":""}${pct(c.dvs)} against the state's).</p>`}
 /* past results on the set (stage set_votes): YSRCP and TDP (+ allies when they fought together) seats, 2014 / 2019 / 2024 */
 function yLine(x){const y=x.y;if(!y)return"";const f=a=>a.map(v=>fmt1(v)).join(" / "),best=y.best?`<span class="ybest">Best for YSRCP${y.tie>1?` · tied with ${y.tie-1} other set${y.tie>2?"s":""} (together ${pct(y.tiep)})`:""}</span>`:"";
   const rare=S.ord==="y"&&(x.p||0)<.05?`<span class="yrare" title="Few maps under the rules have this set">rare under the rules: ${pct(x.p)}</span>`:"";
   return`<div class="yline" title="Seats each side would have won with the 2014, 2019 and 2024 Assembly votes moved onto this set's seats (mean over its maps). Close seats (within 1 point): ${f(y.close)}">${best}${rare}<div><b class="ya">YSRCP ${f(y.a)}</b> · <span class="yb">TDP+ ${f(y.b)}</span> <span class="muted">seats in 2014 / 2019 / 2024</span></div>${S.ord==="y"?`<div class="muted">Won 2019, lost 2024: ${fmt1(y.back)} · safe (all three): ${fmt1(y.safe)}${y.split?` · splits ${y.split} mandal${y.split>1?"s":""}`:""}</div>`:""}</div>`}
 const fmt1=v=>v==null?"–":(Math.abs(v-Math.round(v))<.05?String(Math.round(v)):v.toFixed(1));
-function setOrd(v){if(v==="y"&&!YS.length)return;if(S.ord===v)return;if(S.cmp)setCmp(false);if(v==="y"&&S.ur){S.ur=false}
-  S.ord=v;SETS=v==="y"?YS:(S.ur?UR.sets:D.sets);S.set=(SETS[0]||{}).o||1;S.seat=null;PW=null;for(const k in COLS)delete COLS[k];for(const k in ANCH)delete ANCH[k];
+function setOrd(v){if(v==="y"&&!YS.length)return;if(v==="d"&&!DP)return;if(S.ord===v)return;if(S.cmp)setCmp(false);if(v==="y"&&S.ur){S.ur=false}
+  S.ord=v;SETS=v==="y"?YS:v==="d"?DP.sets:(S.ur?UR.sets:D.sets);S.set=(SETS[0]||{}).o||1;S.seat=null;PW=null;for(const k in COLS)delete COLS[k];for(const k in ANCH)delete ANCH[k];
   document.querySelectorAll("#ord button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.v===v));
   if(v==="y"&&AFTER&&S.col!=="seat2"){const b=document.querySelector('#colby button[data-v="seat2"]');if(b){b.click();return}}
   render(true)}
@@ -657,7 +731,7 @@ function urBar(){if(!UR||!urList().length)return"";const n0=(D.sets[0]||{}).n||D
 function wireUR(){document.querySelectorAll(".urbar [data-ur]").forEach(b=>b.onclick=()=>setUR(b.dataset.ur==="1"))}
 function setUR(on){if(!UR||S.ur===on)return;if(S.ord==="y"){S.ord="p";document.querySelectorAll("#ord button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.v==="p"))}if(S.cmp)setCmp(false);S.ur=on;SETS=on?UR.sets:D.sets;S.set=1;S.seat=null;PW=null;for(const k in COLS)delete COLS[k];for(const k in ANCH)delete ANCH[k];render(true);
   const b=document.querySelector(`.urbar [data-ur="${on?1:0}"]`);if(b)b.focus()}
-function urOverlay(){gU.innerHTML="";if(!UR)return;const add=(els,m)=>{for(const e of els||[]){const h=document.createElementNS(NS,"path");h.setAttribute("d",e.getAttribute("d"));h.setAttribute("fill","url(#urbdot)");h.setAttribute("stroke","#7a2e0e");h.setAttribute("stroke-width","1.4");h.setAttribute("vector-effect","non-scaling-stroke");if(S.focus&&S.focus!==String(m))h.style.opacity=".3";gU.appendChild(h)}};
+function urOverlay(){gU.innerHTML="";if(!UR)return;const add=(els,m)=>{for(const e of els||[]){const h=document.createElementNS(NS,"path");h.setAttribute("d",e.getAttribute("d"));h.setAttribute("fill","url(#urbdot)");h.setAttribute("class","urb");h.setAttribute("stroke","#7a2e0e");h.setAttribute("stroke-width","1.4");h.setAttribute("vector-effect","non-scaling-stroke");if(S.focus&&S.focus!==String(m))h.style.opacity=".3";gU.appendChild(h)}};
   for(const id of UR.uv||[])add(ELV[id],(V[id]||{}).m);for(const id of UR.ut||[])add(ELT[id],(TOWN[id]||{}).m)}
 /* "4U" / "4R" on the map: the middle of the split mandal's urban part (dotted) and of its rural villages */
 function urMapLabels(k){if(!UR)return;const uset=new Set([...(UR.uv||[]),...(UR.ut||[])]);const placed=[];
@@ -683,17 +757,22 @@ function urHead(){if(!UR||!S.ur||!urList().length)return"";return` <b>Showing ur
 function urNotes(){if(!UR||!urList().length)return[];const one=urOne(),sp=UR.split[urList()[0]]||{};return[
   `<b>Urban / rural sets (test, ${esc(urNames())}).</b> Here ${one?esc(urNames()):"every mixed mandal that the maps can divide between seats ("+urAll()+")"} is counted as two pieces: its urban part (${one?fmt(sp.u)+" people ":""}${urWhat()}) and its rural part. Mixed mandals whose parts always stay in the same seats are left as whole mandals. A set lists which seats take each piece; two maps are the same set only if both pieces go to the same seats. The maps, the weights and the 10% rule are the same as for the mandal sets, so the percentages are comparable: adding up the urban / rural sets that share one mandal division gives that mandal set's percentage.`,
   `<b>Reading the urban / rural numbers.</b> Each seat shows how many of ${esc(urNames())}'s urban and rural people it gets, averaged over the maps with that set. Splitting the mandal into pieces can only add sets, never remove one, so each set's share is smaller and, with few maps, rougher. ${UR.basis==="today"?"Urban = inside today's urban local body (LGD); population is Census 2011.":"Urban = a Census 2011 town (municipality, outgrowth or census town)."} No law asks for urban or rural seats: this only shows where the town and the villages go.`]}
+/* how well the simulated maps cover the district's sets (stage set_votes, district_sets_coverage) */
+function covNote(){const c=curCov();if(c.cov==null)return"";const rough=c.cov<.8;
+  return ` <span class="${rough?"covwarn":"covok"}" title="Good-Turing coverage: the share of the maps whose set was seen more than once. Chao1: a lower-bound estimate of how many sets the maps would show if run much longer.">${rough?"<b>Rough:</b> ":""}${c.f1} of the ${c.sets} sets were seen on one map only, so about ${pct(1-c.cov)} of the maps fall in sets seen once${c.chains>1?`; the ${c.chains} map chains share ${c.common} set${c.common===1?"":"s"}`:""}. ${rough?"Treat the percentages as rough indications; a longer run (roughly "+fmt(c.needr!=null?c.needr:(c.need||0))+" more independent maps, a rough estimate) is needed for stable ones.":"The common sets are well covered."}${(SETS[0]||{}).n>SETS.length&&c.shownp!=null?` The ${SETS.length} sets listed hold ${pct(c.shownp)} of the maps; ${fmt((SETS[0]||{}).n-SETS.length)} rarer ones are not listed.`:""}</span>`}
 function head(){const top=SETS[0],n=top?top.n:0;
-  $("eyebrow").textContent=`Divisions · ${U.tag?U.tag+" · ":""}${fmt(DS.maps)} simulated maps`;
-  $("qb").innerHTML=U.quick?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
-  $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${n} possible way${n===1?"":"s"} to divide them`;
-  $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the simulated maps produce <b>${n} different set${n===1?"":"s"}</b>. Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.${resLine(curSet())}${urHead()}`;
-  const k=[[`${DS.seats}`,"Assembly seats"],[`${n}`,"ways to divide them (sets)"],[top?pct(top.p):"–","maps using Set 1"],[`${DS.mandals}`,"mandals"],[fmt(Object.keys(V).length),"villages / wards"]];
+  $("eyebrow").textContent=`Divisions · ${U.tag?U.tag+" · ":""}${fmt(curCov().maps||DS.maps)} simulated maps${S.ord==="d"?" · full run":""}`;
+  $("qb").innerHTML=S.ord==="d"&&DP?`<span class="qbadge" style="background:#ecfdf3;color:#065f46;border-color:#a6f4c5" title="Full run: ${DP.cov.chains} independent chains">Full run · ${fmt(DP.cov.maps)} maps · ${DP.cov.chains} chains</span>`:U.quick?`<span class="qbadge" title="Quick test run: ${fmt(DS.maps)} maps; chances are rough.">Quick run · ${fmt(DS.maps)} maps</span>`:"";
+  const CV=curCov(),rough=CV.cov!=null&&CV.cov<.8;
+  $("title").textContent=`${DS.n}: ${DS.seats} Assembly seats — ${fmt(n)} division${n===1?"":"s"} seen in ${fmt(CV.maps||DS.maps)} simulated maps`;
+  $("sub").innerHTML=`${esc(DS.n)} has <b>${DS.seats} Assembly seats</b> (${fmt(DS.pop)} people, ${fmt(D.dideal)} per seat here; state average seat ${fmt(D.ideal)}). A <b>set</b> is one whole way of dividing its ${DS.mandals} mandals among those ${DS.seats} seats; the ${fmt(CV.maps||DS.maps)} simulated maps show <b>${fmt(n)} different set${n===1?"":"s"}</b>${CV.chao1?`, and more exist that they did not reach: probably more than <b>${fmt(Math.max(CV.chao1,n))}</b> (rough estimate)`:""}.${covNote()} Seats are not named: each is a group of numbered mandals, e.g. <b>Set 1 · Seat A: ${top?seatTxt(ordered(top)[0]):"–"}</b>. The percentage is the share of simulated maps that divide the district that way; it is not a forecast.${resLine(curSet())}${urHead()}`;
+  const k=[[`${DS.seats}`,"Assembly seats"],[fmt(n),"sets seen"],...(CV.cov!=null?[[pct(CV.cov),"of the maps in sets seen more than once"]]:[]),[top?pct(top.p):"–","maps using Set 1"],[`${DS.mandals}`,"mandals"],[fmt(Object.keys(V).length),"villages / wards"]];
   $("kpis").innerHTML=k.map(([v,l])=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("")}
 function setsSection(){const shown=SETS.slice(0,S.top),sum=SETS.reduce((a,x)=>a+(x.p||0),0),base=new Set(SETS[0]?SETS[0].seats.map(t=>ck(t)):[]);
-  $("sethd").textContent=`${DS.n}: the ${SETS.length} way${SETS.length===1?"":"s"} to divide its ${DS.seats} Assembly seats`;
-  $("setp").innerHTML=(S.ord==="y"?`<p class="yexp"><b>YSRCP view:</b> the ${SETS.length} sets (of ${fmt(YS[0]&&YS[0].y?YS[0].y.n:SETS.length)} found) where YSRCP would have won the most Assembly seats with the 2014, 2019 and 2024 votes moved onto their seats, best first; TDP+ = TDP with JSP and BJP in 2014 and 2024. The percentage is still each set's chance under the rules: a favourable set that is rare is unlikely to be drawn. The Delimitation Commission does not use votes; past votes are a reference, not a forecast.</p>`:"")+(S.ord==="y"?"":urBar())+(S.col==="seat2"?(S.ord==="y"?"YSRCP's best first.":"Most common first.")+" Click a set to show it on the map."+(PAST()?" Colours: elections YSRCP won in the seat (2014, 2019, 2024) – blue all three, green two, orange one, red none. Stripes = a split mandal whose seats have different colours.":""):`${S.ord==="y"?"YSRCP's best first":"Most common first"}. Each line is one seat: the mandal numbers it holds, its people and size against ${D.basis==="district"?`this district's average seat (${fmt(D.dideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`:`the state average seat (${fmt(D.ideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`}. Seats marked with a blue edge differ from Set 1; ▲ = close to the size limit. A tag such as “SC · 74%” means the seat is SC-reserved on 74% of the maps with that set (SC / ST from 50%; below that it is shown as General). Click a set to show it on the map.`);wireUR();
-  $("sets").innerHTML=shown.map(x=>`<button class="setcard${x.o===S.set?" on":""}" data-o="${x.o}"${x.o===S.set?' aria-current="true"':""} aria-label="Set ${x.o}, ${pct(x.p)} of maps${(()=>{const n={SC:0,ST:0};ordered(x).forEach(t=>{const r=resCat(t);if(r.v>=RS.cut[0])n[r.c]++});return n.SC||n.ST?`, ${n.SC} SC and ${n.ST} ST seats`:""})()}"><div class="top"><b>${S.ord==="y"&&x.y?`<span class="yrank">YSRCP #${SETS.indexOf(x)+1}</span> `:""}Set ${x.o}</b><span class="pct" title="Chance of this set under the rules (SOP)">${pct(x.p)}</span></div>${mini(x)}${yLine(x)}
+  const CV=curCov(),nAll=(SETS[0]||{}).n||SETS.length;
+  $("sethd").textContent=`${DS.n}: ${S.ord==="y"?"the best sets for YSRCP":SETS.length<nAll?`the ${SETS.length} most common of the ${nAll} sets seen`:`the ${SETS.length} set${SETS.length===1?"":"s"} seen`} for its ${DS.seats} Assembly seats`;
+  $("setp").innerHTML=(S.ord==="d"?deepExp():"")+(S.ord==="y"?`<p class="yexp"><b>YSRCP view:</b> the ${SETS.length} sets (of ${fmt(YS[0]&&YS[0].y?YS[0].y.n:SETS.length)} found) where YSRCP would have won the most Assembly seats with the 2014, 2019 and 2024 votes moved onto their seats, best first; TDP+ = TDP with JSP and BJP in 2014 and 2024. The percentage is still each set's chance under the rules: a favourable set that is rare is unlikely to be drawn. The Delimitation Commission does not use votes; past votes are a reference, not a forecast.</p>`:"")+(S.ord!=="p"?"":urBar())+(S.col==="seat2"?(S.ord==="y"?"YSRCP's best first.":"Most common first.")+" Click a set to show it on the map."+(PAST()?" Colours: elections YSRCP won in the seat (2014, 2019, 2024) – blue all three, green two, orange one, red none. Stripes = a split mandal whose seats have different colours.":""):`${S.ord==="y"?"YSRCP's best first":"Most common first"}. Each line is one seat: the mandal numbers it holds, its people and size against ${D.basis==="district"?`this district's average seat (${fmt(D.dideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`:`the state average seat (${fmt(D.ideal)}), the basis of the ±${Math.round(U.tol*100)}% limit in this scenario`}. Seats marked with a blue edge differ from Set 1; ▲ = close to the size limit. A tag such as “SC · 74%” means the seat is SC-reserved on 74% of the maps with that set (SC / ST from 50%; below that it is shown as General). Click a set to show it on the map.`);wireUR();
+  $("sets").innerHTML=shown.map(x=>`<button class="setcard${x.o===S.set?" on":""}" data-o="${x.o}"${x.o===S.set?' aria-current="true"':""} aria-label="Set ${x.o}, ${pct(x.p)} of maps${(()=>{const n={SC:0,ST:0};ordered(x).forEach(t=>{const r=resCat(t);if(r.v>=RS.cut[0])n[r.c]++});return n.SC||n.ST?`, ${n.SC} SC and ${n.ST} ST seats`:""})()}"><div class="top"><b>${S.ord==="y"&&x.y?`<span class="yrank">YSRCP #${SETS.indexOf(x)+1}</span> `:""}Set ${x.o}</b><span class="pct" title="Chance of this set under the rules (SOP)">${pct(x.p)}</span></div>${mini(x)}${dLine(x)}${yLine(x)}
       <div class="meta">${x.maps} of ${fmt(DS.maps)} maps (unweighted)${Math.abs((x.p||0)-(x.pr||0))>.2?` · ${pct(x.pr)} unweighted`:""}${x.maps<=3?` · <span style="color:#7a2e0e;font-weight:600">rests on ${x.maps} map${x.maps===1?"":"s"}: may be chance</span>`:""}</div>
       ${S.col==="seat2"?"":ordered(x).map((s,i)=>{const diff=x.o>1&&!base.has(ck(s));return`<div class="ln${resMatch(x,i)?"":" dim"}"${diff?' style="background:#eff6ff;box-shadow:inset 3px 0 0 #1d4ed8;border-radius:6px"':""}><span class="sw" style="background:${seatFill(x,i)}"></span><span><b>Seat ${L[i]}</b>: ${seatTxt(s)}${urTxt(s)}${resTag(s)}${diff?` <span class="muted nowrap" style="font-size:11.5px">≠ Set ${SETS[0].o}</span>`:""}</span><span class="p${Math.abs(s.dev||0)>U.tol*.8?" hi":""}" title="${D.basis==="district"?`vs district average; vs state average ${sgn(s.devs)}`:"vs state average"}">${fmt(s.pop)} · ${sgn(s.dev)}</span></div>`}).join("")}${urVar(x)}
       <div class="pbar"><div style="width:${(x.p||0)*100}%"></div></div></button>`).join("")+
@@ -746,7 +825,37 @@ function notes(){$("notes").innerHTML=[
   `<b>SC / ST seats.</b> The number of SC and ST seats is fixed statewide (population shares); which seats get them is decided on each statewide map, ST first where the ST share is highest, then SC where the SC share is highest, spread across districts (rules reservation_order, sc_district_spread; ASSUMED). A seat's tag (e.g. "ST 100%") is the share of the maps with that set on which it is reserved.`,
   ...urNotes(),...(U.quick?[`<b>Quick run: read the percentages as rough.</b> They show how often a division came up among ${fmt(DS.maps)} computer-drawn legal maps, not the chance the Delimitation Commission chooses it. In a review of this quick run (18 Dec 2026), its two separate simulation chains found largely different sets (in Guntur Set 1 came out 86% in one chain and 9% in the other), so a set's share can move a lot in a full run. Each set shows how many maps it rests on; one seen on 1–3 maps may be chance.`]:[]),`<b>Neutral.</b> This page describes possible divisions. It does not recommend any boundary.`].map(x=>`<li>${x}</li>`).join("")}
 function render(refit){head();paint();panel();seatVotes();setsSection();key();mandalSummary();notes();drawCmpM();if(refit)whole();fitFrame()}
-document.querySelectorAll("#ord button").forEach(b=>b.onclick=()=>setOrd(b.dataset.v));if(!YS.length){const f=$("ordfld");if(f)f.style.display="none"}
+document.querySelectorAll("#bg button").forEach(b=>b.onclick=()=>setBg(b.dataset.v));
+/* full-screen map: the frame goes full screen (Fullscreen API on the iframe, same origin) and the map card fills it; without
+   the API (or if refused) the map still fills the frame's window. Esc / the button leave. */
+let fsStyle=null;
+/* the frame itself is pinned over the whole browser window (works everywhere, as long as the page is ours), and the
+   browser is asked for true full screen on top of that (granted on most desktops; refused in some embedded browsers) */
+function frameCover(on){try{const f=window.frameElement;if(!f)return;
+  if(on){fsStyle=f.getAttribute("style")||"";f.style.cssText=fsStyle+";position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483000!important;border:0!important;background:#101828"}
+  else if(fsStyle!=null){f.setAttribute("style",fsStyle);fsStyle=null}}catch(e){}}
+function mapFs(on){const b=document.body;if(on===b.classList.contains("mapfs"))return;
+  if(on){b.classList.add("mapfs");frameCover(true);try{const f=window.frameElement;(f||document.documentElement).requestFullscreen?.().catch(()=>{})}catch(e){}}
+  else{b.classList.remove("mapfs");frameCover(false);if(!b.classList.contains("present")){try{const d=window.parent.document;if(d.fullscreenElement)d.exitFullscreen();else if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}}   /* in Present mode the screen stays full: only the map shrinks back */
+  $("fsbtn").setAttribute("aria-pressed",String(on));$("fsbtn").textContent=on?"✕ Exit full screen":"⛶ Full screen";
+  setTimeout(()=>{if(typeof refitMap==="function")refitMap();if(!on){lastH=0;fitFrame();try{svg.scrollIntoView({block:"center"})}catch(e){}}},300);   /* back to the map (Streamlit scrolls a container, not the window) */
+  fsBg()}
+function fsBg(){const v=S.sat?(S.names?"hyb":"sat"):"plain";document.querySelectorAll("#mapfs [data-bgv]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.bgv===v)))}
+$("fsbtn").onclick=()=>mapFs(!document.body.classList.contains("mapfs"));
+$("fswhole").onclick=()=>whole();
+/* + / − : zoom around the middle of the map (same limits as Ctrl/⌘ + scroll), animated */
+function zoomBy(f){const w=Math.min(D.W*1.3,Math.max(D.W/120,VB[2]*f)),h=w*VB[3]/VB[2],cx=VB[0]+VB[2]/2,cy=VB[1]+VB[3]/2;zoomTo([cx-w/2,cy-h/2,w,h])}
+$("zin").onclick=()=>zoomBy(1/1.6);$("zout").onclick=()=>zoomBy(1.6);
+addEventListener("keydown",e=>{const t=e.target&&e.target.tagName;if(e.defaultPrevented||t==="INPUT"||t==="TEXTAREA"||t==="SELECT"||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.target&&e.target.closest&&e.target.closest("#key,.setcard,#seatv"))return;     /* + there adds a mandal to the comparison */
+  if(e.key==="+"||e.key==="="){zoomBy(1/1.6);e.preventDefault()}else if(e.key==="-"||e.key==="_"){zoomBy(1.6);e.preventDefault()}});
+document.querySelectorAll("#mapfs [data-bgv]").forEach(x=>x.onclick=()=>{setBg(x.dataset.bgv);fsBg()});
+if(!G)document.querySelectorAll("#mapfs .fsonly [data-bgv]").forEach(x=>x.style.display="none");
+addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.classList.contains("mapfs"))mapFs(false)});
+try{window.parent.document.addEventListener("fullscreenchange",()=>{if(!window.parent.document.fullscreenElement&&document.body.classList.contains("mapfs"))mapFs(false)})}catch(e){}
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&document.body.classList.contains("mapfs")){try{if(window.parent.document.fullscreenElement)return}catch(e){}mapFs(false)}});$("satop").oninput=e=>{svg.style.setProperty("--satop",(e.target.value/100).toFixed(2));try{localStorage.setItem("dsets_satop",e.target.value)}catch(_){}};
+try{const o=localStorage.getItem("dsets_satop");if(o!=null&&+o>=0&&+o<=90){$("satop").value=o;svg.style.setProperty("--satop",(o/100).toFixed(2))}}catch(_){}if(!G){const f=$("bgfld");if(f)f.style.display="none"}else{let v0="plain";try{v0=localStorage.getItem("dsets_bg")||"plain"}catch(e){}if(v0==="sat"||v0==="hyb")setBg(v0)}
+document.querySelectorAll("#ord button").forEach(b=>b.onclick=()=>setOrd(b.dataset.v));if(!YS.length&&!DP){const f=$("ordfld");if(f)f.style.display="none"}if(!YS.length){const b=document.querySelector('#ord button[data-v="y"]');if(b)b.remove()}if(!DP){const b=document.querySelector('#ord button[data-v="d"]');if(b)b.remove()}
 document.querySelectorAll("#topn button").forEach(b=>b.onclick=()=>{const c=b.dataset.v==="cmp";document.querySelectorAll("#topn button").forEach(x=>x.setAttribute("aria-pressed",x===b));if(!c)S.top=+b.dataset.v;setCmp(c);if(!c){setsSection();drawCmpM();fitFrame()}});
 document.querySelectorAll("#colby button").forEach(b=>b.onclick=()=>{S.col=b.dataset.v;document.querySelectorAll("#colby button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   $("partyfld").style.display=S.col==="votes"?"":"none";render(false)});
@@ -756,7 +865,7 @@ $("party").onchange=e=>{S.party=e.target.value;render(false)};
 document.querySelectorAll("#resf button").forEach(b=>b.onclick=()=>{S.res=b.dataset.v;document.querySelectorAll("#resf button").forEach(x=>x.setAttribute("aria-pressed",x===b));render(false)});
 document.querySelectorAll("#lev button").forEach(b=>b.onclick=()=>{S.lev=b.dataset.v;document.querySelectorAll("#lev button").forEach(x=>x.setAttribute("aria-pressed",x===b));paint()});
 $("back").onclick=whole;$("legend").addEventListener("click",e=>{const t=e.target.closest("[data-seat]");if(t)showSeat(+t.dataset.seat)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.focus)whole();else if(e.key==="Escape"&&S.seat!=null)showSeat(S.seat)});
+document.addEventListener("keydown",e=>{if(document.body.classList.contains("mapfs"))return;if(e.key==="Escape"&&S.focus)whole();else if(e.key==="Escape"&&S.seat!=null)showSeat(S.seat)});
 /* ---------- compare two sets: a separate view; the normal map, cards and colours are not touched ---------- */
 const CX={ext:["#c4b5e8","#8fd3d9"],a:null,b:null};
 /* villages of a mandal; a village drawn inside another mandal than the one it is filed under goes where it lies (Tenali) */
@@ -857,7 +966,7 @@ $("cmpsw").onclick=()=>{[CX.a,CX.b]=[CX.b,CX.a];drawCmp()};
     tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(e.clientY+14+tip.offsetHeight>innerHeight?e.clientY-tip.offsetHeight-10:e.clientY+14)+"px"});
   el.addEventListener("mouseleave",()=>{clear();CX.h=null})});
 (function(){let w=0,h=0;new ResizeObserver(()=>{const a=$("cmapa");if(!S.cmp||a.clientWidth<10)return;if(Math.abs(a.clientWidth-w)>12||Math.abs(a.clientHeight-h)>12){w=a.clientWidth;h=a.clientHeight;drawCmp()}}).observe($("cmapa"))})();
-let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("fs"))return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
+let lastH=0;function fitFrame(){try{const f=window.frameElement;if(!f||document.body.classList.contains("fs")||document.body.classList.contains("mapfs"))return;const h=Math.ceil(document.querySelector(".page").getBoundingClientRect().height+16);if(Math.abs(h-lastH)>1){lastH=h;f.style.height=h+"px"}}catch(e){}}
 new ResizeObserver(fitFrame).observe(document.body);
 let lastW=innerWidth;addEventListener("resize",()=>{if(typeof applyLay==="function")applyLay(false);if(Math.abs(innerWidth-lastW)>40){lastW=innerWidth;if(S.focus)zoomTo(M[S.focus].bb?fitBox(M[S.focus].bb,.15):fitBox(bbox(Object.keys(M),M),.03));else zoomTo(fitBox(bbox(Object.keys(M),M),.03))}else labels()});   // a hidden tab opens
 /* ---------- compare mandals across sets: rows = chosen mandals, columns = the sets shown; display only, nothing here changes data ---------- */

@@ -209,6 +209,6 @@ def run_district(job: dict) -> dict:
         n_min = min(len(x) for x in chains)
         rhat = gelman_rubin([x[:n_min] for x in chains]) if len(chains) > 1 and n_min > 1 else float("nan")
         diag.append({"district_code": job["district"], "statistic": col, "rhat": rhat})
-    return {"district": job["district"], "maps": maps, "stats": stats, "diagnostics": diag,
+    return {"district": job["district"], "chain_id": job.get("chain_id", 0), "maps": maps, "stats": stats, "diagnostics": diag,
             "acceptance": sum(accept) / len(accept), "seconds": time.time() - t0, "nodes": len(G),
             "steps_per_second": job["chains"] * job["steps"] / max(time.time() - t0, 1e-9)}

@@ -456,3 +456,21 @@ Checks: votes preserved on every map; statewide on the most likely sets 97.6 / 2
 results scaled to 266 seats 101.8 / 229.5 / 16.7. Review 2026-12-19: most "best" sets are tie-breaks inside the
 margin of close seats, often rare under the rules; quick runs. Votes are not a criterion in the Act (s.9); this view
 is a reading of past results, not a forecast or a rule.
+
+## Full run of one district: how sure are the set chances? (`deep.py`, stages `deep`, `deep_report`)
+
+`scripts/deep_district.sh LGD-519` runs many independent ReCom chains for one district (default 12 chains × 20,000
+steps, a map kept every 40 steps) and `deep_report` measures how far the set chances can be trusted:
+
+- **Coverage** (Good-Turing): 1 − (sets seen once) / (draws). Thinned maps of one chain often repeat the previous set,
+  so a set repeated on consecutive maps of one chain counts as one draw (`run_counts`). Chao1 gives a rough estimate of
+  how many sets exist; "maps still needed for 95%" is a rough Chao–Jost extrapolation.
+- **Families**: a set joins the family of the most likely set it matches in all but two seats (one boundary moved
+  between two neighbouring seats). Sets are compared with family heads only, so families do not chain.
+- **Do the chains agree?** The largest gap (total variation) between two chains' family shares, set against the gap
+  chance alone gives at these chain sizes (chain labels shuffled, `null_tv`).
+- **R-hat**: split R-hat on the seat statistics and on "this map holds family / set X" for the five most likely of
+  each (catches chains stuck in different modes).
+- **Likely range** of a set's or family's chance: 90% interval from re-drawing the chains with replacement
+  (`chain_bootstrap`; the chains are the independent units), SOP-weighted like the chance itself.
+- **Settled** when family coverage ≥ 95%, the family gap is within 10 points of chance and every R-hat ≤ 1.05.

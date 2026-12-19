@@ -229,6 +229,9 @@ def _same_table(con, a: str, b: str) -> bool:
     return con.execute(f"SELECT count(*) FROM (SELECT * FROM {a} EXCEPT ALL SELECT * FROM {b})").fetchone()[0] == 0
 
 
+DEEP_EXAMPLE_SETS = 20                    # full-run sets whose example map the dashboard can draw (_deep_block)
+
+
 def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None = None) -> Path:
     """Copy what the dashboard reads into ONE self-contained DuckDB file (for hosting, e.g. Streamlit Community Cloud).
 
@@ -271,6 +274,14 @@ def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None
             if same:
                 con.execute(f'CREATE VIEW {schema}."{name}" AS SELECT * FROM {same}."{name}"')
                 shared += 1
+            elif schema == "gold" and name == "deep_assignment" and ("gold", "deep_sets") in objs:
+                # a full run keeps every map (millions of rows); the dashboard shows one example map for each of the
+                # DEEP_EXAMPLE_SETS most likely sets, so only those maps are copied
+                con.execute(f'CREATE TABLE gold."deep_assignment" AS SELECT a.* FROM src.gold."deep_assignment" a '
+                            f'JOIN (SELECT DISTINCT scenario_id, CAST(district_code AS VARCHAR) AS dc, example_map '
+                            f'FROM src.gold."deep_sets" WHERE option <= {DEEP_EXAMPLE_SETS}) s '
+                            f'ON a.scenario_id = s.scenario_id AND CAST(a.district_code AS VARCHAR) = s.dc '
+                            f'AND a.map_no = s.example_map')
             else:
                 con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
                 if schema.startswith("silver"):

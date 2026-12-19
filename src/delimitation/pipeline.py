@@ -991,13 +991,16 @@ def stage_ur_sets(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> No
 
 
 def stage_set_votes(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
-    """Past Assembly results (2014, 2019, 2024) on EVERY district set of the latest mandals run (set_votes.py):
+    """Past Assembly results (2014, 2019, 2024) on EVERY district set of the latest mandals run (set_votes.py), and how
+    well the maps cover each district's sets (district_sets_coverage: Good-Turing coverage, Chao1, chain agreement):
     mandal votes moved onto each map's seats (a split mandal by its adults), a seat won by YSRCP or by TDP with its
     allies in the years they fought together (config alliance_contested_together); per set the seats each side would
     have won (mean, min, max over the set's maps), close seats (vote_quality.close_margin), per seat the share of the
     set's maps YSRCP wins, and the set's rank in its district by YSRCP's seats (the Divisions tab's YSRCP view).
     Reads the mandals run (its ensemble assignment, map_sop_weights), the reservation run (ensemble_maps), silver
     graph_nodes and mandal_votes. Writes district_sets_votes. No new simulation; display only."""
+    import json
+
     from . import set_votes as SV
     from .store import latest_successful_run
     from .urban_sets import piece_table
@@ -1027,19 +1030,247 @@ def stage_set_votes(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> 
     cat = pd.read_parquet(need[3])[["map_no", "ac_id", "category"]]
     out = SV.rank_sets(am, win, pd.read_parquet(need[2]), cat, share, close)
     out = out.rename(columns={"seats": "n_seats", "seats_json": "seats"})
+    # how well the maps cover each district's sets (red-team review 2026-12-19): Good-Turing coverage, Chao1,
+    # agreement between chains; the Divisions tab says "N sets seen in M maps" with these, never "N possible ways"
+    from . import deep as DP
+    chains = pd.read_parquet(ens[0], columns=["map_no", "district_code", "chain"]).drop_duplicates(["district_code", "map_no"])
+    wt = pd.read_parquet(need[2])
+    cov = []
+    for dc, g_ in out.groupby("district_code"):
+        key = pd.Series({int(m): int(r.option) for r in g_.itertuples(index=False) for m in json.loads(r.map_list)})
+        ch = chains[chains["district_code"] == dc].set_index("map_no")["chain"]
+        w_ = wt[wt["district_code"] == dc].set_index("map_no")["weight"]
+        c = DP.coverage_report(key, ch.reindex(key.index), w_)
+        c.update({"district_code": dc, "maps_needed_for_95": DP.chao1_needed_maps(key.value_counts().tolist()),
+                  "stored_sets_p_sop": float(g_.nsmallest(20, "option")["p_sop"].sum())})
+        cov.append(c)
+    run.write_table("district_sets_coverage", pd.DataFrame(cov).assign(scenario_id=scenario["id"]))
+    out = out.drop(columns=["map_list"])
     run.write_table("district_sets_votes", out.assign(scenario_id=scenario["id"], side_a="YSRCP",
                                                       side_b="TDP (+ JSP, BJP in " + ", ".join(map(str, ally)) + ")"))
 
 
+def stage_deep(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """Deep (full-length) ensemble for ONE district (`--district`, `--chains`, `--steps`; deep.py): many independent
+    ReCom chains in parallel, every post-burn-in state kept (thinned by model.ensemble.deep_thin). Writes
+    deep_assignment (map_no, chain, step, node_id, seat), deep_stats, deep_diagnostics (R-hat across chains),
+    deep_runtime. Own table names: the dashboard's ensemble data is untouched. Batch job (minutes to hours)."""
+    import multiprocessing as mp
+    import os
+    import time
+
+    from . import deep as DP
+
+    code = str(scenario["district"])
+    g = district_graphs(cfg, scenario, run, df)
+    base = [j for j in ensemble_jobs(cfg, g) if j["district"] == code]
+    if not base:
+        raise ValueError(f"District {code} not found (known: {sorted(g['seats'])[:5]}...)")
+    e = cfg.model.get("ensemble", {})
+    base[0]["thin"] = int(e.get("deep_thin", 20))
+    jobs = DP.deep_jobs(base[0], int(scenario["chains"]), int(scenario["steps"]), int(cfg.model.get("seed", 42)))
+    w = e.get("parallel_workers", "auto")
+    workers = max(1, (os.cpu_count() or 2) - 1) if w == "auto" else int(w)
+    t0, res = time.time(), []
+    print(f"Deep run {code} ({scenario['id']}): {len(jobs)} chains x {scenario['steps']} steps on "
+          f"{min(workers, len(jobs))} workers", file=sys.stderr, flush=True)
+    with mp.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
+        for r in pool.imap_unordered(DP.run_chain, jobs, chunksize=1):
+            res.append(r)
+            print(f"  chain {r['chain_id']} done ({len(res)}/{len(jobs)}, {time.time() - t0:.0f}s)",
+                  file=sys.stderr, flush=True)
+    res.sort(key=lambda r: r["chain_id"])
+    order = res[0]["order"]
+    import numpy as np
+    meta = [(r["chain_id"], m, step) for r in res for m, step, _ in r["states"]]
+    seats = np.concatenate([vec for r in res for _, _, vec in r["states"]])
+    k, n_ = len(meta), len(order)
+    mt = np.array(meta, dtype=np.int64).reshape(-1, 3) if k else np.zeros((0, 3), dtype=np.int64)
+    a = pd.DataFrame({"district_code": pd.Categorical([code] * (k * n_)),
+                      "map_no": np.repeat(mt[:, 0] * 100000 + mt[:, 1], n_).astype(np.int32),
+                      "chain": np.repeat(mt[:, 0], n_).astype(np.int16),
+                      "step": np.repeat(mt[:, 2], n_).astype(np.int32),
+                      "node_id": pd.Categorical.from_codes(np.tile(np.arange(n_), k), categories=order),
+                      "seat": seats.astype(np.int16)})
+    run.write_table("deep_assignment", a.assign(scenario_id=scenario["id"]))
+    st = pd.DataFrame([x for r in res for x in r["stats"]])
+    run.write_table("deep_stats", st.assign(scenario_id=scenario["id"]))
+    from .ensemble import gelman_rubin
+    diag = []
+    for col in [c_ for c_ in st.columns if c_ not in ("district_code", "chain", "step")]:
+        ch = [g_[col].tolist() for _, g_ in st.groupby("chain")]
+        n_min = min(len(x) for x in ch)
+        diag.append({"district_code": code, "statistic": col,
+                     "rhat": gelman_rubin([x[:n_min] for x in ch]) if len(ch) > 1 and n_min > 1 else float("nan"),
+                     "chains": len(ch), "states_per_chain": n_min})
+    run.write_table("deep_diagnostics", pd.DataFrame(diag).assign(scenario_id=scenario["id"]))
+    run.write_table("deep_runtime", pd.DataFrame([{"district_code": code, "chain": r["chain_id"],
+                                                   "seconds": round(r["seconds"], 1), "acceptance": r["acceptance"],
+                                                   "states": len(r["states"])} for r in res])
+                    .assign(scenario_id=scenario["id"]))
+
+
+def stage_deep_report(cfg: Config, scenario: dict, run: Run, df: pd.DataFrame) -> None:
+    """What a deep run (`--stage deep`) says about ONE district (`--district`): every set with its weighted chance
+    (SOP weights as in the mandals stage) and its share in each chain; coverage (Good-Turing, Chao1, maps still
+    needed for 95%), convergence (R-hat, between-chain total variation), the sets-seen curve; near-duplicate
+    families; how much of the deep mass the quick run's sets cover; urban / rural placements of every mixed mandal;
+    past results per set (YSRCP vs TDP + allies); seat sizes against the ±10% limit. Writes deep_* tables."""
+    import json
+
+    import numpy as np
+
+    from . import deep as DP
+    from . import mandals as M
+    from . import set_votes as SV
+    from . import urban_sets as UR
+    from .store import latest_successful_run
+
+    code, sid = str(scenario["district"]), scenario["id"]
+    dr = latest_successful_run(run.data_dir, stage="deep", scenario=sid)
+    if dr is None or str(dr.get("parameters", {}).get("district")) != code:
+        raise FileNotFoundError(f"No deep run for {code} in '{sid}': run --stage deep --district {code} first")
+    gold = run.data_dir / "gold" / "runs"
+    silver = silver_dir(run.data_dir, scenario)
+    g = district_graphs(cfg, scenario, run, df)
+    run.add_input(gold / dr["run_id"] / "deep_assignment.parquet")
+    a = pd.read_parquet(gold / dr["run_id"] / "deep_assignment.parquet")
+    a["node_id"] = a["node_id"].astype(str)
+    a["district_code"] = a["district_code"].astype(str)
+    chain_of = a.drop_duplicates("map_no").set_index("map_no")["chain"]
+    step_of = a.drop_duplicates("map_no").set_index("map_no")["step"]
+    nodes = pd.read_parquet(silver / "graph_nodes.parquet")
+    nodes = nodes[nodes["node_id"].isin(set(a["node_id"]))]
+    share = float(cfg.rule("set_member_share")) if "set_member_share" in cfg.rules else 0.10
+    tol = float(scenario.get("tolerance", cfg.rule("tolerance")))
+    q = float(g["quotas"][code])
+    # seat sizes and SOP weights
+    pop = dict(zip(nodes["node_id"], nodes["total_population"]))
+    a["pop"] = a["node_id"].map(pop).fillna(0)
+    sp = a.groupby(["map_no", "seat"])["pop"].sum().reset_index()
+    sp["deviation"] = sp["pop"] / q - 1
+    sp["ac_id"] = code + "-" + sp["seat"].astype(int).map(lambda s_: f"{s_:02d}")
+    sp["district_code"] = code
+    edges = pd.read_parquet(silver / "graph_edges.parquet", columns=["node_a", "node_b"])
+    weights = M.sop_map_weights(a, nodes, edges, sp[["map_no", "ac_id", "deviation", "district_code"]], tol,
+                                cfg.raw.get("sop_weighting", {}))
+    am = UR.piece_table(a, nodes, pd.Series(dtype=float), [])
+    sets = M.district_sets(am, weights, share, top=10 ** 6, with_maps=True)
+    maps_of = {int(r.option): json.loads(r.map_list) for r in sets.itertuples(index=False)}
+    key = pd.Series({mp: o for o, ms in maps_of.items() for mp in ms}, name="option")
+    fam = DP.families(sets)
+    chains = sorted(chain_of.unique())
+    w = weights.set_index("map_no")["weight"]
+    wk = w.reindex(key.index).fillna(0.0)
+    per_chain = pd.crosstab(key, chain_of.reindex(key.index), values=wk, aggfunc="sum").fillna(0.0)
+    per_chain = per_chain.reindex(columns=chains, fill_value=0.0)
+    per_chain = per_chain / per_chain.sum(axis=0)            # weighted, like p_sop (red team 2026-12-19)
+    out = sets.drop(columns=["map_list", "map_acs"]).copy()
+    out["family"] = out["option"].map(fam)
+    out["chain_share_min"] = out["option"].map(per_chain.min(axis=1))
+    out["chain_share_max"] = out["option"].map(per_chain.max(axis=1))
+    out["chains_seen"] = out["option"].map((per_chain > 0).sum(axis=1))
+    fam_p = out.groupby("family")["p_sop"].sum()
+    out["family_p_sop"] = out["family"].map(fam_p)
+    out["family_size"] = out["family"].map(out.groupby("family").size())
+    # 90% intervals by resampling whole chains (the independent units), for the 200 most likely sets and families
+    fkey = key.map(fam)
+    bs = DP.chain_bootstrap(key, chain_of, w, keep=out.nsmallest(200, "option")["option"].tolist())
+    out["p_lo"], out["p_hi"] = out["option"].map(bs["lo"]), out["option"].map(bs["hi"])
+    out["top_share"] = out["option"].map(bs["top_share"])
+    bf = DP.chain_bootstrap(fkey, chain_of, w, keep=fam_p.sort_values(ascending=False).head(200).index.tolist())
+    out["family_p_lo"], out["family_p_hi"] = out["family"].map(bf["lo"]), out["family"].map(bf["hi"])
+    out["family_top_share"] = out["family"].map(bf["top_share"])
+    # quick run's sets: how much of the deep mass they cover
+    qrun = latest_successful_run(run.data_dir, stage="mandals", scenario=sid)
+    quick_cov = float("nan")
+    quick_run = None
+    if qrun is not None and (gold / qrun["run_id"] / "district_sets.parquet").exists():
+        qpath = [i["path"] for i in qrun["inputs"] if i["path"].endswith("ensemble_assignment.parquet")][0]
+        quick_run = Path(qpath).parent.name                   # the ensemble run the quick sets come from
+        qa = UR.piece_table(pd.read_parquet(_local_run_file(run.data_dir, qpath),
+                            columns=["map_no", "district_code", "node_id", "seat"]).query("district_code == @code"),
+                            nodes, pd.Series(dtype=float), [])
+        qkeys = set(M.district_sets(qa, None, share, top=10 ** 6)["seats"].map(
+            lambda js: "|".join(s_["codes"] for s_ in json.loads(js))))
+        dk = out["seats"].map(lambda js: "|".join(s_["codes"] for s_ in json.loads(js)))
+        out["in_quick_run"] = dk.isin(qkeys)
+        quick_cov = float(out.loc[out["in_quick_run"], "p_sop"].sum())
+    cov = DP.coverage_report(key, chain_of, w, step_of)
+    fc = DP.coverage_report(fkey, chain_of, w, step_of)   # the same checks on families of near-identical sets
+    cov.update({f"family_{k}": v for k, v in fc.items() if k in (
+        "coverage", "chao1", "f1", "tv_max", "tv_mean", "tv_null", "sets_in_every_chain", "sop_mass_seen_once",
+        "coverage_runs", "chao1_runs", "runs", "needed_runs_for_95")})
+    top_f = fam_p.sort_values(ascending=False).head(5)
+    cov["top_families"] = json.dumps([{"family": int(f_), "p_sop": round(float(p_), 4),
+                                       "lo": round(float(bf.loc[f_, "lo"]), 4), "hi": round(float(bf.loc[f_, "hi"]), 4)}
+                                      for f_, p_ in top_f.items()])
+    # mode-mixing check: split R-hat of "the map has this family / set" for the 5 most likely of each
+    rh_f = DP.indicator_rhat(fkey, chain_of, step_of, top_f.index.tolist())
+    rh_s = DP.indicator_rhat(key, chain_of, step_of, out.nsmallest(5, "option")["option"].tolist())
+    cov.update({"district_code": code, "scenario_id": sid, "deep_run": dr["run_id"],
+                "maps_needed_for_95": DP.chao1_needed_maps(key.value_counts().tolist()),
+                "families": int(out["family"].nunique()), "quick_run_sets_cover_p_sop": quick_cov,
+                "quick_run": quick_run, "deep_config_version": dr.get("config_version"),
+                "seats": int(g["seats"][code]), "quota": q, "tolerance": tol,
+                "district_avg_vs_state": float((nodes["total_population"].sum() / g["seats"][code])
+                                               / (g["population"] / g["seats_ac"]) - 1),
+                "seats_within_1pt_of_limit": float((sp["deviation"].abs() > tol - 0.01).mean()),
+                "mean_abs_deviation": float(sp["deviation"].abs().mean()),
+                "max_abs_deviation": float(sp["deviation"].abs().max())})
+    diag = pd.read_parquet(gold / dr["run_id"] / "deep_diagnostics.parquet")
+    cov["rhat_stats_max"] = float(diag["rhat"].max())
+    cov["rhat_family_max"] = float(np.nanmax(list(rh_f.values()))) if rh_f else float("nan")
+    cov["rhat_set_max"] = float(np.nanmax(list(rh_s.values()))) if rh_s else float("nan")
+    cov["rhat_max"] = float(np.nanmax([cov["rhat_stats_max"], cov["rhat_family_max"], cov["rhat_set_max"]]))
+    cov["rhat"] = json.dumps({**{r.statistic: round(float(r.rhat), 3) for r in diag.itertuples(index=False)},
+                              **{f"family {int(k_)}": round(float(v_), 3) for k_, v_ in rh_f.items()},
+                              **{f"set {int(k_)}": round(float(v_), 3) for k_, v_ in rh_s.items()}})
+    run.write_table("deep_coverage", pd.DataFrame([cov]))
+    order = (step_of * 1000 + chain_of).rename("order")                # interleave chains step by step
+    run.write_table("deep_curve", DP.discovery_curve(key, order).assign(district_code=code, scenario_id=sid))
+    run.write_table("deep_sets", out.assign(scenario_id=sid))
+    mapset = pd.DataFrame({"map_no": key.index.astype(int), "option": key.to_numpy().astype(int)})
+    mapset["family"] = mapset["option"].map(fam).astype(int)
+    mapset["chain"] = mapset["map_no"].map(chain_of).astype(int)
+    mapset["step"] = mapset["map_no"].map(step_of).astype(int)
+    mapset["weight"] = mapset["map_no"].map(w).fillna(0.0)
+    run.write_table("deep_map_sets", mapset.assign(district_code=code, scenario_id=sid))   # which set each map has
+    # urban / rural: every mixed mandal the maps divide differently
+    units = pd.read_parquet(silver / "census2011_village_pca.parquet", columns=["unit_id", "rural_urban", "total_population"])
+    ulb = scenario.get("urban_basis") == "ulb" and (silver / "urban_now_unit.parquet").exists()
+    if ulb:
+        un = pd.read_parquet(silver / "urban_now_unit.parquet", columns=["unit_id", "urban_now"])
+        units = units.merge(un, on="unit_id", how="left")
+        units["urban"] = units["urban_now"].fillna(False).astype(bool)
+    else:
+        units["urban"] = units["rural_urban"].eq("Urban")
+    upop = UR.node_urban(nodes, units, pd.read_parquet(silver / "census_unit_node.parquet"), "urban")
+    split = UR.splittable(a, nodes, upop, share)
+    pv = UR.piece_variants(a, nodes, upop, split, weights, share, top=40)
+    run.write_table("deep_ur", pv.assign(scenario_id=sid, urban_basis="today" if ulb else "census2011"))
+    # past results per set
+    mv = silver / "mandal_votes.parquet"
+    if mv.exists():
+        ally = [int(y) for y, v in (cfg.raw.get("alliance_contested_together", {}) or {}).items() if v]
+        close = float((cfg.raw.get("vote_quality", {}) or {}).get("close_margin", 0.01))
+        mvd = pd.read_parquet(mv)
+        mvd = mvd[mvd["mandal_code"].astype(str).str.split(".").str[0].str.zfill(5).isin(
+            set(nodes["mandal_2011_code"].astype(str).str.split(".").str[0].str.zfill(5)))]
+        win = SV.seat_winners(SV.seat_votes(a, nodes, mvd), ally)
+        rv = SV.rank_sets(am, win, weights, None, share, close)
+        run.write_table("deep_set_votes", rv.drop(columns=["seats_json"]).assign(scenario_id=sid))
+
+
 STAGES = {"allocation": stage_allocation, "seed_maps": stage_seed_maps, "ensemble": stage_ensemble,
           "pc_grouping": stage_pc_grouping, "reservation": stage_reservation, "mandals": stage_mandals,
-          "urban": stage_urban, "combos": stage_combos, "ur_sets": stage_ur_sets, "set_votes": stage_set_votes, "benchmark": stage_benchmark}
+          "urban": stage_urban, "combos": stage_combos, "ur_sets": stage_ur_sets, "set_votes": stage_set_votes, "deep": stage_deep, "deep_report": stage_deep_report, "benchmark": stage_benchmark}
 
 
 # ---------------------------------------------------------------- runner
 def run_stage(stage: str, scenario_id: str, sample: bool = False,
               data_dir: Path = DEFAULT_DATA_DIR, config_path: Path = DEFAULT_CONFIG,
-              refresh: bool = True, quick: bool = False) -> Path:
+              refresh: bool = True, quick: bool = False, extra: dict | None = None) -> Path:
     """Run one stage for one scenario. Returns the run folder.
 
     quick=True uses config model.ensemble.quick (few steps / maps) and records `quick: true` in the run's
@@ -1051,6 +1282,8 @@ def run_stage(stage: str, scenario_id: str, sample: bool = False,
     if quick:
         cfg.model.setdefault("ensemble", {}).update(cfg.model.get("ensemble", {}).get("quick", {}))
         scenario = {**scenario, "quick": True}
+    if extra:
+        scenario = {**scenario, **extra}           # stage options (e.g. deep: district, chains, steps), in the manifest
     df, src, kind = load_district_population(data_dir, sample, None if sample else scenario)
 
     run = Run(data_dir=data_dir, run_id=new_run_id(cfg.version, stage, scenario_id), stage=stage,
@@ -1073,6 +1306,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="AP delimitation pipeline stage runner")
     ap.add_argument("--stage", choices=sorted(STAGES))
     ap.add_argument("--scenario", default="base")
+    ap.add_argument("--district", help="--stage deep / deep_report: the district (e.g. LGD-519)")
+    ap.add_argument("--chains", type=int, default=8, help="--stage deep: independent chains (default 8)")
+    ap.add_argument("--steps", type=int, default=10000, help="--stage deep: steps per chain (default 10,000)")
     ap.add_argument("--sample", action="store_true", help="use synthetic sample data (marked SAMPLE)")
     ap.add_argument("--quick", action="store_true",
                     help="short ensemble (config model.ensemble.quick) to try the pipeline in minutes; labelled QUICK")
@@ -1274,7 +1510,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not a.stage:
         ap.error("--stage is required")
-    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh, quick=a.quick)
+    extra = {"district": a.district, "chains": a.chains, "steps": a.steps} if a.stage in ("deep", "deep_report") else None
+    if extra and not a.district:
+        ap.error("--stage deep / deep_report needs --district (e.g. --district LGD-519)")
+    folder = run_stage(a.stage, a.scenario, a.sample, a.data_dir, a.config, refresh=not a.no_refresh, quick=a.quick,
+                       extra=extra)
     print(f"Run saved: {folder}")
     return 0
 

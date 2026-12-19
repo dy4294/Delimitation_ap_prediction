@@ -158,6 +158,7 @@ model:
     mandal_cut_search: all_trees   # all_trees: split a mandal only if none of the step's trees allows a cut on a mandal line
                                # (92% of mandals that fit stay whole; ~2.6x slower). first_tree: faster (~84%)
     parallel_workers: auto     # one process per district, capped at CPU cores - 1
+    deep_thin: 40              # `--stage deep` (one district, many chains): keep every 40th step after burn-in
     quick: {steps: 400, chains: 2, maps_kept_per_district: 50}   # `--quick`: minutes, for trying the pipeline / dashboard; runs are labelled QUICK, not for conclusions
   seed_plan:                   # T3.1 starting map per district (random spanning tree, cut one seat at a time)
     max_attempts: 300          # restarts per district before giving up

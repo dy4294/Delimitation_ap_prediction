@@ -251,6 +251,9 @@ def _ur_html(two=False):
         sets[0]["urv"]["M3"][0]["ur"] = [[60000, 0], [0, 38000], [0, 2000]]
     ur = {"sets": json.loads(json.dumps(sets)), "basis": "census2011", "uv": ["U1"], "ut": [],
           "split": {"M3": {"n": "Mandal 3", "u": 60000, "r": 40000}}, "sum": {"M3": {"u": {"1": 1.0}, "r": {"1": 0.5, "2": 0.5}}}}
+    if two:                     # coverage of the sets (stage set_votes): mostly sets seen once -> 'Rough'
+        out_cov = {"maps": 50, "sets": 31, "f1": 24, "cov": 0.52, "chao1": 125, "chains": 2, "tv": 1.0, "common": 0,
+                   "need": 444, "shownp": 0.71}
     if two:
         ur["split"]["M5"] = {"n": "Mandal 5", "u": 30000, "r": 70000}
         ur["sum"]["M5"] = {"u": {"1": 1.0}, "r": {"1": 1.0}}
@@ -268,6 +271,23 @@ def _ur_html(two=False):
                 seat["yw"] = [1.0, 1.0, 0.0]
         out = out.replace('"sets":', '"ysets":' + json.dumps(ys, separators=(",", ":")).replace("<", "\\u003c") + ',"sets":', 1)
     out = out.replace('"villages":{}', '"villages":' + json.dumps(vil, separators=(",", ":")), 1)
+    if two:
+        out = out.replace('"sets":', '"cov":' + json.dumps(out_cov, separators=(",", ":")) + ',"sets":', 1)
+        dsets = json.loads(json.dumps(sets))[:2]            # full run: two sets, the second new
+        for k, st in enumerate(dsets):
+            st["dp"] = {"fam": 1, "famp": 0.8, "fams": 2, "ch": 12 - 4 * k, "lo": 0.3 - 0.2 * k, "hi": 0.6 - 0.2 * k,
+                        "quick": k == 0}
+            if k == 0:                                       # chain-bootstrap ranges (the second set: older report)
+                st["dp"].update({"plo": 0.35, "phi": 0.55, "top": 0.98, "flo": 0.7, "fhi": 0.9})
+            st.pop("urv", None)
+        deep = {"sets": dsets, "cov": {"maps": 5400, "sets": 180, "f1": 40, "cov": 0.993, "chao1": 230, "chains": 12,
+                                       "tv": 0.12, "tvm": 0.08, "common": 25, "need": 0, "fams": 60, "quick": 0.41,
+                                       "rhat": {"cut_edges": 1.01}, "rmax": 1.03, "edge": 0.07, "dvs": -0.04,
+                                       "shownp": 0.62, "covr": 0.97, "fcov": 0.999, "fcovr": 0.98,
+                                       "tvn": 0.1, "ftv": 0.15, "ftvn": 0.1, "rfam": 1.02, "rstat": 1.01,
+                                       "chao1r": 240, "qrun": "0.27.0_ensemble_alt_x"}}
+        out = out.replace('"cov":', '"deep":' + json.dumps(deep, separators=(",", ":")) + ',"cov":', 1)
+        out = out.replace('"W":', '"geo":{"lo0":83.6,"la1":18.6,"kx":0.95,"k":300},"W":', 1)   # map position: satellite
     return out.replace('"cmb":{}', '"cmb":{},"ur":' + json.dumps(ur, separators=(",", ":")), 1)
 
 
@@ -427,3 +447,239 @@ def test_ysrcp_view_orders_sets_by_past_wins_and_back(page_ur2):
 
 def test_ysrcp_view_hidden_without_data(page_ur):
     assert not page_ur.locator("#ordfld").is_visible()
+
+
+def test_set_count_is_what_was_seen_with_coverage(page_ur2):
+    pg = page_ur2
+    title = pg.locator("#title").inner_text()
+    assert "seen in 50 simulated maps" in title and "possible way" not in title
+    sub = pg.locator("#sub").inner_text()
+    assert "probably more than 125" in sub and "Rough:" in sub and "24 of the 31 sets were seen on one map" in sub
+    assert "share 0 sets" in sub and "roughly 444 more independent maps" in sub
+    kp = pg.locator("#kpis").inner_text()
+    assert "sets seen" in kp and "52%" in kp
+
+
+def test_no_coverage_line_without_data(page_ur):
+    assert "Rough:" not in page_ur.locator("#sub").inner_text()
+    assert "possible way" not in page_ur.locator("#title").inner_text()
+
+
+def test_full_run_view_shows_deep_sets_and_checks(page_ur2):
+    pg = page_ur2
+    pg.click('#ord button[data-v="d"]')
+    pg.wait_for_timeout(200)
+    assert "5,400 simulated maps" in pg.locator("#title").inner_text()
+    setp = pg.locator("#setp").inner_text()
+    assert "Full run:" in setp and "12 independent chains" in setp and "Passes the checks" in setp
+    assert "quick run's sets hold 41%" in setp and "98%" in setp and "chance alone gives about 10%" in setp
+    assert "probably more than 240" in setp
+    c0, c1 = pg.locator("#sets .setcard").nth(0).inner_text(), pg.locator("#sets .setcard").nth(1).inner_text()
+    assert "likely 35%–55%" in c0 and "12/12 chains" in c0 and "family of 2 sets" in c0 and "(70%–90%)" in c0
+    assert "Not in the quick run" not in c0 and "share in one chain" not in c0
+    assert "8/12 chains" in c1 and "Not in the quick run" in c1 and "share in one chain 10%–40%" in c1
+    assert "Full run · 5,400 maps · 12 chains" in pg.locator("#qb").inner_text()
+    pg.click('#ord button[data-v="p"]')
+    pg.wait_for_timeout(200)
+    assert "50 simulated maps" in pg.locator("#title").inner_text()
+
+
+def test_full_run_not_settled_when_chains_disagree_beyond_chance(page_ur2):
+    pg = page_ur2
+    pg.evaluate("DP.cov.ftv=0.9;DP.cov.quick=0")
+    pg.click('#ord button[data-v="d"]')
+    pg.wait_for_timeout(200)
+    setp = pg.locator("#setp").inner_text()
+    assert "Not yet settled" in setp and "still disagree" in setp
+    assert "older map run (0.27.0_ensemble_alt_x) and should be rerun" in setp
+
+
+def test_full_run_button_absent_without_deep_data(page_ur):
+    assert page_ur.locator('#ord button[data-v="d"]').count() == 0
+
+
+def _jpeg():
+    import io
+    from PIL import Image
+    b_ = io.BytesIO()
+    Image.new("RGB", (256, 256), (60, 90, 50)).save(b_, "JPEG")
+    return b_.getvalue()
+
+
+def test_satellite_background_toggles_and_lines_tiles_up(page_ur2):
+    import math
+    pg = page_ur2
+    jpg = _jpeg()
+    pg.route("https://server.arcgisonline.com/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=jpg))
+    assert pg.locator("#satattr").is_hidden()
+    pg.click('#bg button[data-v="sat"]')
+    pg.wait_for_timeout(500)
+    assert "sat" in pg.get_attribute("#map", "class") and not pg.locator("#satattr").is_hidden()
+    txt = pg.locator("#satattr").inner_text()
+    assert "Esri World Imagery" in txt and "model's predictions" in txt
+    assert pg.locator("#satmsg").is_hidden() and "satfail" not in pg.get_attribute("#map", "class")
+    tiles = pg.evaluate("[...gS.children].map(e=>[e.dataset.t,+e.getAttribute('x'),+e.getAttribute('y'),"
+                        "+e.getAttribute('width'),+e.getAttribute('height'),e.getAttribute('href')])")
+    assert 0 < len(tiles) <= 80 and all("World_Imagery" in t[5] for t in tiles)
+    px = pg.evaluate("VB[2]/svg.clientWidth")                 # map units per screen pixel
+    for t, x0, y0, w, h, _ in tiles:                          # every tile at its true Mercator size (+ < 1 px overlap)
+        z, x, y = map(int, t.split("/")[:3])
+        n = 2 ** z
+        lon = lambda i: i / n * 360 - 180                      # noqa: E731
+        lat = lambda j: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * j / n))))  # noqa: E731
+        assert abs(x0 - (lon(x) - 83.6) * 0.95 * 300) < 0.01 and abs(y0 - (18.6 - lat(y)) * 300) < 0.01
+        assert 0 <= w - (lon(x + 1) - lon(x)) * 0.95 * 300 < px and 0 <= h - (lat(y) - lat(y + 1)) * 300 < px
+    assert pg.evaluate("getComputedStyle(gF).opacity") == "0.6"           # default seat-colour strength
+    pg.fill("#satop", "70")
+    pg.dispatch_event("#satop", "input")
+    assert pg.evaluate("getComputedStyle(gF).opacity") == "0.7"
+    assert pg.evaluate("localStorage.getItem('dsets_satop')") == "70"
+    assert pg.evaluate("gN.childElementCount") == 0                       # no names unless asked
+    pg.click('#bg button[data-v="hyb"]')
+    pg.wait_for_timeout(400)
+    names = pg.evaluate("[...gN.children].map(e=>e.getAttribute('href'))")
+    assert len(names) >= 2 and len(names) % 2 == 0 and any("World_Transportation" in h for h in names) \
+        and any("World_Boundaries_and_Places" in h for h in names)
+    assert pg.evaluate("localStorage.getItem('dsets_bg')") == "hyb"
+    assert pg.get_attribute('#bg button[data-v="hyb"]', "aria-pressed") == "true"
+    pg.click('#bg button[data-v="plain"]')
+    pg.wait_for_timeout(200)
+    assert pg.evaluate("gS.childElementCount+gN.childElementCount") == 0 and pg.locator("#satattr").is_hidden()
+
+
+def test_satellite_failure_says_so_and_falls_back(page_ur2):
+    pg = page_ur2
+    pg.route("https://server.arcgisonline.com/**", lambda r: r.fulfill(status=429, body="rate limited"))
+    pg.click('#bg button[data-v="sat"]')
+    pg.wait_for_timeout(600)
+    assert not pg.locator("#satmsg").is_hidden()
+    assert "not available right now" in pg.locator("#satmsg").inner_text()
+    assert "satfail" in pg.get_attribute("#map", "class")
+    pg.click('#bg button[data-v="plain"]')
+    pg.wait_for_timeout(100)
+    assert "satfail" not in (pg.get_attribute("#map", "class") or "")
+
+
+def test_no_satellite_switch_without_map_position(page_ur):
+    assert not page_ur.locator("#bgfld").is_visible()
+
+
+def test_satellite_survives_zooming_in_and_back_quickly(page_ur2):
+    """Tiles of a zoom left and re-entered within 2.5 s must not be removed by the first call's clean-up timer
+    (seen 2026-12-19: one click on a mandal emptied the picture)."""
+    pg = page_ur2
+    jpg = _jpeg()
+    pg.route("https://server.arcgisonline.com/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=jpg))
+    pg.click('#bg button[data-v="sat"]')
+    pg.wait_for_timeout(400)
+    pg.evaluate("""(()=>{const v=[...VB];satTiles([v[0],v[1],v[2]/8,v[3]/8]);satTiles(v);
+                    satTiles([v[0],v[1],v[2]/8,v[3]/8]);satTiles(v)})()""")
+    n0 = pg.evaluate("gS.childElementCount")
+    pg.wait_for_timeout(2900)                                 # past every clean-up timer
+    n1 = pg.evaluate("[...gS.children].filter(e=>e.dataset.t.split('/')[0]===String(satZoom())).length")
+    assert n1 > 0 and n1 <= n0
+
+
+def test_full_screen_map_fills_the_window_and_esc_leaves(page_ur2):
+    pg = page_ur2
+    jpg = _jpeg()
+    pg.route("https://server.arcgisonline.com/**", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=jpg))
+    assert "Full screen" in pg.locator("#fsbtn").inner_text()
+    assert pg.locator("#mapfs .fsonly").is_hidden()
+    pg.click("#fsbtn")
+    pg.wait_for_timeout(500)
+    assert "mapfs" in pg.get_attribute("body", "class")
+    vh = pg.evaluate("innerHeight")
+    assert abs(pg.evaluate("document.getElementById('map').getBoundingClientRect().height") - vh) < 2
+    assert pg.locator("#legend").is_hidden() and not pg.locator("#mapfs .fsonly").is_hidden()
+    pg.click('#mapfs [data-bgv="hyb"]')                       # background switch inside full screen
+    pg.wait_for_timeout(300)
+    assert pg.get_attribute('#bg button[data-v="hyb"]', "aria-pressed") == "true"
+    assert pg.get_attribute('#mapfs [data-bgv="hyb"]', "aria-pressed") == "true"
+    assert pg.evaluate("gN.childElementCount") > 0
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(500)
+    assert "mapfs" not in (pg.get_attribute("body", "class") or "")
+    assert pg.locator("#fsbtn").inner_text().startswith("⛶")
+
+
+def test_old_satellite_tiles_stay_until_the_new_zoom_has_loaded(page_ur2):
+    """Slow network: after zooming, the old picture must stay underneath until the new tiles arrive."""
+    pg = page_ur2
+    jpg = _jpeg()
+    held = []
+
+    def tile(r):
+        if getattr(tile, "hold", False):
+            held.append(r)                                     # answered later, as on a slow network
+        else:
+            r.fulfill(status=200, content_type="image/jpeg", body=jpg)
+    pg.route("https://server.arcgisonline.com/**", tile)
+    pg.click('#bg button[data-v="sat"]')
+    pg.wait_for_timeout(500)
+    z0 = pg.evaluate("satZoom()")
+    tile.hold = True
+    pg.evaluate("(()=>{const v=[...VB];satTiles([v[0],v[1],v[2]/8,v[3]/8])})()")
+    pg.wait_for_timeout(2900)                                  # past the first clean-up check, new tiles not in yet
+    assert held and pg.evaluate(f"[...gS.children].filter(e=>e.dataset.t.split('/')[0]==='{z0}').length") > 0
+    tile.hold = False
+    for r in held:
+        r.fulfill(status=200, content_type="image/jpeg", body=jpg)
+    pg.wait_for_timeout(5500)                                  # new tiles in: the old ones go at the next check
+    assert pg.evaluate("[...gS.children].filter(e=>e.dataset.ok==='1'&&gS._want.has(e.dataset.t)).length") > 0
+    assert pg.evaluate(f"[...gS.children].filter(e=>e.dataset.t.split('/')[0]==='{z0}').length") == 0
+
+
+def test_failed_satellite_tiles_are_retried_and_the_message_clears(page_ur2):
+    pg = page_ur2
+    jpg = _jpeg()
+    seen = {}
+
+    def tile(r):
+        u = r.request.url.split("?")[0]
+        seen[u] = seen.get(u, 0) + 1
+        if seen[u] == 1:
+            r.fulfill(status=429, body="busy")                 # the first try of every tile is rate-limited
+        else:
+            r.fulfill(status=200, content_type="image/jpeg", body=jpg)
+    pg.route("https://server.arcgisonline.com/**", tile)
+    pg.click('#bg button[data-v="sat"]')
+    pg.wait_for_timeout(700)
+    assert not pg.locator("#satmsg").is_hidden()
+    pg.wait_for_timeout(2500)                                  # retried after 1.5 s
+    assert pg.locator("#satmsg").is_hidden()
+    assert pg.evaluate("[...gS.children].filter(e=>e.dataset.ok==='1').length") > 0
+
+
+def test_full_screen_map_with_present_mode_and_esc_keep_the_focus(page_ur2):
+    pg = page_ur2
+    pg.route("https://server.arcgisonline.com/**", lambda r: r.fulfill(status=200, content_type="image/jpeg",
+                                                                        body=_jpeg()))
+    pg.evaluate("focusMandal(Object.keys(M)[0])")
+    pg.wait_for_timeout(500)
+    focus = pg.evaluate("S.focus")
+    pg.click("#fsbtn")
+    pg.wait_for_timeout(400)
+    pg.evaluate("document.body.classList.add('present','fs')")
+    assert abs(pg.evaluate("document.getElementById('map').getBoundingClientRect().height")
+               - pg.evaluate("innerHeight")) < 2
+    pg.evaluate("document.body.classList.remove('present','fs')")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(400)
+    assert "mapfs" not in (pg.get_attribute("body", "class") or "") and pg.evaluate("S.focus") == focus
+
+
+def test_zoom_buttons(page_ur2):
+    pg = page_ur2
+    w0 = pg.evaluate("VB[2]")
+    pg.click("#zin")
+    pg.wait_for_timeout(600)
+    w1 = pg.evaluate("VB[2]")
+    assert w1 < w0 * 0.75                                      # zoomed in (limits as for Ctrl/⌘ + scroll)
+    pg.click("#zout")
+    pg.wait_for_timeout(600)
+    assert pg.evaluate("VB[2]") > w1 * 1.3
+    pg.locator("#map").focus()
+    pg.keyboard.press("+")
+    pg.wait_for_timeout(600)
+    assert pg.evaluate("VB[2]") < w0

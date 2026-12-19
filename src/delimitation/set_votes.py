@@ -113,6 +113,7 @@ def rank_sets(am: pd.DataFrame, winners: pd.DataFrame, weights: pd.DataFrame | N
             per = c_.groupby("map_no")["category"].agg(lambda s: (int((s == "SC").sum()), int((s == "ST").sum())))
             d["sc"] = float(np.mean([v[0] for v in per])) if len(per) else np.nan
             d["st"] = float(np.mean([v[1] for v in per])) if len(per) else np.nan
+        d["map_list"] = json.dumps([int(m) for m in maps])
         rows.append(d)
     out = pd.DataFrame(rows)
     if out.empty:

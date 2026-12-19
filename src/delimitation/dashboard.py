@@ -26,6 +26,12 @@ STAGES = [
     ("pc_grouping", "Lok Sabha seats on every map", "delim --stage pc_grouping --scenario {s}"),
     ("reservation", "SC / ST / women's reservation on every map", "delim --stage reservation --scenario {s}"),
     ("mandals", "How mandals fall into seats (district page)", "delim --stage mandals --scenario {s}"),
+    ("urban", "Urban / rural mix of the seats", "delim --stage urban --scenario {s}"),
+    ("combos", "Seat combinations per mandal", "delim --stage combos --scenario {s}"),
+    ("ur_sets", "Urban / rural pieces of mixed mandals (test)", "delim --stage ur_sets --scenario {s}"),
+    ("set_votes", "Past results and coverage of every district set", "delim --stage set_votes --scenario {s}"),
+    ("deep", "Full run of one district (many long chains)", "scripts/deep_district.sh LGD-519 {s}"),
+    ("deep_report", "Full run: sets, coverage, checks", "delim --stage deep_report --scenario {s} --district LGD-519"),
 ]
 STATUS_ORDER = {"CONFIRMED": 0, "PENDING": 1, "ASSUMED": 2}
 

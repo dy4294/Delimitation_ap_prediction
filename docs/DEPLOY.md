@@ -43,3 +43,10 @@ separate decision for the owner.
 - No theme colours (the local script sets them with flags; a `.streamlit/config.toml` stopped Streamlit 1.68
   on macOS, so there is none) and the default toolbar.
 - The free tier has about 1 GB of memory and sleeps after a few days without visitors (the first visit wakes it).
+
+## Satellite background (2026-12-19)
+
+The Divisions map and the Map & past votes page can show Esri World Imagery under the map, with Esri's road and place-name
+overlay. The viewer's browser loads the tiles straight from `server.arcgisonline.com` (nothing is stored in the app);
+the credit is shown under each map. Esri's terms allow this with attribution for non-commercial use; commercial use of the
+hosted app needs an ArcGIS developer account. If the tiles do not load, the Divisions map says so and shows the plain map.
