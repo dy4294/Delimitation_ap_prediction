@@ -16,3 +16,5 @@ data/delimitation.duckdb.wal
 .agents/
 .claude/skills/developing-with-streamlit
 data/_git/                # local copies of the committed data (scripts/git_data.py)
+deploy/delimitation.duckdb
+deploy/*.tmp

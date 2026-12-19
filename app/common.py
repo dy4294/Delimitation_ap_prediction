@@ -15,12 +15,13 @@ if str(ROOT / "src") not in sys.path:
 
 from delimitation.config import load_config                    # noqa: E402
 from delimitation.dashboard import DashboardData, is_stale, status_counts  # noqa: E402
-from delimitation.store import DB_FILENAME                     # noqa: E402
+from delimitation.store import DB_FILENAME, hosted_db          # noqa: E402
 
 DATA_DIR = Path(os.environ.get("DELIM_DATA_DIR", ROOT / "data"))
 DB_PATH = DATA_DIR / DB_FILENAME
-if "DELIM_DATA_DIR" not in os.environ and not DB_PATH.exists() and (ROOT / "deploy" / DB_FILENAME).exists():
-    DB_PATH = ROOT / "deploy" / DB_FILENAME     # hosted copy (Streamlit Community Cloud): `delim --export-dashboard`
+if "DELIM_DATA_DIR" not in os.environ and not DB_PATH.exists():
+    DB_PATH = hosted_db(ROOT / "deploy") or DB_PATH   # hosted copy (Streamlit Community Cloud): `delim --export-dashboard`
+    #                                                    (deploy/delimitation.duckdb, or its .xz, unpacked once)
 BADGE = {"CONFIRMED": ":green-badge[Confirmed]", "PENDING": ":blue-badge[Pending]", "ASSUMED": ":orange-badge[Assumed]"}
 
 
@@ -44,7 +45,8 @@ def data_or_stop() -> DashboardData:
         hosted = ROOT / "deploy" / DB_FILENAME
         head = (ROOT / ".git" / "HEAD")
         branch = head.read_text().strip().rsplit("/", 1)[-1] if head.is_file() else "unknown"
-        st.caption(f"Also looked for the hosted copy `{hosted}`: {'found' if hosted.exists() else 'not found'}. "
+        st.caption(f"Also looked for the hosted copy `{hosted}` (or `.xz`): "
+                   f"{'found' if hosted.exists() or Path(str(hosted) + '.xz').exists() else 'not found'}. "
                    f"Code branch: `{branch}`. Folders here: "
                    f"{', '.join(sorted(p.name for p in ROOT.iterdir() if not p.name.startswith('.')))}. "
                    "On Streamlit Cloud the app must run from the `deploy` branch (it holds deploy/delimitation.duckdb).")

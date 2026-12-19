@@ -5,7 +5,11 @@ The model runs on your computer. Only the finished, read-only dashboard is hoste
 ## What goes online
 
 - The code of the `deploy` branch (this repo, which stays private on GitHub).
-- One data file, `deploy/delimitation.duckdb`, made by `delim --export-dashboard`. It holds the latest
+- One data file, `deploy/delimitation.duckdb.xz`, made by `delim --export-dashboard` (2026-12-19: the database
+  itself passed GitHub's 100 MB limit, so the export also writes this xz-compressed copy — about a fifth of the
+  size — and only the copy is committed; the app unpacks it once into a temp folder on first start, about 2 s;
+  geography-version tables identical to another version's are stored once and shown as views).
+  The uncompressed `deploy/delimitation.duckdb` stays on your computer (git-ignored). It holds the latest
   successful result of every stage for every scenario, plus the cleaned (silver) tables. Raw (bronze) files are
   never included. Everything is aggregated (booths, villages, mandals); no names or voter IDs (golden rule 7).
 - Packages: `app/requirements.txt` (pinned to the versions tested locally; `duckdb` must match the version
@@ -21,7 +25,7 @@ separate decision for the owner.
 
 1. On your computer: `.venv/bin/python -m delimitation.pipeline --export-dashboard`
    (writes `deploy/delimitation.duckdb` and prints its size; GitHub refuses files over 100 MB).
-2. The file is committed to the `deploy` branch together with the code.
+2. `deploy/delimitation.duckdb.xz` is committed to the `deploy` branch together with the code.
 3. Go to https://share.streamlit.io, sign in with GitHub, allow it to read `dy4294/Delimitation_ap_prediction`.
 4. "Create app" → "Deploy a public app from GitHub" form: repository `dy4294/Delimitation_ap_prediction`,
    branch `deploy`, main file `app/Home.py`. Advanced settings: Python 3.12. Deploy.
@@ -31,7 +35,7 @@ separate decision for the owner.
 
 1. Run the pipeline as usual (`scripts/rebuild.sh ...`), check it locally.
 2. `.venv/bin/python -m delimitation.pipeline --export-dashboard`
-3. Commit the new `deploy/delimitation.duckdb` and the latest code to the `deploy` branch and push.
+3. Commit the new `deploy/delimitation.duckdb.xz` and the latest code to the `deploy` branch and push.
    Community Cloud redeploys automatically when the branch changes.
 
 ## Differences from the local dashboard

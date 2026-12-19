@@ -218,6 +218,17 @@ def refresh_duckdb(data_dir: Path = DEFAULT_DATA_DIR) -> Path:
     return db_path
 
 
+def _same_table(con, a: str, b: str) -> bool:
+    """True when two tables have the same columns (names and types, in order) and the same rows (as multisets)."""
+    ca = con.execute(f"DESCRIBE SELECT * FROM {a}").fetchall()
+    cb = con.execute(f"DESCRIBE SELECT * FROM {b}").fetchall()
+    if [(r[0], r[1]) for r in ca] != [(r[0], r[1]) for r in cb]:
+        return False
+    if con.execute(f"SELECT count(*) FROM {a}").fetchone()[0] != con.execute(f"SELECT count(*) FROM {b}").fetchone()[0]:
+        return False
+    return con.execute(f"SELECT count(*) FROM (SELECT * FROM {a} EXCEPT ALL SELECT * FROM {b})").fetchone()[0] == 0
+
+
 def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None = None) -> Path:
     """Copy what the dashboard reads into ONE self-contained DuckDB file (for hosting, e.g. Streamlit Community Cloud).
 
@@ -245,17 +256,76 @@ def export_dashboard_db(data_dir: Path = DEFAULT_DATA_DIR, out_path: Path | None
                            "WHERE database_name = 'src' AND NOT internal").fetchall()
         for layer in LAYERS:
             con.execute(f"CREATE SCHEMA IF NOT EXISTS {layer}")
-        n = 0
+        n, shared = 0, 0
+        copied: dict[str, list[str]] = {}            # table name -> silver schemas already holding a real copy
         for schema, name in sorted(objs):
             if schema not in ("gold", "silver") and not schema.startswith("silver_"):
                 continue
             con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
-            con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
+            same = None
+            if schema.startswith("silver"):          # a geography version's table identical to one already copied
+                for other in copied.get(name, []):   # (e.g. geo13 repeats most of geo2): store it once, view the rest
+                    if _same_table(con, f'src.{other}."{name}"', f'src.{schema}."{name}"'):
+                        same = other
+                        break
+            if same:
+                con.execute(f'CREATE VIEW {schema}."{name}" AS SELECT * FROM {same}."{name}"')
+                shared += 1
+            else:
+                con.execute(f'CREATE TABLE {schema}."{name}" AS SELECT * FROM src.{schema}."{name}"')
+                if schema.startswith("silver"):
+                    copied.setdefault(name, []).append(schema)
             n += 1
         con.execute("DETACH src")
         con.execute("CHECKPOINT")
     finally:
         con.close()
     os.replace(tmp, out)
-    print(f"Exported {n} tables to {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    print(f"Exported {n} tables to {out} ({out.stat().st_size / 1e6:.1f} MB; {shared} identical geography-version "
+          "tables stored once and shown as views)")
+    xz = pack_hosted_db(out)
+    print(f"Compressed copy for GitHub (limit 100 MB): {xz} ({xz.stat().st_size / 1e6:.1f} MB). Commit this file; "
+          f"the app unpacks it on first start.")
+    return out
+
+
+HOSTED_XZ_SUFFIX = ".xz"
+
+
+def pack_hosted_db(db: Path) -> Path:
+    """xz-compressed copy of the exported database (GitHub refuses files over 100 MB; DuckDB files shrink a lot)."""
+    import lzma
+    import shutil
+
+    out = Path(str(db) + HOSTED_XZ_SUFFIX)
+    tmp = out.with_name(out.name + ".tmp")
+    with open(db, "rb") as src_, lzma.open(tmp, "wb", preset=6) as dst:
+        shutil.copyfileobj(src_, dst, length=1 << 20)
+    os.replace(tmp, out)
+    return out
+
+
+def hosted_db(deploy_dir: Path, unpack_dir: Path | None = None) -> Path | None:
+    """The hosted copy of the database: deploy/delimitation.duckdb, or the compressed deploy/delimitation.duckdb.xz
+    unpacked once into a cache folder (keyed by the archive's size and time, so a new push unpacks again).
+    None when neither exists."""
+    import lzma
+    import shutil
+    import tempfile
+
+    raw = deploy_dir / DB_FILENAME
+    if raw.exists():
+        return raw
+    xz = Path(str(raw) + HOSTED_XZ_SUFFIX)
+    if not xz.exists():
+        return None
+    st_ = xz.stat()
+    base = Path(unpack_dir or os.environ.get("DELIM_UNPACK_DIR") or Path(tempfile.gettempdir()) / "delimitation_hosted")
+    out = base / f"{st_.st_size}_{int(st_.st_mtime)}" / DB_FILENAME
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + f".{os.getpid()}.tmp")
+        with lzma.open(xz, "rb") as src_, open(tmp, "wb") as dst:
+            shutil.copyfileobj(src_, dst, length=1 << 20)
+        os.replace(tmp, out)                       # atomic: two sessions starting at once never see half a file
     return out
